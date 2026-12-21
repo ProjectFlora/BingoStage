@@ -1,1 +1,75 @@
 # BingoStage
+
+BingoStage is a bingo caller for parties and events. It runs in the browser,
+works fully offline, and turns every draw into a show on the projector.
+
+The organizer runs the game from a laptop. The audience watches the number
+appear on the projector with an animated effect: a slot machine, a lottery
+drum, a kusudama, fireworks, and more.
+
+## Status
+
+In development, not usable yet. See the
+[issues](https://github.com/ProjectFlora/BingoStage/issues) for the plan
+toward 1.0.
+
+## Goals
+
+- A fair draw: no repeated numbers, uniform randomness from
+  `crypto.getRandomValues`, and the effect never decides the number
+- Draws that build suspense: the operator starts the effect, waits as long
+  as the room needs, and stops it on cue
+- Effects chosen per round: fixed, random, a milestone effect every N
+  rounds, and a reach effect the operator can reserve for the next round
+- A number board that shows everyone which numbers have been drawn
+- Nothing lost on an accidental close: the game is saved after every draw
+  and resumes where it left off
+- Runs with no network, from any static host or a local build
+
+## How it works: two windows
+
+BingoStage uses two browser windows:
+
+| Window | Shown on | Purpose |
+| --- | --- | --- |
+| Operator window | The laptop screen | Draw control, effect settings, reach reservation, history |
+| Projection window | The projector | The draw effect and the number board, for the audience |
+
+The operator window is the single source of truth. The projection window
+only renders what the operator window sends it, so it can be closed or
+reloaded mid-game and restores the current display on its own.
+
+Setup at the venue:
+
+1. Connect the projector to the laptop as an extended display
+2. Open BingoStage and start (or resume) a game. The start button also
+   enables sound and fullscreen
+3. The projection window opens. Move it to the projector and press **F** to
+   make it fullscreen
+4. Press **Space** to start a draw and **Space** again to stop it. Press
+   **R** to reserve the reach effect for the next round
+
+If only one screen is available, use single-screen mode instead.
+
+## Offline use
+
+Venue Wi-Fi cannot be trusted, so BingoStage makes no network requests at
+runtime. Fonts and sounds are bundled with the app, and a service worker
+caches it after the first visit. After opening it once online, a full game
+runs with the network disabled.
+
+## Non-goals for 1.0
+
+- Participant electronic cards: players use paper cards and call reach
+  themselves. Phone cards with automatic reach detection are planned after
+  1.0 ([#35](https://github.com/ProjectFlora/BingoStage/issues/35))
+- Undoing a draw: a mistaken draw cannot be taken back in 1.0
+  ([#33](https://github.com/ProjectFlora/BingoStage/issues/33))
+
+## Contributing
+
+Coding agents and contributors follow the rules in [AGENTS.md](AGENTS.md).
+
+## License
+
+BingoStage is licensed under the [Apache License, Version 2.0](LICENSE).
