@@ -1,0 +1,47 @@
+name: Repository checks
+
+# Always-on repository checks for the agent workflow scripts and commit
+# conventions. App builds, lint, and tests get their own workflow (#2).
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+concurrency:
+  group: "repository-checks-${{ github.event.pull_request.number || github.ref }}"
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    name: Scripts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Syntax-check every shell script
+        run: |
+          for script in scripts/*.sh; do
+            bash -n "$script"
+          done
+
+      - name: Test the Python scripts
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+
+  commit-trailers:
+    name: Commit trailers
+    runs-on: ubuntu-latest
+    # Dependabot PRs are exempt: their commits cannot carry an issue trailer.
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check commit trailers
+        run: python3 scripts/check_commit_trailers.py
