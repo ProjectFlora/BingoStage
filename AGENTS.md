@@ -11,12 +11,14 @@ Source layout:
 - `src/core/`: draw engine, game state, effect selection
 - `src/host/`: operator window, projection window, single-screen mode
 - `src/effects/`: draw animations
+- `src/i18n/`: UI text dictionaries (English and Japanese), used by `host` and `effects`
 
 Design rules that are easy to break:
 
-- Keep `src/core/` UI-independent: no DOM or browser globals, and no imports from `src/host/` or `src/effects/`. Inject anything platform-specific (storage, random source) through an interface. A participant card app will reuse this code later
+- Keep `src/core/` UI-independent: no DOM or browser globals, and no imports from `src/host/`, `src/effects/`, or `src/i18n/`. Inject anything platform-specific (storage, random source) through an interface. A participant card app will reuse this code later
 - Cover `src/core/` with unit tests. Every change to it comes with tests
 - The draw engine decides the number. Effects only animate the result they are given and must land on exactly it
+- User-facing text in `host` and `effects` comes from the `src/i18n/` dictionary, never hard-coded. `core` returns data, not text
 - The operator window is the single source of truth. The projection window only renders what it receives
 - No external requests at runtime: no CDNs, web fonts, or analytics. Bundle every asset
 
