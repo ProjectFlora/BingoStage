@@ -1,0 +1,5 @@
+dist/
+coverage/
+package-lock.json
+# Markdown is hand-formatted (aligned tables would churn every doc, including the agent workflow rules).
+*.md
