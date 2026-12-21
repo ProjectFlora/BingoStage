@@ -9,9 +9,10 @@ drum, a kusudama, fireworks, and more.
 
 ## Status
 
-In development, not usable yet. See the
-[issues](https://github.com/ProjectFlora/BingoStage/issues) for the plan
-toward 1.0.
+In development, not usable yet: the repository has no application code so
+far. The sections below describe the planned design for 1.0, not features
+that exist today. See the
+[issues](https://github.com/ProjectFlora/BingoStage/issues) for the plan.
 
 ## Goals
 
@@ -28,7 +29,7 @@ toward 1.0.
 
 ## How it works: two windows
 
-BingoStage uses two browser windows:
+BingoStage will use two browser windows:
 
 | Window | Shown on | Purpose |
 | --- | --- | --- |
@@ -39,7 +40,7 @@ The operator window is the single source of truth. The projection window
 only renders what the operator window sends it, so it can be closed or
 reloaded mid-game and restores the current display on its own.
 
-Setup at the venue:
+Planned setup at the venue:
 
 1. Connect the projector to the laptop as an extended display
 2. Open BingoStage and start (or resume) a game. The start button also
@@ -53,10 +54,13 @@ If only one screen is available, use single-screen mode instead.
 
 ## Offline use
 
-Venue Wi-Fi cannot be trusted, so BingoStage makes no network requests at
-runtime. Fonts and sounds are bundled with the app, and a service worker
-caches it after the first visit. After opening it once online, a full game
-runs with the network disabled.
+Planned in [#30](https://github.com/ProjectFlora/BingoStage/issues/30); not
+implemented yet.
+
+Venue Wi-Fi cannot be trusted, so BingoStage will make no network requests
+at runtime. Fonts and sounds will be bundled with the app, and a service
+worker will cache it after the first visit. After opening it once online, a
+full game will run with the network disabled.
 
 ## Non-goals for 1.0
 
