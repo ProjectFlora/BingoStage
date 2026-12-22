@@ -180,6 +180,18 @@ function checkSettings(value: unknown): GameSettings {
   };
 }
 
+/**
+ * Reads settings from untrusted data, such as the result of `JSON.parse`.
+ *
+ * Returns a fresh settings object holding only the known fields. This is the validation the
+ * settings store uses when it loads saved settings.
+ *
+ * @throws {RangeError} If the data is not valid settings.
+ */
+export function parseGameSettings(value: unknown): GameSettings {
+  return checkSettings(value);
+}
+
 /** Validates a pool and returns it in stored form. */
 function checkPool(value: unknown): StoredPool {
   if (!isRecord(value)) {
