@@ -249,17 +249,45 @@ export function browserSoundDeps(sounds: SoundRegistry): SoundManagerDeps {
   };
 }
 
-/** The part of a DOM event target the gesture helper uses. */
-export interface GestureTarget {
-  addEventListener(type: string, listener: () => void): void;
-  removeEventListener(type: string, listener: () => void): void;
+/** The parts of a DOM input event the gesture helper reads. */
+export interface GestureEvent {
+  readonly type: string;
+  /** Set on pointer events: `mouse`, `pen`, or `touch`. */
+  readonly pointerType?: string;
+  /** Set on keyboard events. */
+  readonly key?: string;
 }
 
-const GESTURE_EVENTS = ['pointerdown', 'keydown'] as const;
+/** The part of a DOM event target the gesture helper uses. */
+export interface GestureTarget {
+  addEventListener(type: string, listener: (event: GestureEvent) => void): void;
+  removeEventListener(type: string, listener: (event: GestureEvent) => void): void;
+}
+
+const GESTURE_EVENTS = ['pointerdown', 'pointerup', 'keydown'] as const;
 
 /**
- * Unlocks the manager on the first `pointerdown` or `keydown` on `target`, then stops listening.
- * Returns a function that stops listening without unlocking.
+ * Whether the browser grants user activation for this event, so that `AudioContext.resume()`
+ * called from its handler can start audio. Follows the HTML activation-triggering input events:
+ * a mouse press on `pointerdown`, a touch or pen press only on `pointerup`, and any key but Escape.
+ */
+function activatesUser(event: GestureEvent): boolean {
+  switch (event.type) {
+    case 'pointerdown':
+      return event.pointerType === 'mouse';
+    case 'pointerup':
+      return event.pointerType !== 'mouse';
+    case 'keydown':
+      return event.key !== 'Escape';
+    default:
+      return false;
+  }
+}
+
+/**
+ * Unlocks the manager on the first input event on `target` that grants user activation (see
+ * `activatesUser`), then stops listening. Other events, such as the `pointerdown` that starts a
+ * touch, leave the listeners in place. Returns a function that stops listening without unlocking.
  */
 export function unlockOnFirstGesture(
   target: GestureTarget,
@@ -270,7 +298,10 @@ export function unlockOnFirstGesture(
       target.removeEventListener(type, onGesture);
     }
   };
-  function onGesture(): void {
+  function onGesture(event: GestureEvent): void {
+    if (!activatesUser(event)) {
+      return;
+    }
     remove();
     void manager.unlock();
   }

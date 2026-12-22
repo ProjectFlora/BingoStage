@@ -5,6 +5,7 @@ import {
   type AudioNodeLike,
   createSoundManager,
   type GainNodeLike,
+  type GestureEvent,
   type GestureTarget,
   type SoundManagerDeps,
   unlockOnFirstGesture,
@@ -361,7 +362,7 @@ describe('volume and mute', () => {
 
 describe('unlockOnFirstGesture', () => {
   function fakeTarget() {
-    const listeners = new Map<string, Set<() => void>>();
+    const listeners = new Map<string, Set<(event: GestureEvent) => void>>();
     const target: GestureTarget = {
       addEventListener(type, listener) {
         const set = listeners.get(type) ?? new Set();
@@ -372,23 +373,53 @@ describe('unlockOnFirstGesture', () => {
         listeners.get(type)?.delete(listener);
       },
     };
-    const fire = (type: string) => {
+    const fire = (type: string, fields: Omit<GestureEvent, 'type'> = {}) => {
       for (const listener of [...(listeners.get(type) ?? [])]) {
-        listener();
+        listener({ type, ...fields });
       }
     };
     const count = () => [...listeners.values()].reduce((sum, set) => sum + set.size, 0);
     return { target, fire, count };
   }
 
-  it.each(['pointerdown', 'keydown'])('unlocks once on the first %s', (type) => {
+  it.each<[string, Omit<GestureEvent, 'type'>]>([
+    ['pointerdown', { pointerType: 'mouse' }],
+    ['pointerup', { pointerType: 'touch' }],
+    ['pointerup', { pointerType: 'pen' }],
+    ['keydown', { key: 'Enter' }],
+  ])('unlocks once on the first %s %o', (type, fields) => {
     const { target, fire, count } = fakeTarget();
     const unlock = vi.fn(() => Promise.resolve());
     unlockOnFirstGesture(target, { unlock });
-    expect(count()).toBe(2);
-    fire(type);
-    fire('pointerdown');
-    fire('keydown');
+    expect(count()).toBe(3);
+    fire(type, fields);
+    fire('pointerdown', { pointerType: 'mouse' });
+    fire('keydown', { key: ' ' });
+    expect(unlock).toHaveBeenCalledTimes(1);
+    expect(count()).toBe(0);
+  });
+
+  it.each<[string, Omit<GestureEvent, 'type'>]>([
+    ['pointerdown', { pointerType: 'touch' }],
+    ['pointerdown', { pointerType: 'pen' }],
+    ['pointerup', { pointerType: 'mouse' }],
+    ['keydown', { key: 'Escape' }],
+  ])('keeps listening after a %s %o, which grants no user activation', (type, fields) => {
+    const { target, fire, count } = fakeTarget();
+    const unlock = vi.fn(() => Promise.resolve());
+    unlockOnFirstGesture(target, { unlock });
+    fire(type, fields);
+    expect(unlock).not.toHaveBeenCalled();
+    expect(count()).toBe(3);
+  });
+
+  it('unlocks on the pointerup of a touch, not on its pointerdown', () => {
+    const { target, fire, count } = fakeTarget();
+    const unlock = vi.fn(() => Promise.resolve());
+    unlockOnFirstGesture(target, { unlock });
+    fire('pointerdown', { pointerType: 'touch' });
+    expect(unlock).not.toHaveBeenCalled();
+    fire('pointerup', { pointerType: 'touch' });
     expect(unlock).toHaveBeenCalledTimes(1);
     expect(count()).toBe(0);
   });
@@ -398,7 +429,7 @@ describe('unlockOnFirstGesture', () => {
     const unlock = vi.fn(() => Promise.resolve());
     const remove = unlockOnFirstGesture(target, { unlock });
     remove();
-    fire('pointerdown');
+    fire('pointerdown', { pointerType: 'mouse' });
     expect(unlock).not.toHaveBeenCalled();
     expect(count()).toBe(0);
   });
@@ -409,7 +440,7 @@ describe('unlockOnFirstGesture', () => {
     unlockOnFirstGesture(target, manager);
     manager.play('ding');
     expect(context.sources).toHaveLength(0);
-    fire('pointerdown');
+    fire('pointerdown', { pointerType: 'mouse' });
     await manager.unlock();
     manager.play('ding');
     expect(context.sources).toHaveLength(1);
