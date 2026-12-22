@@ -28,6 +28,12 @@ export interface Messages {
   projectionRecentHeading: string;
   /** The accessible name of the column badge beside the current number, such as "Column G". */
   projectionColumnLabel: (label: string) => string;
+  /** The single-screen mode's title, to tell it apart from the other views. */
+  singleWindowTitle: string;
+  /** The single-screen toolbar's button that draws the next number. */
+  singleDraw: string;
+  /** The single-screen toolbar's button that leaves single-screen mode for two windows. */
+  singleBackToTwoScreens: string;
 }
 
 export const en: Messages = {
@@ -45,4 +51,7 @@ export const en: Messages = {
   projectionStatus: (round, remaining) => `Round ${round} · ${remaining} left`,
   projectionRecentHeading: 'Recent numbers',
   projectionColumnLabel: (label) => `Column ${label}`,
+  singleWindowTitle: 'BingoStage – Single screen',
+  singleDraw: 'Draw',
+  singleBackToTwoScreens: 'Back to two screens',
 };

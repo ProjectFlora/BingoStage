@@ -5,9 +5,12 @@ describe('viewFromSearch', () => {
   it.each([
     ['?view=projection', 'projection'],
     ['?lang=ja&view=projection', 'projection'],
+    ['?view=single', 'single'],
+    ['?lang=ja&view=single', 'single'],
     ['', 'operator'],
     ['?view=operator', 'operator'],
     ['?view=Projection', 'operator'],
+    ['?view=Single', 'operator'],
   ])('%s shows the %s view', (search, view) => {
     expect(viewFromSearch(search)).toBe(view);
   });
