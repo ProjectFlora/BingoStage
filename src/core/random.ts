@@ -13,7 +13,8 @@ export interface RandomSource {
 
 /** The part of the Web Crypto API that {@link createCryptoRandomSource} needs. */
 export interface RandomValuesProvider {
-  getRandomValues(array: Uint32Array): Uint32Array;
+  // `Uint32Array<ArrayBuffer>`: what `crypto.getRandomValues` accepts, so `crypto` itself fits.
+  getRandomValues(array: Uint32Array<ArrayBuffer>): Uint32Array<ArrayBuffer>;
 }
 
 const UINT32_RANGE = 2 ** 32;

@@ -65,7 +65,7 @@ describe('createCryptoRandomSource', () => {
     let counter = 0;
     let fills = 0;
     const provider = {
-      getRandomValues(array: Uint32Array) {
+      getRandomValues(array: Uint32Array<ArrayBuffer>) {
         fills++;
         for (let i = 0; i < array.length; i++) {
           array[i] = counter++;
