@@ -54,6 +54,12 @@ export interface ProjectionRenderer {
   render(message: ToProjectionMessage): void;
   /** Shows the waiting message until the first state arrives. */
   showWaiting(): void;
+  /**
+   * Forgets the running effect before the window says hello again, for example after a restore
+   * from the back/forward cache. The operator window settled that effect when this window went
+   * away, so the next state sync must show its latest number.
+   */
+  reconnect(): void;
 }
 
 /** The digit count used before the pool is known: the standard 75-ball pool. */
@@ -133,6 +139,9 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
     },
     showWaiting() {
       update();
+    },
+    reconnect() {
+      active = null;
     },
   };
 }

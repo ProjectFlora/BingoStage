@@ -145,6 +145,13 @@ describe('parseMessage to the operator window', () => {
     });
   });
 
+  it('accepts bye and drops its payload fields', () => {
+    expect(parseMessage(envelope('bye', { extra: true }), 'to-operator')).toEqual({
+      ok: true,
+      message: { type: 'bye', payload: {} },
+    });
+  });
+
   it.each([
     ['effect-settled without a round', envelope('effect-settled', {})],
     ['effect-settled with a negative round', envelope('effect-settled', { round: -1 })],
@@ -152,6 +159,10 @@ describe('parseMessage to the operator window', () => {
     ['an unknown type', envelope('goodbye', {})],
   ])('rejects %s', (_name, data) => {
     expect(parseMessage(data, 'to-operator').ok).toBe(false);
+  });
+
+  it('rejects bye sent to the projection window', () => {
+    expect(parseMessage(envelope('bye', {}), 'to-projection').ok).toBe(false);
   });
 });
 

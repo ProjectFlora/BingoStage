@@ -96,6 +96,23 @@ describe('createProjectionRenderer', () => {
     expect(t.last().status).toBe('Round 2 · 73 left');
   });
 
+  it('shows the settled number of a game in progress in a reopened window, without an effect', () => {
+    // The operator recorded draw 2 and started its effect; then the projection window reloaded.
+    const state = setDisplayMode(
+      gameWith([
+        [5, 'B'],
+        [42, 'N'],
+      ]),
+      'board',
+    );
+    const t = setup();
+    t.renderer.showWaiting();
+    t.renderer.render(sync(state));
+    expect(t.last().current).toEqual({ number: 42, label: 'N' });
+    expect(t.last().displayMode).toBe(en.projectionDisplayMode.board);
+    expect(t.settle).not.toHaveBeenCalled();
+  });
+
   it('lists the last five numbers, newest first, with only the newest marked latest', () => {
     const t = setup();
     t.renderer.render(
@@ -167,6 +184,27 @@ describe('createProjectionRenderer', () => {
     // The state never recorded the draw, so once the effect settles nothing is drawn.
     expect(t.last().current).toBeNull();
     expect(t.last().message).toBe(en.projectionWaiting);
+  });
+
+  it('shows the newer number from a state sync after reconnecting mid-effect', () => {
+    // The page left during the effect of round 1 (back/forward cache) and the operator drew again.
+    const t = setup();
+    t.renderer.render(effectStart(1, 7, 'B'));
+    t.renderer.reconnect();
+    t.renderer.render(
+      sync(
+        gameWith([
+          [7, 'B'],
+          [42, 'N'],
+        ]),
+      ),
+    );
+    expect(t.last().current).toEqual({ number: 42, label: 'N' });
+    expect(t.last().status).toBe('Round 2 · 73 left');
+
+    // A late stop request for the abandoned round settles nothing: the operator already did.
+    t.renderer.render({ type: 'effect-stop-request', payload: { round: 1 } });
+    expect(t.settle).not.toHaveBeenCalled();
   });
 
   it('shows an effect that arrives before any state, without a status', () => {
