@@ -46,3 +46,18 @@ export {
   type StoredPool,
   updateSettings,
 } from './gameState';
+export {
+  createGameStore,
+  type CreateGameStoreOptions,
+  GAME_BACKUP_KEY,
+  GAME_MIGRATIONS,
+  GAME_SCHEMA_VERSION,
+  GAME_STORAGE_KEY,
+  type GameResetReason,
+  type GameStore,
+  type KeyValueStorage,
+  type LoadResult,
+  type Migration,
+  type Migrations,
+  type SaveResult,
+} from './gameStore';
