@@ -16,6 +16,8 @@ body {
   display: grid;
   min-height: 100vh;
   place-items: center;
+  align-content: center;
+  gap: 1rem;
 }
 
 .projection-number {
@@ -23,4 +25,9 @@ body {
   font-size: clamp(2rem, 20vw, 16rem);
   font-weight: bold;
   text-align: center;
+}
+
+.projection-display-mode {
+  margin: 0;
+  font-size: 1.25rem;
 }

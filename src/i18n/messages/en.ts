@@ -1,3 +1,5 @@
+import type { DisplayMode } from '../../core';
+
 /**
  * Every user-facing string in the UI. English is the reference dictionary: other locales are typed
  * as `Messages`, so a missing or extra key is a type error.
@@ -18,6 +20,8 @@ export interface Messages {
   projectionWaiting: string;
   /** Shown in the projection window when it was not opened from the operator window. */
   projectionNoOperator: string;
+  /** The projection window's indicator of the display mode the operator selected. */
+  projectionDisplayMode: Record<DisplayMode, string>;
 }
 
 export const en: Messages = {
@@ -31,4 +35,5 @@ export const en: Messages = {
   projectionWindowTitle: 'BingoStage – Projection',
   projectionWaiting: 'Waiting for the first draw',
   projectionNoOperator: 'Open this window from the operator window.',
+  projectionDisplayMode: { effect: 'Display: Draw effect', board: 'Display: Number board' },
 };

@@ -11,4 +11,5 @@ export const ja: Messages = {
   projectionWindowTitle: 'BingoStage – プロジェクション',
   projectionWaiting: '最初の抽選を待っています',
   projectionNoOperator: 'このウィンドウは操作画面から開いてください。',
+  projectionDisplayMode: { effect: '表示: 抽選演出', board: '表示: 番号ボード' },
 };
