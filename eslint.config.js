@@ -16,6 +16,13 @@ const injectedServices = [
   'sessionStorage',
 ];
 
+// Import paths that point into the UI layers. Shared by the static and dynamic import rules below.
+const uiLayerPath = '(^|/)(host|effects|i18n)(/|$)';
+// The same pattern for an esquery selector regex, which needs `/` escaped.
+const uiLayerSelectorPath = uiLayerPath.replaceAll('/', '\\/');
+const uiLayerMessage =
+  'src/core/ must not import from src/host/, src/effects/, or src/i18n/. Return data and let the UI turn it into text.';
+
 // Globals that exist only in browsers, plus the services above. `console`, `setTimeout`, `URL`, and
 // the other globals that Node.js shares with browsers stay allowed.
 const forbiddenCoreGlobals = [
@@ -58,13 +65,20 @@ export default tseslint.config(
       'no-restricted-imports': [
         'error',
         {
-          patterns: [
-            {
-              regex: '(^|/)(host|effects|i18n)(/|$)',
-              message:
-                'src/core/ must not import from src/host/, src/effects/, or src/i18n/. Return data and let the UI turn it into text.',
-            },
-          ],
+          patterns: [{ regex: uiLayerPath, message: uiLayerMessage }],
+        },
+      ],
+      // `no-restricted-imports` does not check `import()`, so restrict dynamic imports whose path is
+      // a string or a template literal without expressions.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: `ImportExpression > Literal.source[value=/${uiLayerSelectorPath}/]`,
+          message: uiLayerMessage,
+        },
+        {
+          selector: `ImportExpression > TemplateLiteral.source[expressions.length=0] > TemplateElement[value.cooked=/${uiLayerSelectorPath}/]`,
+          message: uiLayerMessage,
         },
       ],
     },
