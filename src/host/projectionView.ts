@@ -174,6 +174,7 @@ export function mountProjectionView(root: HTMLElement, messages: Messages): void
       recent: [],
       displayMode: '',
       digits: 2,
+      board: null,
     });
   }
 }
