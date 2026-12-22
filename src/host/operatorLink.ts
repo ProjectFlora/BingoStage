@@ -1,0 +1,176 @@
+/**
+ * The operator window's side of the link: opens the projection window, sends it the game state and
+ * commands, and tracks whether it is connected.
+ *
+ * The operator window is the single source of truth. Whenever the projection window says `hello`
+ * (on its first load and on every reload), the link answers with the current state.
+ */
+import type { GameState } from '../core';
+import {
+  createMessage,
+  parseMessage,
+  type ToOperatorMessage,
+  type ToProjectionMessage,
+} from './protocol';
+import {
+  type AddMessageListener,
+  LOG_PREFIX,
+  type Logger,
+  type MessageTarget,
+  targetOriginFor,
+  untrustedReason,
+} from './windowMessaging';
+
+/** The name of the projection window, so a second open reuses it. */
+export const PROJECTION_WINDOW_NAME = 'bingostage-projection';
+
+/** How often the link checks whether the projection window was closed, in milliseconds. */
+export const CLOSED_POLL_MS = 1000;
+
+/** The parts of the opened `Window` the link uses. */
+export interface ProjectionWindowHandle extends MessageTarget {
+  readonly closed: boolean;
+  focus(): void;
+}
+
+export type ConnectionStatus = 'connected' | 'not-connected';
+
+/** What `open()` did. `blocked` means the browser refused to open a window (a popup blocker). */
+export type OpenResult = 'opened' | 'focused' | 'blocked';
+
+export interface OperatorLinkOptions {
+  /** This window's origin (`location.origin`). */
+  readonly origin: string;
+  /** The URL of the projection view. */
+  readonly projectionUrl: string;
+  /** Opens a window, like `window.open`. Returns `null` when the browser blocks it. */
+  readonly openWindow: (url: string, name: string) => ProjectionWindowHandle | null;
+  readonly addMessageListener: AddMessageListener;
+  /** The current game state, sent in every `state-sync`. */
+  readonly getState: () => GameState;
+  readonly logger: Logger;
+  readonly setInterval: (callback: () => void, ms: number) => unknown;
+  readonly clearInterval: (id: unknown) => void;
+}
+
+export interface OperatorLink {
+  readonly status: ConnectionStatus;
+  /** Opens the projection window, or focuses it if it is already open. */
+  open(): OpenResult;
+  /**
+   * Sends a message to the projection window. Returns `false` if no projection window is open.
+   * A message sent before the window has loaded is lost; its `hello` then brings the state.
+   */
+  send(message: ToProjectionMessage): boolean;
+  /** Sends the current state. */
+  syncState(): boolean;
+  onStatusChange(listener: (status: ConnectionStatus) => void): () => void;
+  /** Receives valid messages from the projection window, such as `effect-settled`. */
+  onMessage(listener: (message: ToOperatorMessage) => void): () => void;
+  dispose(): void;
+}
+
+export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
+  const { origin, logger } = options;
+  const targetOrigin = targetOriginFor(origin);
+  const statusListeners = new Set<(status: ConnectionStatus) => void>();
+  const messageListeners = new Set<(message: ToOperatorMessage) => void>();
+  let projection: ProjectionWindowHandle | null = null;
+  let status: ConnectionStatus = 'not-connected';
+  let pollId: unknown = null;
+
+  function setStatus(next: ConnectionStatus): void {
+    if (next === status) {
+      return;
+    }
+    status = next;
+    for (const listener of statusListeners) {
+      listener(next);
+    }
+  }
+
+  function stopPolling(): void {
+    if (pollId !== null) {
+      options.clearInterval(pollId);
+      pollId = null;
+    }
+  }
+
+  function checkClosed(): void {
+    if (projection !== null && projection.closed) {
+      projection = null;
+      stopPolling();
+      setStatus('not-connected');
+    }
+  }
+
+  function send(message: ToProjectionMessage): boolean {
+    checkClosed();
+    if (projection === null) {
+      return false;
+    }
+    projection.postMessage(createMessage(message), targetOrigin);
+    return true;
+  }
+
+  function syncState(): boolean {
+    return send({ type: 'state-sync', payload: { state: options.getState() } });
+  }
+
+  const removeListener = options.addMessageListener((event) => {
+    const untrusted = untrustedReason(event, origin, projection);
+    if (untrusted !== null) {
+      // Other windows and extensions may post to this window too; only note it, quietly.
+      logger.warn(LOG_PREFIX, 'Ignored a message:', untrusted);
+      return;
+    }
+    const result = parseMessage(event.data, 'to-operator');
+    if (!result.ok) {
+      logger.warn(LOG_PREFIX, 'Ignored a message from the projection window:', result.reason);
+      return;
+    }
+    if (result.message.type === 'hello') {
+      setStatus('connected');
+      syncState();
+    }
+    for (const listener of messageListeners) {
+      listener(result.message);
+    }
+  });
+
+  return {
+    get status() {
+      return status;
+    },
+    open() {
+      checkClosed();
+      if (projection !== null) {
+        projection.focus();
+        return 'focused';
+      }
+      const opened = options.openWindow(options.projectionUrl, PROJECTION_WINDOW_NAME);
+      if (opened === null) {
+        return 'blocked';
+      }
+      projection = opened;
+      pollId = options.setInterval(checkClosed, CLOSED_POLL_MS);
+      return 'opened';
+    },
+    send,
+    syncState,
+    onStatusChange(listener) {
+      statusListeners.add(listener);
+      return () => statusListeners.delete(listener);
+    },
+    onMessage(listener) {
+      messageListeners.add(listener);
+      return () => messageListeners.delete(listener);
+    },
+    dispose() {
+      stopPolling();
+      removeListener();
+      statusListeners.clear();
+      messageListeners.clear();
+    },
+  };
+}
