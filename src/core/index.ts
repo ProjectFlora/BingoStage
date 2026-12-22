@@ -48,6 +48,12 @@ export {
   updateSettings,
 } from './gameState';
 export {
+  type EffectSelection,
+  type EffectSelectionState,
+  isMilestoneRound,
+  selectEffect,
+} from './effectSelection';
+export {
   createGameStore,
   type CreateGameStoreOptions,
   GAME_BACKUP_KEY,
