@@ -1,0 +1,192 @@
+/**
+ * The message protocol between the operator window and the projection window.
+ *
+ * Every message is a plain, structured-clone-safe object with an envelope:
+ * `{ app: 'bingostage', version: PROTOCOL_VERSION, type, payload }`. Both windows check every
+ * message they receive with {@link parseMessage}, which never throws: anything it does not accept
+ * comes back as a rejection with a reason for the log.
+ *
+ * The operator window is the single source of truth. It sends the game state and the draw
+ * commands; the projection window only says it is ready (`hello`) and that an effect has landed
+ * (`effect-settled`).
+ */
+import {
+  type DisplayMode,
+  type DrawReason,
+  type EffectId,
+  type GameState,
+  parseGameState,
+} from '../core';
+
+/** Identifies BingoStage messages among anything else posted to the window. */
+export const PROTOCOL_APP = 'bingostage';
+
+/** Bump when a message changes in a way the other side cannot read. */
+export const PROTOCOL_VERSION = 1;
+
+/** Messages the operator window sends to the projection window. */
+export type ToProjectionMessage =
+  | { readonly type: 'state-sync'; readonly payload: { readonly state: GameState } }
+  | { readonly type: 'effect-start'; readonly payload: EffectStartPayload }
+  | { readonly type: 'effect-stop-request'; readonly payload: { readonly round: number } }
+  | { readonly type: 'display-mode'; readonly payload: { readonly mode: DisplayMode } };
+
+/** Messages the projection window sends to the operator window. */
+export type ToOperatorMessage =
+  | { readonly type: 'hello'; readonly payload: Record<string, never> }
+  | { readonly type: 'effect-settled'; readonly payload: { readonly round: number } };
+
+/** Starts the effect of a draw. The draw engine has already decided the number. */
+export interface EffectStartPayload {
+  readonly round: number;
+  readonly number: number;
+  readonly label: string | null;
+  readonly effect: EffectId;
+  readonly reason: DrawReason;
+}
+
+/** Which window receives the message. */
+export type Direction = 'to-projection' | 'to-operator';
+
+type MessageFor<D extends Direction> = D extends 'to-projection'
+  ? ToProjectionMessage
+  : ToOperatorMessage;
+
+/** A message with its envelope, as posted with `postMessage`. */
+export type Envelope<M extends ToProjectionMessage | ToOperatorMessage> = M & {
+  readonly app: typeof PROTOCOL_APP;
+  readonly version: typeof PROTOCOL_VERSION;
+};
+
+export type ParseResult<M> =
+  { readonly ok: true; readonly message: M } | { readonly ok: false; readonly reason: string };
+
+/** Wraps a message in the protocol envelope. */
+export function createMessage<M extends ToProjectionMessage | ToOperatorMessage>(
+  message: M,
+): Envelope<M> {
+  return { app: PROTOCOL_APP, version: PROTOCOL_VERSION, ...message };
+}
+
+const DISPLAY_MODES: readonly unknown[] = ['effect', 'board'] satisfies DisplayMode[];
+const DRAW_REASONS: readonly unknown[] = ['normal', 'milestone', 'reach'] satisfies DrawReason[];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isRound(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
+}
+
+function reject(reason: string): { ok: false; reason: string } {
+  return { ok: false, reason };
+}
+
+function parseRoundPayload(
+  type: string,
+  payload: Record<string, unknown>,
+): ParseResult<{ round: number }> {
+  if (!isRound(payload.round)) {
+    return reject(`${type}: round must be a positive integer`);
+  }
+  return { ok: true, message: { round: payload.round } };
+}
+
+function parseToProjection(
+  type: unknown,
+  payload: Record<string, unknown>,
+): ParseResult<ToProjectionMessage> {
+  switch (type) {
+    case 'state-sync': {
+      try {
+        return { ok: true, message: { type, payload: { state: parseGameState(payload.state) } } };
+      } catch (error) {
+        return reject(`state-sync: invalid game state: ${String(error)}`);
+      }
+    }
+    case 'effect-start': {
+      const { round, number, label, effect, reason } = payload;
+      if (!isRound(round)) {
+        return reject('effect-start: round must be a positive integer');
+      }
+      if (typeof number !== 'number' || !Number.isSafeInteger(number)) {
+        return reject('effect-start: number must be an integer');
+      }
+      if (label !== null && typeof label !== 'string') {
+        return reject('effect-start: label must be a string or null');
+      }
+      if (typeof effect !== 'string' || effect.length === 0) {
+        return reject('effect-start: effect must be a non-empty string');
+      }
+      if (!DRAW_REASONS.includes(reason)) {
+        return reject('effect-start: unknown reason');
+      }
+      return {
+        ok: true,
+        message: { type, payload: { round, number, label, effect, reason: reason as DrawReason } },
+      };
+    }
+    case 'effect-stop-request': {
+      const result = parseRoundPayload(type, payload);
+      return result.ok ? { ok: true, message: { type, payload: result.message } } : result;
+    }
+    case 'display-mode': {
+      if (!DISPLAY_MODES.includes(payload.mode)) {
+        return reject('display-mode: unknown mode');
+      }
+      return { ok: true, message: { type, payload: { mode: payload.mode as DisplayMode } } };
+    }
+    default:
+      return reject(`unknown message type for the projection window: ${String(type)}`);
+  }
+}
+
+function parseToOperator(
+  type: unknown,
+  payload: Record<string, unknown>,
+): ParseResult<ToOperatorMessage> {
+  switch (type) {
+    case 'hello':
+      return { ok: true, message: { type, payload: {} } };
+    case 'effect-settled': {
+      const result = parseRoundPayload(type, payload);
+      return result.ok ? { ok: true, message: { type, payload: result.message } } : result;
+    }
+    default:
+      return reject(`unknown message type for the operator window: ${String(type)}`);
+  }
+}
+
+/**
+ * Checks received data against the protocol for the given direction.
+ *
+ * Returns a fresh message holding only the known fields, or a rejection with a reason. Never
+ * throws, whatever the data is.
+ */
+export function parseMessage<D extends Direction>(
+  data: unknown,
+  direction: D,
+): ParseResult<MessageFor<D>> {
+  try {
+    if (!isRecord(data) || data.app !== PROTOCOL_APP) {
+      return reject('not a BingoStage message');
+    }
+    if (data.version !== PROTOCOL_VERSION) {
+      return reject(
+        `unsupported protocol version ${String(data.version)} (expected ${PROTOCOL_VERSION})`,
+      );
+    }
+    if (!isRecord(data.payload)) {
+      return reject(`${String(data.type)}: payload must be an object`);
+    }
+    const result =
+      direction === 'to-projection'
+        ? parseToProjection(data.type, data.payload)
+        : parseToOperator(data.type, data.payload);
+    return result as ParseResult<MessageFor<D>>;
+  } catch (error) {
+    // Getters or proxies in the data can throw; a message must never break the receiver.
+    return reject(`unreadable message: ${String(error)}`);
+  }
+}
