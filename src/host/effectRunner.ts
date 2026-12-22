@@ -105,10 +105,15 @@ export function createEffectRunner(deps: EffectRunnerDeps): EffectRunner {
           }
           settle('settled');
         };
-        instance.requestStop(result).then(
-          () => landed(false),
-          (error: unknown) => landed(true, error),
-        );
+        try {
+          instance.requestStop(result).then(
+            () => landed(false),
+            (error: unknown) => landed(true, error),
+          );
+        } catch (error) {
+          // An effect can also throw before it returns a promise.
+          landed(true, error);
+        }
       };
 
       return {

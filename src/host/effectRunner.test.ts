@@ -199,6 +199,55 @@ describe('createEffectRunner', () => {
       expect(logger.warn).toHaveBeenCalledOnce();
       expect(sound.events).not.toContain('play chime');
     });
+
+    describe('when the effect throws instead of returning a promise', () => {
+      const throwing: EffectDefinition = {
+        id: 'throwing',
+        rendering: 'dom',
+        sounds: { reveal: 'chime' },
+        create: () => ({
+          start() {},
+          requestStop: () => {
+            throw new Error('broken');
+          },
+          dispose() {},
+        }),
+      };
+
+      function runThrowing(minSpinMs: number) {
+        const clock = createFakeClock();
+        const sound = createSoundLog();
+        const logger = { warn: vi.fn() };
+        const runner = createEffectRunner({ ...clock, sounds: sound.player, logger });
+        const running = runner.run(
+          throwing,
+          { container: {} as HTMLElement, messages: getMessages('en'), reducedMotion: false },
+          { minSpinMs },
+        );
+        return { clock, sound, logger, running };
+      }
+
+      it('settles a stop forwarded at once, without throwing to the caller', async () => {
+        const { sound, logger, running } = runThrowing(0);
+        let first: Promise<StopOutcome> | null = null;
+        expect(() => {
+          first = running.requestStop(RESULT);
+        }).not.toThrow();
+        await expect(first).resolves.toBe('settled');
+        expect(running.requestStop(RESULT)).toBe(first);
+        expect(logger.warn).toHaveBeenCalledOnce();
+        expect(sound.events).not.toContain('play chime');
+      });
+
+      it('settles a stop forwarded by the timer after the minimum spin time', async () => {
+        const { clock, sound, logger, running } = runThrowing(MIN_SPIN_MS);
+        const stop = running.requestStop(RESULT);
+        expect(() => clock.advance(MIN_SPIN_MS)).not.toThrow();
+        await expect(stop).resolves.toBe('settled');
+        expect(logger.warn).toHaveBeenCalledOnce();
+        expect(sound.events).not.toContain('play chime');
+      });
+    });
   });
 
   describe('sound cues', () => {
