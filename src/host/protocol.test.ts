@@ -1,0 +1,192 @@
+import { describe, expect, it } from 'vitest';
+import { createGameState, recordDraw } from '../core';
+import { createMessage, parseMessage, PROTOCOL_APP, PROTOCOL_VERSION } from './protocol';
+
+const state = recordDraw(createGameState(), {
+  number: 7,
+  label: 'B',
+  timestamp: 1,
+  effect: 'simple',
+  reason: 'normal',
+});
+
+const envelope = (type: unknown, payload: unknown) => ({
+  app: PROTOCOL_APP,
+  version: PROTOCOL_VERSION,
+  type,
+  payload,
+});
+
+describe('createMessage', () => {
+  it('wraps a message in the envelope', () => {
+    expect(createMessage({ type: 'hello', payload: {} })).toEqual({
+      app: 'bingostage',
+      version: 1,
+      type: 'hello',
+      payload: {},
+    });
+  });
+});
+
+describe('parseMessage to the projection window', () => {
+  it('accepts state-sync and returns a fresh, validated state', () => {
+    // A structured clone is what postMessage delivers.
+    const data = structuredClone(createMessage({ type: 'state-sync', payload: { state } }));
+    const result = parseMessage(data, 'to-projection');
+    expect(result).toEqual({ ok: true, message: { type: 'state-sync', payload: { state } } });
+  });
+
+  it('accepts effect-start', () => {
+    const payload = { round: 2, number: 20, label: 'I', effect: 'simple', reason: 'reach' };
+    expect(parseMessage(envelope('effect-start', payload), 'to-projection')).toEqual({
+      ok: true,
+      message: { type: 'effect-start', payload },
+    });
+  });
+
+  it('accepts effect-start with a null label', () => {
+    const payload = { round: 1, number: 3, label: null, effect: 'slot', reason: 'milestone' };
+    expect(parseMessage(envelope('effect-start', payload), 'to-projection').ok).toBe(true);
+  });
+
+  it('accepts effect-stop-request and display-mode', () => {
+    expect(parseMessage(envelope('effect-stop-request', { round: 3 }), 'to-projection')).toEqual({
+      ok: true,
+      message: { type: 'effect-stop-request', payload: { round: 3 } },
+    });
+    expect(parseMessage(envelope('display-mode', { mode: 'board' }), 'to-projection')).toEqual({
+      ok: true,
+      message: { type: 'display-mode', payload: { mode: 'board' } },
+    });
+  });
+
+  it('drops unknown payload fields', () => {
+    const result = parseMessage(
+      envelope('display-mode', { mode: 'effect', x: 1 }),
+      'to-projection',
+    );
+    expect(result).toEqual({
+      ok: true,
+      message: { type: 'display-mode', payload: { mode: 'effect' } },
+    });
+  });
+
+  it.each([
+    ['an invalid game state', envelope('state-sync', { state: { pool: 1 } })],
+    ['a missing game state', envelope('state-sync', {})],
+    [
+      'effect-start without a round',
+      envelope('effect-start', { number: 1, label: null, effect: 'simple', reason: 'normal' }),
+    ],
+    [
+      'effect-start with round 0',
+      envelope('effect-start', {
+        round: 0,
+        number: 1,
+        label: null,
+        effect: 'simple',
+        reason: 'normal',
+      }),
+    ],
+    [
+      'effect-start with a fractional number',
+      envelope('effect-start', {
+        round: 1,
+        number: 1.5,
+        label: null,
+        effect: 'simple',
+        reason: 'normal',
+      }),
+    ],
+    [
+      'effect-start with a numeric label',
+      envelope('effect-start', {
+        round: 1,
+        number: 1,
+        label: 5,
+        effect: 'simple',
+        reason: 'normal',
+      }),
+    ],
+    [
+      'effect-start with an empty effect',
+      envelope('effect-start', { round: 1, number: 1, label: null, effect: '', reason: 'normal' }),
+    ],
+    [
+      'effect-start with an unknown reason',
+      envelope('effect-start', {
+        round: 1,
+        number: 1,
+        label: null,
+        effect: 'simple',
+        reason: 'bonus',
+      }),
+    ],
+    ['effect-stop-request with a string round', envelope('effect-stop-request', { round: '1' })],
+    ['display-mode with an unknown mode', envelope('display-mode', { mode: 'fullscreen' })],
+    ['an unknown type', envelope('reload', {})],
+    ['an operator-bound type', envelope('hello', {})],
+  ])('rejects %s', (_name, data) => {
+    const result = parseMessage(data, 'to-projection');
+    expect(result.ok).toBe(false);
+    expect(result.ok ? '' : result.reason).not.toBe('');
+  });
+});
+
+describe('parseMessage to the operator window', () => {
+  it('accepts hello and effect-settled', () => {
+    expect(parseMessage(envelope('hello', { extra: true }), 'to-operator')).toEqual({
+      ok: true,
+      message: { type: 'hello', payload: {} },
+    });
+    expect(parseMessage(envelope('effect-settled', { round: 4 }), 'to-operator')).toEqual({
+      ok: true,
+      message: { type: 'effect-settled', payload: { round: 4 } },
+    });
+  });
+
+  it.each([
+    ['effect-settled without a round', envelope('effect-settled', {})],
+    ['effect-settled with a negative round', envelope('effect-settled', { round: -1 })],
+    ['a projection-bound type', envelope('state-sync', { state })],
+    ['an unknown type', envelope('goodbye', {})],
+  ])('rejects %s', (_name, data) => {
+    expect(parseMessage(data, 'to-operator').ok).toBe(false);
+  });
+});
+
+describe('parseMessage envelope checks', () => {
+  it.each([
+    ['undefined', undefined],
+    ['null', null],
+    ['a string', 'hello'],
+    ['a number', 42],
+    ['an array', [envelope('hello', {})]],
+    ['another app', { ...envelope('hello', {}), app: 'other' }],
+    ['a missing version', { app: PROTOCOL_APP, type: 'hello', payload: {} }],
+    ['a newer version', { ...envelope('hello', {}), version: PROTOCOL_VERSION + 1 }],
+    ['a string version', { ...envelope('hello', {}), version: '1' }],
+    ['a missing payload', { app: PROTOCOL_APP, version: PROTOCOL_VERSION, type: 'hello' }],
+    ['a null payload', envelope('hello', null)],
+    ['an array payload', envelope('hello', [])],
+  ])('rejects %s without throwing', (_name, data) => {
+    for (const direction of ['to-projection', 'to-operator'] as const) {
+      expect(parseMessage(data, direction).ok).toBe(false);
+    }
+  });
+
+  it('rejects data whose getters throw, without throwing', () => {
+    const data = {
+      app: PROTOCOL_APP,
+      version: PROTOCOL_VERSION,
+      type: 'hello',
+      get payload(): unknown {
+        throw new Error('boom');
+      },
+    };
+    expect(parseMessage(data, 'to-operator')).toEqual({
+      ok: false,
+      reason: expect.stringContaining('boom') as unknown,
+    });
+  });
+});
