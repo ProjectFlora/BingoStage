@@ -19,4 +19,7 @@ export const ja: Messages = {
   boardCellState: { drawn: '抽選済み', latest: '最新' },
   showBoard: '番号ボードを表示',
   showEffect: '抽選演出を表示',
+  singleWindowTitle: 'BingoStage – シングル画面',
+  singleDraw: '抽選',
+  singleBackToTwoScreens: '2画面表示に戻る',
 };

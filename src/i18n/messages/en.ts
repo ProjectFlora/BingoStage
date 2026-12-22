@@ -36,6 +36,12 @@ export interface Messages {
   showBoard: string;
   /** The operator window's button that switches the projection window back to the draw effect. */
   showEffect: string;
+  /** The single-screen mode's title, to tell it apart from the other views. */
+  singleWindowTitle: string;
+  /** The single-screen toolbar's button that draws the next number. */
+  singleDraw: string;
+  /** The single-screen toolbar's button that leaves single-screen mode for two windows. */
+  singleBackToTwoScreens: string;
 }
 
 export const en: Messages = {
@@ -57,4 +63,7 @@ export const en: Messages = {
   boardCellState: { drawn: 'drawn', latest: 'latest' },
   showBoard: 'Show number board',
   showEffect: 'Show draw effect',
+  singleWindowTitle: 'BingoStage – Single screen',
+  singleDraw: 'Draw',
+  singleBackToTwoScreens: 'Back to two screens',
 };
