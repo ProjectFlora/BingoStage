@@ -30,8 +30,8 @@ export interface TestDoubleEffect {
 }
 
 export interface TestDoubleEffectOptions {
-  readonly id?: string;
-  readonly sounds?: EffectSounds;
+  readonly id?: string | undefined;
+  readonly sounds?: EffectSounds | undefined;
 }
 
 export function createTestDoubleEffect(options: TestDoubleEffectOptions = {}): TestDoubleEffect {
