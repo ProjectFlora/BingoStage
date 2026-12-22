@@ -27,7 +27,8 @@ body {
  * scales with the window and fits 16:9 and 4:3 alike.
  */
 .projection {
-  --u: min(1vw, 1.78vh);
+  --frame-u: min(1vw, 1.78vh);
+  --u: var(--frame-u);
   --bg: #0b0d12;
   --panel: #161a23;
   --text: #ffffff;
@@ -54,18 +55,29 @@ body {
   display: none;
 }
 
+/*
+ * Long column labels can make the content taller or wider than the column. The view then lowers
+ * --fit until it fits (see fitMain in projectionView.ts); `safe` keeps any overflow measurable.
+ */
 .projection-main {
+  --u: calc(var(--frame-u) * var(--fit, 1));
+
   display: flex;
   min-width: 0;
+  min-height: 0;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  align-items: safe center;
+  justify-content: safe center;
   gap: calc(var(--u) * 1.5);
   text-align: center;
+  /* Lets the badge and the recent list size themselves from the column width (cqi units). */
+  container-type: inline-size;
 }
 
 .projection-current {
   display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: calc(var(--u) * 2);
@@ -79,12 +91,20 @@ body {
   line-height: 1.35;
 }
 
+/*
+ * Column labels can be any length. A long label gets a smaller badge, sized so that one em per
+ * character plus the padding fits the column; the row wraps it above the number when both do not
+ * fit side by side. Breaking the label is the last resort.
+ */
 .projection-badge {
+  box-sizing: border-box;
+  max-width: 100%;
   padding: 0.08em 0.3em;
   border-radius: 0.18em;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: calc(var(--number-size) * 0.42);
+  font-size: min(calc(var(--number-size) * 0.42), calc(100cqi / (var(--label-chars, 1) + 0.6)));
+  overflow-wrap: anywhere;
   font-weight: 800;
   line-height: 1.2;
 }
@@ -133,7 +153,10 @@ body {
 }
 
 .projection-recent-item {
+  box-sizing: border-box;
   display: flex;
+  max-width: 100%;
+  min-width: 0;
   align-items: baseline;
   gap: 0.15em;
   padding: 0 0.3em;
@@ -151,8 +174,11 @@ body {
   color: var(--on-accent);
 }
 
+/* A long label wraps inside its item instead of widening it past the column. */
 .projection-recent-label {
+  min-width: 0;
   font-size: 0.6em;
+  overflow-wrap: anywhere;
 }
 
 .projection-display-mode {

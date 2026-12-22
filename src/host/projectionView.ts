@@ -32,6 +32,25 @@ function numberParts(value: ProjectionNumber, className: string): Node[] {
   return parts;
 }
 
+/** The size of a box, or of the content it holds, in CSS pixels. */
+export interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * The next scale for content that must fit its box: `null` when `content` already fits at `fit`,
+ * otherwise a smaller scale. It undershoots a little, because wrapping makes the content shrink
+ * less than in proportion.
+ */
+export function nextFit(fit: number, box: Size, content: Size): number | null {
+  const ratio = Math.min(box.width / content.width, box.height / content.height);
+  return ratio >= 1 ? null : fit * ratio * 0.97;
+}
+
+/** Steps of `nextFit` before giving up; wrapping can need more than one. */
+const MAX_FIT_STEPS = 6;
+
 export function mountProjectionView(root: HTMLElement, messages: Messages): void {
   document.title = messages.projectionWindowTitle;
   root.classList.add('projection');
@@ -62,11 +81,34 @@ export function mountProjectionView(root: HTMLElement, messages: Messages): void
   board.setAttribute('aria-hidden', 'true');
   root.replaceChildren(main, board);
 
+  // Long column labels can make the content larger than the column. Scale it down until it fits
+  // (the stylesheet multiplies every size in the column by --fit) instead of clipping it.
+  const fitMain = () => {
+    let fit = 1;
+    main.style.setProperty('--fit', `${fit}`);
+    for (let step = 0; step < MAX_FIT_STEPS; step++) {
+      const next = nextFit(
+        fit,
+        { width: main.clientWidth, height: main.clientHeight },
+        { width: main.scrollWidth, height: main.scrollHeight },
+      );
+      if (next === null) {
+        return;
+      }
+      fit = next;
+      main.style.setProperty('--fit', `${fit}`);
+    }
+  };
+  // Scaling never changes the column's own size, so this cannot loop.
+  new ResizeObserver(fitMain).observe(main);
+
   const show = (screen: ProjectionScreen) => {
     root.style.setProperty('--digits', `${screen.digits}`);
     const label = screen.current?.label ?? null;
     badge.textContent = label ?? '';
     badge.hidden = label === null;
+    // Labels have no length limit, so the stylesheet sizes the badge from its character count.
+    current.style.setProperty('--label-chars', `${label === null ? 1 : [...label].length}`);
     badgeName.textContent = label === null ? '' : messages.projectionColumnLabel(label);
     number.textContent = screen.current === null ? '' : `${screen.current.number}`;
     number.hidden = screen.current === null;
@@ -88,6 +130,7 @@ export function mountProjectionView(root: HTMLElement, messages: Messages): void
       }),
     );
     displayMode.textContent = screen.displayMode;
+    fitMain();
   };
 
   const renderer = createProjectionRenderer({
