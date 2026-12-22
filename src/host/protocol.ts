@@ -7,8 +7,8 @@
  * comes back as a rejection with a reason for the log.
  *
  * The operator window is the single source of truth. It sends the game state and the draw
- * commands; the projection window only says it is ready (`hello`) and that an effect has landed
- * (`effect-settled`).
+ * commands; the projection window only says it is ready (`hello`), that an effect has landed
+ * (`effect-settled`), and that it is going away (`bye`, on close or reload).
  */
 import {
   type DisplayMode,
@@ -34,7 +34,8 @@ export type ToProjectionMessage =
 /** Messages the projection window sends to the operator window. */
 export type ToOperatorMessage =
   | { readonly type: 'hello'; readonly payload: Record<string, never> }
-  | { readonly type: 'effect-settled'; readonly payload: { readonly round: number } };
+  | { readonly type: 'effect-settled'; readonly payload: { readonly round: number } }
+  | { readonly type: 'bye'; readonly payload: Record<string, never> };
 
 /** Starts the effect of a draw. The draw engine has already decided the number. */
 export interface EffectStartPayload {
@@ -148,6 +149,7 @@ function parseToOperator(
 ): ParseResult<ToOperatorMessage> {
   switch (type) {
     case 'hello':
+    case 'bye':
       return { ok: true, message: { type, payload: {} } };
     case 'effect-settled': {
       const result = parseRoundPayload(type, payload);

@@ -64,6 +64,30 @@ describe('createProjectionRenderer', () => {
     expect(t.number.textContent).toBe('N 42');
   });
 
+  it('shows the settled number of a game in progress in a reopened window, without an effect', () => {
+    // The operator recorded draw 2 and started its effect; then the projection window reloaded.
+    let state = createGameState();
+    for (const [number, label] of [
+      [5, 'B'],
+      [42, 'N'],
+    ] as const) {
+      state = recordDraw(state, {
+        number,
+        label,
+        timestamp: 1,
+        effect: 'simple',
+        reason: 'normal',
+      });
+    }
+    state = setDisplayMode(state, 'board');
+    const t = setup();
+    t.renderer.showWaiting();
+    t.renderer.render({ type: 'state-sync', payload: { state } });
+    expect(t.number.textContent).toBe('N 42');
+    expect(t.displayMode.textContent).toBe(en.projectionDisplayMode.board);
+    expect(t.settle).not.toHaveBeenCalled();
+  });
+
   it('shows the waiting message for a state with no draws', () => {
     const t = setup();
     t.renderer.render({ type: 'state-sync', payload: { state: createGameState() } });
@@ -89,6 +113,36 @@ describe('createProjectionRenderer', () => {
 
     t.renderer.render({ type: 'state-sync', payload: { state: createGameState() } });
     expect(t.number.textContent).toBe(en.projectionWaiting);
+  });
+
+  it('shows the newer number from a state sync after reconnecting mid-effect', () => {
+    // The page left during the effect of round 1 (back/forward cache) and the operator drew again.
+    const t = setup();
+    t.renderer.render({
+      type: 'effect-start',
+      payload: { round: 1, number: 7, label: 'B', effect: 'simple', reason: 'normal' },
+    });
+    let state = createGameState();
+    for (const [number, label] of [
+      [7, 'B'],
+      [42, 'N'],
+    ] as const) {
+      state = recordDraw(state, {
+        number,
+        label,
+        timestamp: 1,
+        effect: 'simple',
+        reason: 'normal',
+      });
+    }
+
+    t.renderer.reconnect();
+    t.renderer.render({ type: 'state-sync', payload: { state } });
+    expect(t.number.textContent).toBe('N 42');
+
+    // A late stop request for the abandoned round settles nothing: the operator already did.
+    t.renderer.render({ type: 'effect-stop-request', payload: { round: 1 } });
+    expect(t.settle).not.toHaveBeenCalled();
   });
 
   it('shows a number without a label', () => {

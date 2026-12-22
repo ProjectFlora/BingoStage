@@ -64,6 +64,22 @@ describe('createProjectionLink', () => {
     });
   });
 
+  it('says bye when the window goes away', () => {
+    const t = setup();
+    t.link.goodbye();
+    expect(t.posted.at(-1)).toEqual({
+      message: createMessage({ type: 'bye', payload: {} }),
+      targetOrigin: ORIGIN,
+    });
+  });
+
+  it('says hello again on request', () => {
+    const t = setup();
+    t.link.hello();
+    expect(t.posted).toHaveLength(2);
+    expect(t.posted.at(-1)?.message).toEqual(createMessage({ type: 'hello', payload: {} }));
+  });
+
   it.each([
     ['another origin', 'x', { origin: 'https://evil.test' }],
     ['another window', 'x', { source: {} }],
@@ -97,6 +113,8 @@ describe('createProjectionLink', () => {
     });
     expect(t.options.onMessage).not.toHaveBeenCalled();
     expect(() => t.link.settle(1)).not.toThrow();
+    expect(() => t.link.hello()).not.toThrow();
+    expect(() => t.link.goodbye()).not.toThrow();
   });
 
   it('logs instead of throwing when the operator window cannot be reached', () => {
@@ -109,6 +127,7 @@ describe('createProjectionLink', () => {
     });
     expect(t.options.logger.warn).toHaveBeenCalledOnce();
     expect(() => t.link.settle(1)).not.toThrow();
+    expect(() => t.link.goodbye()).not.toThrow();
   });
 
   it('posts with "*" when the page has an opaque origin', () => {

@@ -4,6 +4,12 @@
  *
  * The operator window is the single source of truth. Whenever the projection window says `hello`
  * (on its first load and on every reload), the link answers with the current state.
+ *
+ * Recovery: when the projection window goes away (`bye` on close or reload, or a close found by
+ * polling), the link becomes not connected. An effect that was running in it can no longer
+ * settle, so the link reports it as settled itself: the draw is already in the state, and the
+ * next projection window shows the settled number from its `state-sync` instead of replaying the
+ * effect.
  */
 import type { GameState } from '../core';
 import {
@@ -65,7 +71,11 @@ export interface OperatorLink {
   /** Sends the current state. */
   syncState(): boolean;
   onStatusChange(listener: (status: ConnectionStatus) => void): () => void;
-  /** Receives valid messages from the projection window, such as `effect-settled`. */
+  /**
+   * Receives valid messages from the projection window, such as `effect-settled`. An effect that
+   * was interrupted because the projection window closed or reloaded is also reported here, once,
+   * as `effect-settled` for its round.
+   */
   onMessage(listener: (message: ToOperatorMessage) => void): () => void;
   dispose(): void;
 }
@@ -78,6 +88,8 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
   let projection: ProjectionWindowHandle | null = null;
   let status: ConnectionStatus = 'not-connected';
   let pollId: unknown = null;
+  // The round of the effect sent to the projection window that has not settled yet.
+  let pendingRound: number | null = null;
 
   function setStatus(next: ConnectionStatus): void {
     if (next === status) {
@@ -96,11 +108,28 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
     }
   }
 
+  function emit(message: ToOperatorMessage): void {
+    for (const listener of messageListeners) {
+      listener(message);
+    }
+  }
+
+  /** Reports a running effect as settled when the window showing it is gone. */
+  function settleInterrupted(): void {
+    if (pendingRound === null) {
+      return;
+    }
+    const round = pendingRound;
+    pendingRound = null;
+    emit({ type: 'effect-settled', payload: { round } });
+  }
+
   function checkClosed(): void {
     if (projection !== null && projection.closed) {
       projection = null;
       stopPolling();
       setStatus('not-connected');
+      settleInterrupted();
     }
   }
 
@@ -110,6 +139,9 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
       return false;
     }
     projection.postMessage(createMessage(message), targetOrigin);
+    if (message.type === 'effect-start') {
+      pendingRound = message.payload.round;
+    }
     return true;
   }
 
@@ -129,13 +161,25 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
       logger.warn(LOG_PREFIX, 'Ignored a message from the projection window:', result.reason);
       return;
     }
-    if (result.message.type === 'hello') {
-      setStatus('connected');
-      syncState();
+    const message = result.message;
+    switch (message.type) {
+      case 'hello':
+        // A new page: an effect sent to the previous one will never settle there.
+        settleInterrupted();
+        setStatus('connected');
+        syncState();
+        break;
+      case 'bye':
+        setStatus('not-connected');
+        settleInterrupted();
+        break;
+      case 'effect-settled':
+        if (message.payload.round === pendingRound) {
+          pendingRound = null;
+        }
+        break;
     }
-    for (const listener of messageListeners) {
-      listener(result.message);
-    }
+    emit(message);
   });
 
   return {
