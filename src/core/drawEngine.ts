@@ -48,7 +48,12 @@ export interface DrawEngine {
   labelOf(n: number): string | null;
 }
 
-function validatePool(config: PoolConfig): void {
+/**
+ * Checks that `config` describes a valid pool.
+ *
+ * @throws {RangeError} If the config is invalid.
+ */
+export function validatePoolConfig(config: PoolConfig): void {
   const { min, max, labels } = config;
   if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max)) {
     throw new RangeError(`min and max must be safe integers, got ${min} and ${max}`);
@@ -72,6 +77,27 @@ function validatePool(config: PoolConfig): void {
   }
 }
 
+function labelInPool(
+  min: number,
+  max: number,
+  labels: readonly string[] | null,
+  n: number,
+): string | null {
+  if (labels === null || !Number.isInteger(n) || n < min || n > max) {
+    return null;
+  }
+  const columnSize = (max - min + 1) / labels.length;
+  return labels[Math.floor((n - min) / columnSize)] as string;
+}
+
+/**
+ * The column label of `n` in a valid pool, or `null` if the pool has no labels or `n` is not in
+ * the pool.
+ */
+export function labelForNumber(config: PoolConfig, n: number): string | null {
+  return labelInPool(config.min, config.max, config.labels ?? null, n);
+}
+
 /**
  * Creates a draw engine for a fresh game.
  *
@@ -83,10 +109,9 @@ export function createDrawEngine(
   random: RandomSource,
   config: PoolConfig = DEFAULT_POOL_CONFIG,
 ): DrawEngine {
-  validatePool(config);
+  validatePoolConfig(config);
   const { min, max } = config;
   const labels = config.labels == null ? null : [...config.labels];
-  const columnSize = labels === null ? 0 : (max - min + 1) / labels.length;
 
   // Unordered: a drawn number is replaced by the last one, so removal is O(1).
   const remaining: number[] = [];
@@ -119,10 +144,7 @@ export function createDrawEngine(
       return remaining.length === 0;
     },
     labelOf(n) {
-      if (labels === null || !Number.isInteger(n) || n < min || n > max) {
-        return null;
-      }
-      return labels[Math.floor((n - min) / columnSize)] as string;
+      return labelInPool(min, max, labels, n);
     },
   };
 }
