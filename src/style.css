@@ -7,3 +7,20 @@
 body {
   margin: 0;
 }
+
+.connection-status[data-status='connected'] {
+  color: green;
+}
+
+.projection {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+}
+
+.projection-number {
+  margin: 0;
+  font-size: clamp(2rem, 20vw, 16rem);
+  font-weight: bold;
+  text-align: center;
+}
