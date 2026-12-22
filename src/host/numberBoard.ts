@@ -63,3 +63,31 @@ export function buildNumberBoard(
     })),
   };
 }
+
+/** How many numbers a row of the plain grid holds, for a pool without labels. */
+export const PLAIN_GRID_COLUMNS = 10;
+
+/** Rows and columns of cells, label cells included. */
+export interface GridSize {
+  readonly columns: number;
+  readonly rows: number;
+}
+
+/**
+ * The size of the board's grid in each layout, for sizing its numbers. The compact board shows each
+ * label as a column with its label on top; the full-screen board turns them into rows with the
+ * label in front, which suits a landscape screen. A pool without labels is a plain grid of
+ * {@link PLAIN_GRID_COLUMNS} per row in both.
+ */
+export function boardGridSize(board: NumberBoard): { compact: GridSize; full: GridSize } {
+  const perColumn = board.columns[0]?.cells.length ?? 0;
+  if (!board.labeled) {
+    const plain = { columns: PLAIN_GRID_COLUMNS, rows: Math.ceil(perColumn / PLAIN_GRID_COLUMNS) };
+    return { compact: plain, full: plain };
+  }
+  const labels = board.columns.length;
+  return {
+    compact: { columns: labels, rows: perColumn + 1 },
+    full: { columns: perColumn + 1, rows: labels },
+  };
+}

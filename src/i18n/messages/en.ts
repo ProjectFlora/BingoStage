@@ -28,6 +28,14 @@ export interface Messages {
   projectionRecentHeading: string;
   /** The accessible name of the column badge beside the current number, such as "Column G". */
   projectionColumnLabel: (label: string) => string;
+  /** The accessible name of the number board, which lists every number of the pool. */
+  boardHeading: string;
+  /** Read after a number on the board that is drawn, or that is the latest draw. */
+  boardCellState: Record<'drawn' | 'latest', string>;
+  /** The operator window's button that switches the projection window to the number board. */
+  showBoard: string;
+  /** The operator window's button that switches the projection window back to the draw effect. */
+  showEffect: string;
 }
 
 export const en: Messages = {
@@ -45,4 +53,8 @@ export const en: Messages = {
   projectionStatus: (round, remaining) => `Round ${round} · ${remaining} left`,
   projectionRecentHeading: 'Recent numbers',
   projectionColumnLabel: (label) => `Column ${label}`,
+  boardHeading: 'Number board',
+  boardCellState: { drawn: 'drawn', latest: 'latest' },
+  showBoard: 'Show number board',
+  showEffect: 'Show draw effect',
 };

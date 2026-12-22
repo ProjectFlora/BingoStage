@@ -15,4 +15,8 @@ export const ja: Messages = {
   projectionStatus: (round, remaining) => `第${round}回 · 残り${remaining}個`,
   projectionRecentHeading: '直近の番号',
   projectionColumnLabel: (label) => `${label}列`,
+  boardHeading: '番号ボード',
+  boardCellState: { drawn: '抽選済み', latest: '最新' },
+  showBoard: '番号ボードを表示',
+  showEffect: '抽選演出を表示',
 };

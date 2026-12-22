@@ -1,15 +1,16 @@
 /**
- * The operator window. For now it only opens the projection window and shows whether it is
- * connected; the full operator screen comes later.
+ * The operator window. For now it only opens the projection window, shows whether it is
+ * connected, and switches the projection window between the draw effect and the number board; the
+ * full operator screen comes later.
  */
-import { BINGO_MAX_NUMBER, BINGO_MIN_NUMBER, createGameState } from '../core';
+import { BINGO_MAX_NUMBER, BINGO_MIN_NUMBER, createGameState, setDisplayMode } from '../core';
 import type { Messages } from '../i18n';
 import { type ConnectionStatus, createOperatorLink } from './operatorLink';
 import { PROJECTION_VIEW } from './views';
 
 export function mountOperatorView(root: HTMLElement, messages: Messages): void {
   // The operator window is the single source of truth for the game.
-  const state = createGameState();
+  let state = createGameState();
 
   const heading = document.createElement('h1');
   heading.textContent = messages.appName;
@@ -58,5 +59,19 @@ export function mountOperatorView(root: HTMLElement, messages: Messages): void {
     blocked.hidden = link.open() !== 'blocked';
   });
 
-  root.replaceChildren(heading, note, openButton, status, blocked);
+  // Switches the projection window between the draw effect and the full-screen number board.
+  const displayButton = document.createElement('button');
+  displayButton.type = 'button';
+  const showDisplayButton = () => {
+    const showingBoard = state.displayMode === 'board';
+    displayButton.textContent = showingBoard ? messages.showEffect : messages.showBoard;
+  };
+  showDisplayButton();
+  displayButton.addEventListener('click', () => {
+    state = setDisplayMode(state, state.displayMode === 'board' ? 'effect' : 'board');
+    showDisplayButton();
+    link.send({ type: 'display-mode', payload: { mode: state.displayMode } });
+  });
+
+  root.replaceChildren(heading, note, openButton, displayButton, status, blocked);
 }

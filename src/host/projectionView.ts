@@ -1,9 +1,11 @@
 /**
  * The projection window: the screen the audience sees. It renders only what the operator window
- * sends it and keeps no game state of its own. The draw effects and the compact number board come
- * later; the board has its slot on the right already.
+ * sends it and keeps no game state of its own. The number board sits on the right, and takes the
+ * whole screen in the `board` display mode. The draw effects come later.
  */
 import type { Messages } from '../i18n';
+import { boardColorProperties } from './boardColors';
+import { boardGridSize, type NumberBoard } from './numberBoard';
 import { createProjectionLink } from './projectionLink';
 import {
   createProjectionRenderer,
@@ -32,6 +34,42 @@ function numberParts(value: ProjectionNumber, className: string): Node[] {
   return parts;
 }
 
+/** Writes the number board: one group per column, each with its label and its numbers. */
+function renderBoard(board: NumberBoard, messages: Messages): Node[] {
+  return board.columns.map((column) => {
+    const cells = element(
+      'ol',
+      'projection-board-cells',
+      ...column.cells.map((cell) => {
+        const li = element(
+          'li',
+          'projection-board-cell',
+          document.createTextNode(`${cell.number}`),
+        );
+        li.dataset.state = cell.state;
+        if (cell.state !== 'not-drawn') {
+          li.append(
+            element(
+              'span',
+              'visually-hidden',
+              // The space keeps screen readers from running the state into the number.
+              document.createTextNode(` ${messages.boardCellState[cell.state]}`),
+            ),
+          );
+        }
+        return li;
+      }),
+    );
+    const group = element('div', 'projection-board-column');
+    if (column.label !== null) {
+      const label = element('h3', 'projection-board-label', document.createTextNode(column.label));
+      group.append(label);
+    }
+    group.append(cells);
+    return group;
+  });
+}
+
 /** The size of a box, or of the content it holds, in CSS pixels. */
 export interface Size {
   readonly width: number;
@@ -54,6 +92,9 @@ const MAX_FIT_STEPS = 6;
 export function mountProjectionView(root: HTMLElement, messages: Messages): void {
   document.title = messages.projectionWindowTitle;
   root.classList.add('projection');
+  for (const [name, value] of boardColorProperties()) {
+    root.style.setProperty(name, value);
+  }
 
   // The current number with its column badge, or the waiting message in its place.
   const badge = element('span', 'projection-badge');
@@ -76,9 +117,13 @@ export function mountProjectionView(root: HTMLElement, messages: Messages): void
   const displayMode = element('p', 'projection-display-mode');
 
   const main = element('main', 'projection-main', current, status, recent, displayMode);
-  // Filled by the compact number board (#12).
-  const board = element('section', 'projection-board');
-  board.setAttribute('aria-hidden', 'true');
+  // The number board: compact beside the main column, or full screen in the `board` display mode.
+  const boardHeading = element('h2', 'visually-hidden');
+  boardHeading.id = 'projection-board-heading';
+  boardHeading.textContent = messages.boardHeading;
+  const boardGrid = element('div', 'projection-board-grid');
+  const board = element('section', 'projection-board', boardHeading, boardGrid);
+  board.setAttribute('aria-labelledby', boardHeading.id);
   root.replaceChildren(main, board);
 
   // Long column labels can make the content larger than the column. Scale it down until it fits
@@ -130,6 +175,16 @@ export function mountProjectionView(root: HTMLElement, messages: Messages): void
       }),
     );
     displayMode.textContent = screen.displayMode;
+    board.hidden = screen.board === null;
+    if (screen.board !== null) {
+      const { compact, full } = boardGridSize(screen.board);
+      board.dataset.labeled = `${screen.board.labeled}`;
+      board.style.setProperty('--board-compact-cols', `${compact.columns}`);
+      board.style.setProperty('--board-compact-rows', `${compact.rows}`);
+      board.style.setProperty('--board-full-cols', `${full.columns}`);
+      board.style.setProperty('--board-full-rows', `${full.rows}`);
+      boardGrid.replaceChildren(...renderBoard(screen.board, messages));
+    }
     fitMain();
   };
 

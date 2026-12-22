@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGameState } from '../core';
-import { buildNumberBoard } from './numberBoard';
+import { boardGridSize, buildNumberBoard } from './numberBoard';
 
 const standardPool = createGameState().pool;
 
@@ -67,5 +67,22 @@ describe('buildNumberBoard', () => {
     expect(board.columns[0]?.label).toBeNull();
     expect(board.columns[0]?.cells).toHaveLength(90);
     expect(board.columns[0]?.cells.at(-1)).toEqual({ number: 90, label: null, state: 'latest' });
+  });
+});
+
+describe('boardGridSize', () => {
+  it('turns labeled columns into rows for the full-screen board', () => {
+    expect(boardGridSize(buildNumberBoard(standardPool, [], null))).toEqual({
+      compact: { columns: 5, rows: 16 },
+      full: { columns: 16, rows: 5 },
+    });
+  });
+
+  it('uses rows of 10 for a pool without labels', () => {
+    const size = { columns: 10, rows: 8 };
+    expect(boardGridSize(buildNumberBoard({ min: 1, max: 75, labels: null }, [], null))).toEqual({
+      compact: size,
+      full: size,
+    });
   });
 });
