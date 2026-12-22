@@ -130,7 +130,14 @@ export function mountSingleView(root: HTMLElement, messages: Messages): void {
 
   const onPointerMove = () => autoHide.reveal();
   const onKeyDown = (event: KeyboardEvent) => {
-    autoHide.noteInput();
+    // Tab reveals the toolbar before its default focus navigation moves on, so a keyboard-only
+    // user can reach the buttons even after the toolbar has hidden; other keys just restart the
+    // hide timer.
+    if (event.key === 'Tab') {
+      autoHide.reveal();
+    } else {
+      autoHide.noteInput();
+    }
     if (event.code !== 'Space' || event.repeat) {
       return;
     }
@@ -170,6 +177,9 @@ export function mountSingleView(root: HTMLElement, messages: Messages): void {
       clearInterval: (id) => window.clearInterval(id as number),
     });
     if (link.open() === 'blocked') {
+      // The link listens for projection messages from construction; drop it so a blocked retry
+      // does not leave a listener behind.
+      link.dispose();
       blocked.hidden = false;
       return;
     }
@@ -179,6 +189,12 @@ export function mountSingleView(root: HTMLElement, messages: Messages): void {
     toolbar.removeEventListener('focusout', onFocusOut);
     autoHide.dispose();
     dom.dispose();
+    // Drop the projection layout so the operator screen is not laid out as projection grid items,
+    // and give the tab back its operator title.
+    root.classList.remove('projection', 'single');
+    root.style.removeProperty('--digits');
+    delete root.dataset.displayMode;
+    document.title = messages.appName;
     mountOperatorScreen(root, messages, link);
   };
   backButton.addEventListener('click', backToTwoScreens);

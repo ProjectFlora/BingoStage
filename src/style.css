@@ -199,6 +199,18 @@ body {
  * overlays it at the bottom center. The toolbar appears on mouse movement and hides after a
  * period without input (see toolbarAutoHide.ts); while hidden it keeps no space in the layout.
  */
+
+/*
+ * The single-screen window has no board beside the projection (#12 fills the slot in the projection
+ * window only), so the layout takes the full width instead of reserving the board column.
+ */
+.projection.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.projection.single .projection-board {
+  display: none;
+}
 .single-toolbar {
   position: fixed;
   left: 50%;
