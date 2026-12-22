@@ -39,6 +39,15 @@ export function mountProjectionView(root: HTMLElement, messages: Messages): void
     onMessage: (message) => renderer.render(message),
   });
 
+  // Closing or reloading this window: let the operator window know at once. A page restored from
+  // the back/forward cache asks for the state again, since it may have missed messages.
+  window.addEventListener('pagehide', () => link.goodbye());
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+      link.hello();
+    }
+  });
+
   if (link.hasOperator) {
     renderer.showWaiting();
   } else {

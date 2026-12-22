@@ -1,6 +1,7 @@
 /**
  * The projection window's side of the link: says `hello` to the operator window, passes every
- * valid message on to the renderer, and reports when an effect has settled.
+ * valid message on to the renderer, reports when an effect has settled, and says `bye` when the
+ * window closes or reloads.
  *
  * The projection window keeps no game state of its own; it renders only what it receives.
  */
@@ -30,6 +31,10 @@ export interface ProjectionLink {
   readonly hasOperator: boolean;
   /** Tells the operator window the effect of `round` has landed on its number. */
   settle(round: number): void;
+  /** Asks the operator window for the full state again, for example when the page is restored. */
+  hello(): void;
+  /** Tells the operator window this page is going away (closed or reloaded). */
+  goodbye(): void;
   dispose(): void;
 }
 
@@ -73,6 +78,12 @@ export function createProjectionLink(options: ProjectionLinkOptions): Projection
     hasOperator: opener !== null,
     settle(round) {
       post({ type: 'effect-settled', payload: { round } });
+    },
+    hello() {
+      post({ type: 'hello', payload: {} });
+    },
+    goodbye() {
+      post({ type: 'bye', payload: {} });
     },
     dispose() {
       removeListener();
