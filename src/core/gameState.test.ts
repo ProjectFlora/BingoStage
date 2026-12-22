@@ -1,0 +1,385 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createGameState,
+  DEFAULT_SETTINGS,
+  type DrawInput,
+  drawnNumbers,
+  type GameState,
+  parseGameState,
+  recordDraw,
+  setDisplayMode,
+  setReachReserved,
+  updateSettings,
+} from './gameState';
+
+function deepFreeze<T>(value: T): T {
+  if (typeof value === 'object' && value !== null) {
+    for (const key of Object.keys(value)) {
+      deepFreeze((value as Record<string, unknown>)[key]);
+    }
+    Object.freeze(value);
+  }
+  return value;
+}
+
+/** Runs a transition on a deep-frozen state and checks that the input did not change. */
+function pure(state: GameState, transition: (s: GameState) => GameState): GameState {
+  const snapshot = structuredClone(state);
+  const next = transition(deepFreeze(state));
+  expect(state).toEqual(snapshot);
+  expect(next).not.toBe(state);
+  return next;
+}
+
+const draw = (
+  number: number,
+  label: string | null,
+  overrides: Partial<DrawInput> = {},
+): DrawInput => ({
+  number,
+  label,
+  timestamp: 1_700_000_000_000,
+  effect: 'simple',
+  reason: 'normal',
+  ...overrides,
+});
+
+const roundTrip = (state: GameState): GameState =>
+  parseGameState(JSON.parse(JSON.stringify(state)) as unknown);
+
+describe('createGameState', () => {
+  it('starts an empty game with the default pool and settings', () => {
+    const state = createGameState();
+    expect(state).toEqual({
+      pool: { min: 1, max: 75, labels: ['B', 'I', 'N', 'G', 'O'] },
+      history: [],
+      reachReserved: false,
+      settings: DEFAULT_SETTINGS,
+      displayMode: 'effect',
+    });
+  });
+
+  it('merges the given settings over the defaults', () => {
+    const state = createGameState({ settings: { effectMode: 'random', volume: 0.5 } });
+    expect(state.settings).toEqual({ ...DEFAULT_SETTINGS, effectMode: 'random', volume: 0.5 });
+  });
+
+  it('stores a custom pool, with labels normalized to null when omitted', () => {
+    expect(createGameState({ pool: { min: 1, max: 90 } }).pool).toEqual({
+      min: 1,
+      max: 90,
+      labels: null,
+    });
+  });
+
+  it('copies the pool labels, so later changes to the input do not leak in', () => {
+    const labels = ['A', 'B'];
+    const state = createGameState({ pool: { min: 1, max: 4, labels } });
+    labels[0] = 'Z';
+    expect(state.pool.labels).toEqual(['A', 'B']);
+  });
+
+  it('rejects invalid settings and pools', () => {
+    expect(() => createGameState({ settings: { volume: 2 } })).toThrow(RangeError);
+    expect(() => createGameState({ pool: { min: 10, max: 1 } })).toThrow(RangeError);
+    expect(() => createGameState({ pool: { min: 1, max: 10, labels: ['A', 'B', 'C'] } })).toThrow(
+      RangeError,
+    );
+  });
+});
+
+describe('recordDraw', () => {
+  it('appends draws in order with 1-based rounds', () => {
+    let state = createGameState();
+    state = pure(state, (s) => recordDraw(s, draw(7, 'B', { timestamp: 10 })));
+    state = pure(state, (s) =>
+      recordDraw(s, draw(50, 'G', { timestamp: 20, effect: 'slot', reason: 'milestone' })),
+    );
+    expect(state.history).toEqual([
+      { number: 7, label: 'B', round: 1, timestamp: 10, effect: 'simple', reason: 'normal' },
+      { number: 50, label: 'G', round: 2, timestamp: 20, effect: 'slot', reason: 'milestone' },
+    ]);
+    expect(drawnNumbers(state)).toEqual([7, 50]);
+  });
+
+  it('records a label of null for a pool without labels', () => {
+    const state = recordDraw(createGameState({ pool: { min: 1, max: 90 } }), draw(90, null));
+    expect(state.history[0]?.label).toBeNull();
+  });
+
+  it('clears the reach reservation on a reach draw', () => {
+    const reserved = setReachReserved(createGameState(), true);
+    const next = pure(reserved, (s) =>
+      recordDraw(s, draw(1, 'B', { reason: 'reach', effect: 'fireworks' })),
+    );
+    expect(next.reachReserved).toBe(false);
+  });
+
+  it('keeps the reach reservation on other draws', () => {
+    const reserved = setReachReserved(createGameState(), true);
+    expect(recordDraw(reserved, draw(1, 'B')).reachReserved).toBe(true);
+    expect(recordDraw(reserved, draw(1, 'B', { reason: 'milestone' })).reachReserved).toBe(true);
+  });
+
+  it('rejects a number already drawn', () => {
+    const state = recordDraw(createGameState(), draw(5, 'B'));
+    expect(() => recordDraw(state, draw(5, 'B'))).toThrow(RangeError);
+  });
+
+  it('rejects numbers outside the pool or not integers', () => {
+    const state = createGameState();
+    expect(() => recordDraw(state, draw(0, 'B'))).toThrow(RangeError);
+    expect(() => recordDraw(state, draw(76, 'O'))).toThrow(RangeError);
+    expect(() => recordDraw(state, draw(1.5, 'B'))).toThrow(RangeError);
+    expect(() => recordDraw(state, draw(Number.NaN, 'B'))).toThrow(RangeError);
+  });
+
+  it('rejects a label that does not match the pool', () => {
+    const state = createGameState();
+    expect(() => recordDraw(state, draw(16, 'B'))).toThrow(RangeError);
+    expect(() => recordDraw(state, draw(16, null))).toThrow(RangeError);
+    expect(() => recordDraw(createGameState({ pool: { min: 1, max: 90 } }), draw(1, 'B'))).toThrow(
+      RangeError,
+    );
+  });
+
+  it('rejects invalid timestamps, effects, and reasons', () => {
+    const state = createGameState();
+    expect(() => recordDraw(state, draw(1, 'B', { timestamp: -1 }))).toThrow(RangeError);
+    expect(() => recordDraw(state, draw(1, 'B', { timestamp: Number.POSITIVE_INFINITY }))).toThrow(
+      RangeError,
+    );
+    expect(() => recordDraw(state, draw(1, 'B', { effect: '' }))).toThrow(RangeError);
+    expect(() =>
+      recordDraw(state, draw(1, 'B', { reason: 'bonus' as DrawInput['reason'] })),
+    ).toThrow(RangeError);
+  });
+
+  it('ignores a round passed in by the caller', () => {
+    const input = { ...draw(1, 'B'), round: 99 } as DrawInput;
+    expect(recordDraw(createGameState(), input).history[0]?.round).toBe(1);
+  });
+});
+
+describe('setReachReserved', () => {
+  it('reserves and cancels the reach effect', () => {
+    const reserved = pure(createGameState(), (s) => setReachReserved(s, true));
+    expect(reserved.reachReserved).toBe(true);
+    expect(pure(reserved, (s) => setReachReserved(s, false)).reachReserved).toBe(false);
+  });
+
+  it('rejects non-boolean values', () => {
+    expect(() => setReachReserved(createGameState(), 1 as unknown as boolean)).toThrow(RangeError);
+  });
+});
+
+describe('setDisplayMode', () => {
+  it('switches between the effect view and the board', () => {
+    const board = pure(createGameState(), (s) => setDisplayMode(s, 'board'));
+    expect(board.displayMode).toBe('board');
+    expect(pure(board, (s) => setDisplayMode(s, 'effect')).displayMode).toBe('effect');
+  });
+
+  it('rejects unknown modes', () => {
+    expect(() => setDisplayMode(createGameState(), 'grid' as 'board')).toThrow(RangeError);
+  });
+});
+
+describe('updateSettings', () => {
+  it('changes the given settings and keeps the others', () => {
+    const next = pure(createGameState(), (s) =>
+      updateSettings(s, {
+        effectMode: 'random',
+        enabledEffects: ['slot', 'roulette'],
+        milestoneInterval: 10,
+        milestoneEffect: 'kusudama',
+        muted: true,
+      }),
+    );
+    expect(next.settings).toEqual({
+      ...DEFAULT_SETTINGS,
+      effectMode: 'random',
+      enabledEffects: ['slot', 'roulette'],
+      milestoneInterval: 10,
+      milestoneEffect: 'kusudama',
+      muted: true,
+    });
+  });
+
+  it('keeps the history, reservation, and display mode', () => {
+    const state = setDisplayMode(
+      setReachReserved(recordDraw(createGameState(), draw(1, 'B')), true),
+      'board',
+    );
+    const next = updateSettings(state, { volume: 0 });
+    expect(next.history).toBe(state.history);
+    expect(next.reachReserved).toBe(true);
+    expect(next.displayMode).toBe('board');
+  });
+
+  it.each([
+    ['effectMode', 'shuffle'],
+    ['fixedEffect', ''],
+    ['enabledEffects', []],
+    ['enabledEffects', ['slot', 'slot']],
+    ['enabledEffects', ['slot', '']],
+    ['milestoneInterval', 7],
+    ['milestoneInterval', 0],
+    ['milestoneEffect', ''],
+    ['reachEffect', 42],
+    ['minSpinMs', -1],
+    ['minSpinMs', 1.5],
+    ['volume', -0.1],
+    ['volume', 1.1],
+    ['volume', Number.NaN],
+    ['muted', 'yes'],
+  ])('rejects %s = %j', (key, value) => {
+    expect(() => updateSettings(createGameState(), { [key]: value } as never)).toThrow(RangeError);
+  });
+
+  it('accepts the boundary values', () => {
+    const next = updateSettings(createGameState(), {
+      milestoneInterval: 25,
+      minSpinMs: 0,
+      volume: 0,
+    });
+    expect(next.settings.milestoneInterval).toBe(25);
+    expect(
+      updateSettings(next, { milestoneInterval: null, volume: 1 }).settings.milestoneInterval,
+    ).toBeNull();
+  });
+});
+
+describe('JSON round-trip', () => {
+  function busyState(): GameState {
+    let state = createGameState({
+      settings: {
+        effectMode: 'random',
+        enabledEffects: ['slot', 'roulette', 'drum'],
+        milestoneInterval: 5,
+        milestoneEffect: 'kusudama',
+        reachEffect: 'fireworks',
+        minSpinMs: 3500,
+        volume: 0.35,
+        muted: true,
+      },
+    });
+    state = recordDraw(state, draw(3, 'B', { timestamp: 1000, effect: 'slot' }));
+    state = setReachReserved(state, true);
+    state = recordDraw(
+      state,
+      draw(61, 'O', { timestamp: 2000, effect: 'fireworks', reason: 'reach' }),
+    );
+    state = recordDraw(
+      state,
+      draw(33, 'N', { timestamp: 3000, effect: 'kusudama', reason: 'milestone' }),
+    );
+    state = setReachReserved(state, true);
+    return setDisplayMode(state, 'board');
+  }
+
+  it('restores every field without loss', () => {
+    const state = busyState();
+    expect(roundTrip(state)).toEqual(state);
+  });
+
+  it('restores a new game and a pool without labels', () => {
+    expect(roundTrip(createGameState())).toEqual(createGameState());
+    const unlabeled = recordDraw(createGameState({ pool: { min: 1, max: 90 } }), draw(12, null));
+    expect(roundTrip(unlabeled)).toEqual(unlabeled);
+  });
+
+  it('accepts a state whose pool has no labels field', () => {
+    const json = JSON.parse(
+      JSON.stringify(createGameState({ pool: { min: 1, max: 90 } })),
+    ) as Record<string, unknown>;
+    json.pool = { min: 1, max: 90 };
+    expect(parseGameState(json).pool).toEqual({ min: 1, max: 90, labels: null });
+  });
+
+  it('drops unknown fields', () => {
+    const json = { ...structuredClone(busyState()), extra: 1 };
+    expect(parseGameState(json)).toEqual(busyState());
+  });
+
+  it('keeps recording draws after a restore', () => {
+    const restored = roundTrip(busyState());
+    const next = recordDraw(restored, draw(75, 'O'));
+    expect(next.history.at(-1)?.round).toBe(4);
+    expect(() => recordDraw(restored, draw(61, 'O'))).toThrow(RangeError);
+  });
+});
+
+describe('parseGameState', () => {
+  type Mutable = Record<string, unknown> & {
+    history: Record<string, unknown>[];
+    settings: Record<string, unknown>;
+  };
+
+  function validJson(): Mutable {
+    let state = createGameState();
+    state = recordDraw(state, draw(1, 'B'));
+    state = recordDraw(state, draw(20, 'I'));
+    return JSON.parse(JSON.stringify(state)) as Mutable;
+  }
+
+  it('rejects values that are not objects', () => {
+    for (const value of [null, undefined, 42, 'state', []]) {
+      expect(() => parseGameState(value)).toThrow(RangeError);
+    }
+  });
+
+  it.each(['pool', 'history', 'reachReserved', 'settings', 'displayMode'])(
+    'rejects a missing %s',
+    (key) => {
+      const json = validJson();
+      delete json[key];
+      expect(() => parseGameState(json)).toThrow(RangeError);
+    },
+  );
+
+  it('rejects wrong types', () => {
+    const cases: ((json: Mutable) => void)[] = [
+      (j) => ((j as Record<string, unknown>).history = {}),
+      (j) => (j.reachReserved = 'false'),
+      (j) => (j.displayMode = 'grid'),
+      (j) => (j.pool = { min: '1', max: 75 }),
+      (j) => (j.pool = { min: 1, max: 75, labels: [1, 2, 3, 4, 5] }),
+      (j) => ((j as Record<string, unknown>).settings = null),
+      (j) => (j.settings.volume = '1'),
+      (j) => ((j.history as unknown[])[0] = 'draw'),
+      (j) => (j.history[0]!.timestamp = '1000'),
+    ];
+    for (const mutate of cases) {
+      const json = validJson();
+      mutate(json);
+      expect(() => parseGameState(json)).toThrow(RangeError);
+    }
+  });
+
+  it('rejects an inconsistent history', () => {
+    const cases: ((json: Mutable) => void)[] = [
+      (j) => (j.history[1]!.round = 3),
+      (j) => (j.history[0]!.round = 0),
+      (j) => delete j.history[0]!.round,
+      (j) => j.history.reverse(),
+      (j) => (j.history[1]!.number = 1),
+      (j) => (j.history[1]!.label = 'B'),
+      (j) => (j.history[1]!.number = 80),
+    ];
+    for (const mutate of cases) {
+      const json = validJson();
+      mutate(json);
+      expect(() => parseGameState(json)).toThrow(RangeError);
+    }
+  });
+
+  it('does not keep references to the input', () => {
+    const json = validJson();
+    const state = parseGameState(json);
+    json.history[0]!.number = 99;
+    (json.settings.enabledEffects as string[]).push('slot');
+    expect(state.history[0]?.number).toBe(1);
+    expect(state.settings.enabledEffects).toEqual(['simple']);
+  });
+});
