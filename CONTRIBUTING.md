@@ -19,6 +19,18 @@ the process:
   so it can be matched against the issue and the code.
 - User-facing text in the app is not translated unless an issue asks for it.
 
+## Coverage and test results
+
+`npm run test:coverage` measures `src/core` and writes HTML and LCOV reports
+to `coverage/`. On pull requests and pushes to `main`, CI uploads LCOV to
+Codecov and JUnit XML for all Vitest suites to Codecov Test Analytics,
+including failed tests. Coverage checks and uploads are informational.
+Test failures still fail CI.
+
+Maintainers should enable BingoStage in Codecov and make the `CODECOV_TOKEN`
+Actions secret available to the repository for the `main` baseline.
+Fork pull requests attempt tokenless uploads.
+
 ## Branches and pull requests
 
 The repository follows GitHub Flow:
