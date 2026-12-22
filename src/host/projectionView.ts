@@ -40,10 +40,12 @@ export function mountProjectionView(root: HTMLElement, messages: Messages): void
   });
 
   // Closing or reloading this window: let the operator window know at once. A page restored from
-  // the back/forward cache asks for the state again, since it may have missed messages.
+  // the back/forward cache asks for the state again, since it may have missed messages. The
+  // operator window settled any effect that was running when this window left, so drop it first.
   window.addEventListener('pagehide', () => link.goodbye());
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) {
+      renderer.reconnect();
       link.hello();
     }
   });
