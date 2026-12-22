@@ -1,0 +1,73 @@
+/**
+ * The draw effect interface. Every effect plugs into the same lifecycle, so effects stay
+ * independent of the host and of each other. See `docs/effects.md` for the author guide.
+ *
+ * Lifecycle, driven by the host:
+ * 1. `create(context)`: build the effect inside `context.container`
+ * 2. `start()`: the operator started the draw; enter the suspense loop, which may run indefinitely
+ * 3. `requestStop(result)`: the operator stopped the draw. The draw engine has already decided the
+ *    result; land on exactly it. The returned promise resolves once the result is fully visible
+ *    (the effect has settled)
+ * 4. `dispose()`: remove everything the effect added and stop its timers
+ */
+import type { DrawReason, EffectId } from '../core';
+import type { Messages } from '../i18n';
+
+/** The result of a draw, decided by the draw engine. Effects show it and never change it. */
+export interface EffectResult {
+  readonly number: number;
+  /** The column label shown beside the number (for example `G`), or `null` for none. */
+  readonly label: string | null;
+  readonly reason: DrawReason;
+}
+
+/** What the host gives an effect when it creates it. */
+export interface EffectContext {
+  /** The element the effect renders into. The effect touches nothing outside it. */
+  readonly container: HTMLElement;
+  /** User-facing text. Effects never hard-code text. */
+  readonly messages: Messages;
+  /**
+   * `true` when the viewer asked for reduced motion (`prefers-reduced-motion: reduce`). The effect
+   * then shows a still waiting state, skips all motion, and shows the result at once on stop.
+   */
+  readonly reducedMotion: boolean;
+}
+
+/**
+ * The moments an effect can have a sound for. The host plays them; effects never touch audio.
+ * - `loop`: repeats from `start()` until the stop is requested (for example a drum roll)
+ * - `stop`: plays once when the stop is requested
+ * - `reveal`: plays once when the result is fully visible
+ */
+export type SoundCue = 'loop' | 'stop' | 'reveal';
+
+/** The sound id the effect wants for each cue. A missing cue plays nothing. */
+export type EffectSounds = Readonly<Partial<Record<SoundCue, string>>>;
+
+/**
+ * How an effect draws: `dom` (elements animated with CSS) or `canvas`. See "DOM/CSS or canvas"
+ * in `docs/effects.md`.
+ */
+export type EffectRendering = 'dom' | 'canvas';
+
+/** A running effect. The host calls each method at most once, in lifecycle order. */
+export interface EffectInstance {
+  /** Enters the suspense loop. */
+  start(): void;
+  /**
+   * Lands on exactly `result`. Resolves once the result is fully visible. The host calls it only
+   * after `start()` and after the minimum spin time has elapsed.
+   */
+  requestStop(result: EffectResult): Promise<void>;
+  /** Removes everything the effect added to the container and stops its timers. */
+  dispose(): void;
+}
+
+/** An effect, as registered with the host. */
+export interface EffectDefinition {
+  readonly id: EffectId;
+  readonly rendering: EffectRendering;
+  readonly sounds: EffectSounds;
+  create(context: EffectContext): EffectInstance;
+}

@@ -73,6 +73,7 @@ full game will run with the network disabled.
 ## Contributing
 
 Coding agents and contributors follow the rules in [AGENTS.md](AGENTS.md).
+To add a draw effect, see [docs/effects.md](docs/effects.md).
 
 ## License
 
