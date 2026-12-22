@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   createDrawEngine,
   DEFAULT_POOL_CONFIG,
+  labelForNumber,
   MAX_POOL_SIZE,
   type PoolConfig,
+  validatePoolConfig,
 } from './drawEngine';
 import type { RandomSource } from './random';
 
@@ -171,6 +173,39 @@ describe('createDrawEngine with a custom pool', () => {
     ['size not divisible by the labels', { min: 1, max: 10, labels: ['A', 'B', 'C'] }],
   ])('throws for an invalid config: %s', (_, config) => {
     expect(() => createDrawEngine(seeded(1), config)).toThrow(RangeError);
+  });
+});
+
+describe('validatePoolConfig', () => {
+  it('accepts valid pools', () => {
+    expect(() => validatePoolConfig(DEFAULT_POOL_CONFIG)).not.toThrow();
+    expect(() => validatePoolConfig({ min: 1, max: 90 })).not.toThrow();
+    expect(() => validatePoolConfig({ min: 1, max: 1, labels: null })).not.toThrow();
+  });
+
+  it('rejects invalid pools', () => {
+    expect(() => validatePoolConfig({ min: 5, max: 4 })).toThrow(RangeError);
+    expect(() => validatePoolConfig({ min: 0.5, max: 4 })).toThrow(RangeError);
+    expect(() => validatePoolConfig({ min: 1, max: MAX_POOL_SIZE + 1 })).toThrow(RangeError);
+    expect(() => validatePoolConfig({ min: 1, max: 10, labels: [] })).toThrow(RangeError);
+    expect(() => validatePoolConfig({ min: 1, max: 10, labels: ['A', 'B', 'C'] })).toThrow(
+      RangeError,
+    );
+  });
+});
+
+describe('labelForNumber', () => {
+  it('matches the engine labels for the default pool', () => {
+    const engine = createDrawEngine(seeded(1));
+    for (let n = 0; n <= 76; n++) {
+      expect(labelForNumber(DEFAULT_POOL_CONFIG, n)).toBe(engine.labelOf(n));
+    }
+  });
+
+  it('returns null for pools without labels and for non-integers', () => {
+    expect(labelForNumber({ min: 1, max: 10 }, 3)).toBeNull();
+    expect(labelForNumber({ min: 1, max: 10, labels: null }, 3)).toBeNull();
+    expect(labelForNumber(DEFAULT_POOL_CONFIG, 1.5)).toBeNull();
   });
 });
 
