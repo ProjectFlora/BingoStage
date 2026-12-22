@@ -343,6 +343,24 @@ describe('unavailable storage', () => {
     });
     expect(storage.data.size).toBe(0);
   });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1])(
+    'keeps the previous save when the clock returns %s',
+    (savedAt) => {
+      const storage = memoryStorage();
+      const state = gameInProgress();
+      createGameStore({ storage, now: () => SAVED_AT }).save(state);
+
+      const result = createGameStore({ storage, now: () => savedAt }).save(createGameState());
+
+      expect(result).toEqual({ ok: false, reason: 'unavailable' });
+      expect(createGameStore({ storage, now: () => 0 }).load()).toEqual({
+        status: 'loaded',
+        state,
+        savedAt: SAVED_AT,
+      });
+    },
+  );
 });
 
 describe('clear', () => {

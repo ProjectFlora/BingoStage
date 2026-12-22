@@ -51,7 +51,10 @@ export type GameResetReason = 'corrupt' | 'unsupported-version';
 
 export type SaveResult =
   | { readonly ok: true; readonly savedAt: number }
-  /** The storage could not be written (blocked, unavailable, or full). */
+  /**
+   * Nothing was written: the storage failed (blocked, unavailable, or full), or the clock failed
+   * or returned a time that could not be loaded back. The previous save is kept.
+   */
   | { readonly ok: false; readonly reason: 'unavailable' };
 
 export type LoadResult =
@@ -157,6 +160,10 @@ export function createGameStore(options: CreateGameStoreOptions): GameStore {
     save(state) {
       try {
         const savedAt = now();
+        if (!isTimestamp(savedAt)) {
+          // `load` would discard this save, so keep the previous one instead of overwriting it.
+          return { ok: false, reason: 'unavailable' };
+        }
         storage.setItem(GAME_STORAGE_KEY, JSON.stringify({ schemaVersion, savedAt, state }));
         return { ok: true, savedAt };
       } catch {
