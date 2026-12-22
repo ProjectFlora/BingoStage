@@ -7,6 +7,7 @@ import {
   type GameState,
   parseGameState,
   recordDraw,
+  remainingCount,
   setDisplayMode,
   setReachReserved,
   updateSettings,
@@ -179,6 +180,31 @@ describe('setReachReserved', () => {
 
   it('rejects non-boolean values', () => {
     expect(() => setReachReserved(createGameState(), 1 as unknown as boolean)).toThrow(RangeError);
+  });
+});
+
+describe('remainingCount', () => {
+  it('counts the whole pool before the first draw', () => {
+    expect(remainingCount(createGameState())).toBe(75);
+  });
+
+  it('counts down with each draw', () => {
+    const state = recordDraw(recordDraw(createGameState(), draw(7, 'B')), draw(50, 'G'));
+    expect(remainingCount(state)).toBe(73);
+  });
+
+  it('counts a pool without labels that does not start at 1', () => {
+    const pool = { min: 10, max: 19 };
+    expect(remainingCount(createGameState({ pool }))).toBe(10);
+    expect(remainingCount(recordDraw(createGameState({ pool }), draw(19, null)))).toBe(9);
+  });
+
+  it('reaches zero when every number is drawn', () => {
+    let state = createGameState({ pool: { min: 1, max: 3 } });
+    for (const n of [2, 3, 1]) {
+      state = recordDraw(state, draw(n, null));
+    }
+    expect(remainingCount(state)).toBe(0);
   });
 });
 
