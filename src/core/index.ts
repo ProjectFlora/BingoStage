@@ -19,5 +19,6 @@ export {
   createDrawEngine,
   DEFAULT_POOL_CONFIG,
   type DrawEngine,
+  MAX_POOL_SIZE,
   type PoolConfig,
 } from './drawEngine';

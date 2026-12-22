@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createDrawEngine, DEFAULT_POOL_CONFIG, type PoolConfig } from './drawEngine';
+import {
+  createDrawEngine,
+  DEFAULT_POOL_CONFIG,
+  MAX_POOL_SIZE,
+  type PoolConfig,
+} from './drawEngine';
 import type { RandomSource } from './random';
 
 /** Mulberry32: a small seeded PRNG, used only to make tests deterministic. */
@@ -150,11 +155,17 @@ describe('createDrawEngine with a custom pool', () => {
     expect(engine.labelOf(1)).toBe('A');
   });
 
+  it('accepts a pool of exactly MAX_POOL_SIZE numbers', () => {
+    const engine = createDrawEngine(seeded(1), { min: 1, max: MAX_POOL_SIZE });
+    expect(engine.remaining()).toHaveLength(MAX_POOL_SIZE);
+  });
+
   it.each<[string, PoolConfig]>([
     ['min > max', { min: 10, max: 1 }],
     ['non-integer min', { min: 1.5, max: 10 }],
     ['non-integer max', { min: 1, max: Number.NaN }],
     ['unsafe integer', { min: 1, max: Number.MAX_SAFE_INTEGER + 1 }],
+    ['one number more than MAX_POOL_SIZE', { min: 1, max: MAX_POOL_SIZE + 1 }],
     ['more than 2^32 numbers', { min: 0, max: 2 ** 32 }],
     ['empty labels', { min: 1, max: 10, labels: [] }],
     ['size not divisible by the labels', { min: 1, max: 10, labels: ['A', 'B', 'C'] }],

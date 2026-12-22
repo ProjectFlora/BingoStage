@@ -11,7 +11,7 @@ import { randomIntBelow, type RandomSource } from './random';
 export interface PoolConfig {
   /** Smallest number in the pool (integer). */
   readonly min: number;
-  /** Largest number in the pool (integer, `>= min`). */
+  /** Largest number in the pool (integer, `>= min`, at most {@link MAX_POOL_SIZE} numbers in all). */
   readonly max: number;
   /**
    * Column labels, such as `B I N G O`. The pool is split into equal consecutive columns, one per
@@ -27,6 +27,13 @@ export const DEFAULT_POOL_CONFIG: PoolConfig = Object.freeze({
   max: BINGO_MAX_NUMBER,
   labels: Object.freeze(['B', 'I', 'N', 'G', 'O']),
 });
+
+/**
+ * The largest pool the engine accepts. The engine keeps every remaining number in an array, so the
+ * pool is bounded well below what a JavaScript array can hold. 10,000 covers every bingo variant
+ * (75 and 90 balls) with ample room for custom pools.
+ */
+export const MAX_POOL_SIZE = 10_000;
 
 export interface DrawEngine {
   /** Draws the next number uniformly from the remaining ones, or returns `null` when none remain. */
@@ -50,8 +57,8 @@ function validatePool(config: PoolConfig): void {
     throw new RangeError(`min must not exceed max, got ${min} > ${max}`);
   }
   const size = max - min + 1;
-  if (size > 2 ** 32) {
-    throw new RangeError(`the pool must hold at most 2^32 numbers, got ${size}`);
+  if (size > MAX_POOL_SIZE) {
+    throw new RangeError(`the pool must hold at most ${MAX_POOL_SIZE} numbers, got ${size}`);
   }
   if (labels != null) {
     if (labels.length === 0) {
