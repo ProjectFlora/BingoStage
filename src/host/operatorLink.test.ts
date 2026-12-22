@@ -162,6 +162,116 @@ describe('createOperatorLink', () => {
     expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), CLOSED_POLL_MS);
   });
 
+  describe('recovers when the projection window closes or reloads', () => {
+    const bye = createMessage({ type: 'bye', payload: {} });
+    const effectStart = {
+      type: 'effect-start',
+      payload: { round: 3, number: 42, label: null, effect: 'basic', reason: 'normal' },
+    } as const;
+    let received: unknown[];
+    let statuses: string[];
+
+    beforeEach(() => {
+      received = [];
+      statuses = [];
+      t.link.onMessage((m) => received.push(m));
+      t.link.onStatusChange((s) => statuses.push(s));
+      t.link.open();
+      t.receive(hello);
+    });
+
+    const settledReports = () =>
+      received.filter((m) => (m as { type: string }).type === 'effect-settled');
+
+    it('becomes not connected on bye, and connected again with the state on the next hello', () => {
+      t.receive(bye);
+      expect(t.link.status).toBe('not-connected');
+      t.receive(hello);
+      expect(t.link.status).toBe('connected');
+      expect(statuses).toEqual(['connected', 'not-connected', 'connected']);
+      expect(t.projection.posted.at(-1)).toEqual({
+        message: createMessage({ type: 'state-sync', payload: { state: t.state } }),
+        targetOrigin: ORIGIN,
+      });
+      // The window was only reloaded: it is still the one the link talks to and polls.
+      expect(t.timers.size).toBe(1);
+    });
+
+    it.each([
+      ['bye', () => t.receive(bye)],
+      [
+        'a detected close',
+        () => {
+          t.projection.closed = true;
+          t.tick();
+        },
+      ],
+      ['a hello from a reloaded page', () => t.receive(hello)],
+    ])('reports an effect interrupted by %s as settled, once', (_name, interrupt) => {
+      t.link.send(effectStart);
+      interrupt();
+      expect(settledReports()).toEqual([{ type: 'effect-settled', payload: { round: 3 } }]);
+      t.receive(bye);
+      t.receive(hello);
+      expect(settledReports()).toHaveLength(1);
+    });
+
+    it('reports nothing extra after the effect settled normally', () => {
+      t.link.send(effectStart);
+      t.receive(createMessage({ type: 'effect-settled', payload: { round: 3 } }));
+      t.receive(bye);
+      t.receive(hello);
+      expect(settledReports()).toEqual([{ type: 'effect-settled', payload: { round: 3 } }]);
+    });
+
+    it('keeps an effect pending when another round settles', () => {
+      t.link.send(effectStart);
+      t.receive(createMessage({ type: 'effect-settled', payload: { round: 2 } }));
+      t.receive(bye);
+      expect(settledReports()).toEqual([
+        { type: 'effect-settled', payload: { round: 2 } },
+        { type: 'effect-settled', payload: { round: 3 } },
+      ]);
+    });
+
+    it('leaves nothing pending when the effect could not be sent', () => {
+      t.projection.closed = true;
+      expect(t.link.send(effectStart)).toBe(false);
+      t.link.open();
+      t.receive(hello);
+      expect(settledReports()).toEqual([]);
+    });
+
+    it('sends the current state to a window reopened mid-game', () => {
+      const midGame = {
+        ...createGameState(),
+        history: [
+          { number: 42, label: null, round: 1, timestamp: 1, effect: 'basic', reason: 'normal' },
+        ],
+        displayMode: 'board',
+      } as const;
+      const reopened = new FakeWindow();
+      t = setup({ getState: () => midGame });
+      vi.mocked(t.options.openWindow)
+        .mockReturnValueOnce(t.projection)
+        .mockReturnValueOnce(reopened);
+      t.link.open();
+      t.receive(hello);
+      t.projection.closed = true;
+      t.tick();
+      expect(t.link.status).toBe('not-connected');
+      expect(t.link.open()).toBe('opened');
+      t.receive(hello, { source: reopened });
+      expect(t.link.status).toBe('connected');
+      expect(reopened.posted).toEqual([
+        {
+          message: createMessage({ type: 'state-sync', payload: { state: midGame } }),
+          targetOrigin: ORIGIN,
+        },
+      ]);
+    });
+  });
+
   describe('ignores and logs, never throws', () => {
     beforeEach(() => {
       t.link.open();
