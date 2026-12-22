@@ -6,9 +6,29 @@
 export interface Messages {
   appName: string;
   numberRange: (min: number, max: number) => string;
+  /** The operator window's button that opens (or focuses) the projection window. */
+  openProjection: string;
+  projectionConnected: string;
+  projectionNotConnected: string;
+  /** Shown when the browser blocks the projection window from opening. */
+  projectionBlocked: string;
+  /** The projection window's title, to tell it apart from the operator window. */
+  projectionWindowTitle: string;
+  /** Shown in the projection window before the first number is drawn. */
+  projectionWaiting: string;
+  /** Shown in the projection window when it was not opened from the operator window. */
+  projectionNoOperator: string;
 }
 
 export const en: Messages = {
   appName: 'BingoStage',
   numberRange: (min, max) => `Numbers ${min}–${max}`,
+  openProjection: 'Open projection window',
+  projectionConnected: 'Projection connected',
+  projectionNotConnected: 'Not connected',
+  projectionBlocked:
+    'The browser blocked the projection window. Allow pop-ups for this site, then try again.',
+  projectionWindowTitle: 'BingoStage – Projection',
+  projectionWaiting: 'Waiting for the first draw',
+  projectionNoOperator: 'Open this window from the operator window.',
 };
