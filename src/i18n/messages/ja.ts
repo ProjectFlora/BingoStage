@@ -15,4 +15,7 @@ export const ja: Messages = {
   projectionStatus: (round, remaining) => `第${round}回 · 残り${remaining}個`,
   projectionRecentHeading: '直近の番号',
   projectionColumnLabel: (label) => `${label}列`,
+  singleWindowTitle: 'BingoStage – シングル画面',
+  singleDraw: '抽選',
+  singleBackToTwoScreens: '2画面表示に戻る',
 };
