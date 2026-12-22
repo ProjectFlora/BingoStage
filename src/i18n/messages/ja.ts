@@ -12,4 +12,7 @@ export const ja: Messages = {
   projectionWaiting: '最初の抽選を待っています',
   projectionNoOperator: 'このウィンドウは操作画面から開いてください。',
   projectionDisplayMode: { effect: '表示: 抽選演出', board: '表示: 番号ボード' },
+  projectionStatus: (round, remaining) => `第${round}回 · 残り${remaining}個`,
+  projectionRecentHeading: '直近の番号',
+  projectionColumnLabel: (label) => `${label}列`,
 };

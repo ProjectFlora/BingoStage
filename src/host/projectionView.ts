@@ -1,27 +1,141 @@
 /**
- * The projection window. It renders only what the operator window sends it and keeps no game
- * state of its own. The effects and the number board come later; for now it shows the latest
- * number and the display mode as plain text.
+ * The projection window: the screen the audience sees. It renders only what the operator window
+ * sends it and keeps no game state of its own. The draw effects and the compact number board come
+ * later; the board has its slot on the right already.
  */
 import type { Messages } from '../i18n';
 import { createProjectionLink } from './projectionLink';
-import { createProjectionRenderer } from './projectionRenderer';
+import {
+  createProjectionRenderer,
+  type ProjectionNumber,
+  type ProjectionScreen,
+} from './projectionRenderer';
+
+function element<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className: string,
+  ...children: Node[]
+): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  el.className = className;
+  el.append(...children);
+  return el;
+}
+
+/** Writes a number with its column label, as two parts the stylesheet can size apart. */
+function numberParts(value: ProjectionNumber, className: string): Node[] {
+  const parts: Node[] = [];
+  if (value.label !== null) {
+    parts.push(element('span', `${className}-label`, document.createTextNode(value.label)));
+  }
+  parts.push(element('span', `${className}-value`, document.createTextNode(`${value.number}`)));
+  return parts;
+}
+
+/** The size of a box, or of the content it holds, in CSS pixels. */
+export interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * The next scale for content that must fit its box: `null` when `content` already fits at `fit`,
+ * otherwise a smaller scale. It undershoots a little, because wrapping makes the content shrink
+ * less than in proportion.
+ */
+export function nextFit(fit: number, box: Size, content: Size): number | null {
+  const ratio = Math.min(box.width / content.width, box.height / content.height);
+  return ratio >= 1 ? null : fit * ratio * 0.97;
+}
+
+/** Steps of `nextFit` before giving up; wrapping can need more than one. */
+const MAX_FIT_STEPS = 6;
 
 export function mountProjectionView(root: HTMLElement, messages: Messages): void {
   document.title = messages.projectionWindowTitle;
   root.classList.add('projection');
 
-  const number = document.createElement('p');
-  number.className = 'projection-number';
-  number.setAttribute('aria-live', 'polite');
-  const displayMode = document.createElement('p');
-  displayMode.className = 'projection-display-mode';
-  root.replaceChildren(number, displayMode);
+  // The current number with its column badge, or the waiting message in its place.
+  const badge = element('span', 'projection-badge');
+  badge.setAttribute('aria-hidden', 'true');
+  const badgeName = element('span', 'visually-hidden');
+  const number = element('span', 'projection-number');
+  const message = element('p', 'projection-message');
+  const current = element('div', 'projection-current', badgeName, badge, number, message);
+  current.setAttribute('aria-live', 'polite');
+
+  const status = element('p', 'projection-status');
+
+  const recentHeading = element('h2', 'projection-recent-heading');
+  recentHeading.id = 'projection-recent-heading';
+  recentHeading.textContent = messages.projectionRecentHeading;
+  const recentList = element('ol', 'projection-recent-list');
+  const recent = element('section', 'projection-recent', recentHeading, recentList);
+  recent.setAttribute('aria-labelledby', recentHeading.id);
+
+  const displayMode = element('p', 'projection-display-mode');
+
+  const main = element('main', 'projection-main', current, status, recent, displayMode);
+  // Filled by the compact number board (#12).
+  const board = element('section', 'projection-board');
+  board.setAttribute('aria-hidden', 'true');
+  root.replaceChildren(main, board);
+
+  // Long column labels can make the content larger than the column. Scale it down until it fits
+  // (the stylesheet multiplies every size in the column by --fit) instead of clipping it.
+  const fitMain = () => {
+    let fit = 1;
+    main.style.setProperty('--fit', `${fit}`);
+    for (let step = 0; step < MAX_FIT_STEPS; step++) {
+      const next = nextFit(
+        fit,
+        { width: main.clientWidth, height: main.clientHeight },
+        { width: main.scrollWidth, height: main.scrollHeight },
+      );
+      if (next === null) {
+        return;
+      }
+      fit = next;
+      main.style.setProperty('--fit', `${fit}`);
+    }
+  };
+  // Scaling never changes the column's own size, so this cannot loop.
+  new ResizeObserver(fitMain).observe(main);
+
+  const show = (screen: ProjectionScreen) => {
+    root.style.setProperty('--digits', `${screen.digits}`);
+    const label = screen.current?.label ?? null;
+    badge.textContent = label ?? '';
+    badge.hidden = label === null;
+    // Labels have no length limit, so the stylesheet sizes the badge from its character count.
+    current.style.setProperty('--label-chars', `${label === null ? 1 : [...label].length}`);
+    badgeName.textContent = label === null ? '' : messages.projectionColumnLabel(label);
+    number.textContent = screen.current === null ? '' : `${screen.current.number}`;
+    number.hidden = screen.current === null;
+    message.textContent = screen.message;
+    message.hidden = screen.message === '';
+    status.textContent = screen.status;
+    recent.hidden = screen.recent.length === 0;
+    recentList.replaceChildren(
+      ...screen.recent.map((item) => {
+        const li = element(
+          'li',
+          'projection-recent-item',
+          ...numberParts(item, 'projection-recent'),
+        );
+        if (item.latest) {
+          li.dataset.latest = 'true';
+        }
+        return li;
+      }),
+    );
+    displayMode.textContent = screen.displayMode;
+    fitMain();
+  };
 
   const renderer = createProjectionRenderer({
-    number,
-    displayMode,
     messages,
+    show,
     onDisplayMode: (mode) => {
       root.dataset.displayMode = mode;
     },
@@ -53,6 +167,13 @@ export function mountProjectionView(root: HTMLElement, messages: Messages): void
   if (link.hasOperator) {
     renderer.showWaiting();
   } else {
-    number.textContent = messages.projectionNoOperator;
+    show({
+      current: null,
+      message: messages.projectionNoOperator,
+      status: '',
+      recent: [],
+      displayMode: '',
+      digits: 2,
+    });
   }
 }

@@ -12,22 +12,184 @@ body {
   color: green;
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/*
+ * The projection screen, for a projector: dark background, high contrast, large type.
+ * Every size derives from --u, one hundredth of a 16:9 frame that fits the window, so the layout
+ * scales with the window and fits 16:9 and 4:3 alike.
+ */
 .projection {
+  --frame-u: min(1vw, 1.78vh);
+  --u: var(--frame-u);
+  --bg: #0b0d12;
+  --panel: #161a23;
+  --text: #ffffff;
+  --muted: #a9b0bc;
+  --accent: #ffd23f;
+  --on-accent: #111111;
+  --board-width: 34vw;
+
+  box-sizing: border-box;
   display: grid;
-  min-height: 100vh;
-  place-items: center;
-  align-content: center;
-  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr) var(--board-width);
+  grid-template-rows: minmax(0, 1fr);
+  gap: calc(var(--u) * 3);
+  height: 100vh;
+  padding: calc(var(--u) * 3);
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  color-scheme: dark;
+  font-variant-numeric: tabular-nums;
+}
+
+.projection [hidden] {
+  display: none;
+}
+
+/*
+ * Long column labels can make the content taller or wider than the column. The view then lowers
+ * --fit until it fits (see fitMain in projectionView.ts); `safe` keeps any overflow measurable.
+ */
+.projection-main {
+  --u: calc(var(--frame-u) * var(--fit, 1));
+
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  align-items: safe center;
+  justify-content: safe center;
+  gap: calc(var(--u) * 1.5);
+  text-align: center;
+  /* Lets the badge and the recent list size themselves from the column width (cqi units). */
+  container-type: inline-size;
+}
+
+.projection-current {
+  display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 2);
+  /* Two digits by default; more digits get a smaller number so it never clips. */
+  --number-size: calc(var(--u) * 36 / max(var(--digits, 2), 2));
 }
 
 .projection-number {
+  font-size: var(--number-size);
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+/*
+ * Column labels can be any length. A long label gets a smaller badge, sized so that one em per
+ * character plus the padding fits the column; the row wraps it above the number when both do not
+ * fit side by side. Breaking the label is the last resort.
+ */
+.projection-badge {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0.08em 0.3em;
+  border-radius: 0.18em;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: min(calc(var(--number-size) * 0.42), calc(100cqi / (var(--label-chars, 1) + 0.6)));
+  overflow-wrap: anywhere;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.projection-message {
   margin: 0;
-  font-size: clamp(2rem, 20vw, 16rem);
-  font-weight: bold;
-  text-align: center;
+  font-size: calc(var(--u) * 5);
+  font-weight: 600;
+}
+
+.projection-status {
+  margin: 0;
+  font-size: calc(var(--u) * 4);
+  font-weight: 600;
+}
+
+.projection-status:empty,
+.projection-display-mode:empty {
+  display: none;
+}
+
+.projection-recent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--u) * 1);
+}
+
+.projection-recent-heading {
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(var(--u) * 2.2);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.projection-recent-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(var(--u) * 1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.projection-recent-item {
+  box-sizing: border-box;
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  align-items: baseline;
+  gap: 0.15em;
+  padding: 0 0.3em;
+  border: calc(var(--u) * 0.3) solid var(--muted);
+  border-radius: 0.25em;
+  color: var(--muted);
+  font-size: calc(var(--u) * 3.6);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.projection-recent-item[data-latest] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* A long label wraps inside its item instead of widening it past the column. */
+.projection-recent-label {
+  min-width: 0;
+  font-size: 0.6em;
+  overflow-wrap: anywhere;
 }
 
 .projection-display-mode {
   margin: 0;
-  font-size: 1.25rem;
+  color: var(--muted);
+  font-size: calc(var(--u) * 1.8);
+}
+
+/* The compact number board's slot (#12). */
+.projection-board {
+  min-width: 0;
+  border-radius: calc(var(--u) * 1.5);
+  background: var(--panel);
 }

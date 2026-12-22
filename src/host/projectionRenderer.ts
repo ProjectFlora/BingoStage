@@ -1,22 +1,49 @@
 /**
- * What the projection window shows for each message from the operator window. It writes text to
- * the elements it is given and keeps no game state of its own, so it is tested without a DOM.
+ * What the projection window shows for each message from the operator window. It turns the
+ * messages into a {@link ProjectionScreen}, a plain view model that the projection view writes to
+ * the DOM. It keeps no game state of its own beyond the last state it received, so it is tested
+ * without a DOM.
  */
-import type { DisplayMode } from '../core';
+import { type DisplayMode, type GameState, remainingCount } from '../core';
 import type { Messages } from '../i18n';
-import type { ToProjectionMessage } from './protocol';
+import type { EffectStartPayload, ToProjectionMessage } from './protocol';
 
-/** The part of an element the renderer writes to. */
-export interface TextTarget {
-  textContent: string | null;
+/** How many of the last drawn numbers the projection screen lists. */
+export const RECENT_COUNT = 5;
+
+/** A drawn number as the projection screen shows it. */
+export interface ProjectionNumber {
+  readonly number: number;
+  /** The column label, or `null` for a pool without labels. */
+  readonly label: string | null;
+}
+
+/** One entry of the list of the last drawn numbers. */
+export interface RecentNumber extends ProjectionNumber {
+  /** Whether this is the newest number (shown highlighted). */
+  readonly latest: boolean;
+}
+
+/** Everything the projection screen shows. */
+export interface ProjectionScreen {
+  /** The current number, or `null` before the first draw. */
+  readonly current: ProjectionNumber | null;
+  /** Shown in place of the current number when there is none, such as the waiting message. */
+  readonly message: string;
+  /** The round and remaining count, or an empty string before the first draw. */
+  readonly status: string;
+  /** The last drawn numbers, newest first, at most {@link RECENT_COUNT}. */
+  readonly recent: readonly RecentNumber[];
+  /** The display mode indicator, or an empty string before the first state arrives. */
+  readonly displayMode: string;
+  /** The number of digits of the largest number in the pool, for sizing the current number. */
+  readonly digits: number;
 }
 
 export interface ProjectionRendererDeps {
-  /** Shows the latest number, or the waiting message. */
-  readonly number: TextTarget;
-  /** Shows the display mode the operator selected. */
-  readonly displayMode: TextTarget;
   readonly messages: Messages;
+  /** Writes the screen to the page. Called after every change. */
+  readonly show: (screen: ProjectionScreen) => void;
   /** Called whenever the display mode changes, for example to set a data attribute. */
   readonly onDisplayMode?: (mode: DisplayMode) => void;
   /** Tells the operator window that the effect of a round has settled. */
@@ -35,61 +62,86 @@ export interface ProjectionRenderer {
   reconnect(): void;
 }
 
+/** The digit count used before the pool is known: the standard 75-ball pool. */
+const DEFAULT_DIGITS = 2;
+
 export function createProjectionRenderer(deps: ProjectionRendererDeps): ProjectionRenderer {
   const { messages } = deps;
 
-  const showNumber = (value: number | null, label: string | null) => {
-    deps.number.textContent =
-      value === null
-        ? messages.projectionWaiting
-        : label === null
-          ? `${value}`
-          : `${label} ${value}`;
-  };
+  // The last state from the operator window, and the effect that is running until it settles.
+  let state: GameState | null = null;
+  let active: EffectStartPayload | null = null;
+  let displayMode: DisplayMode | null = null;
 
-  const showDisplayMode = (mode: DisplayMode) => {
-    deps.displayMode.textContent = messages.projectionDisplayMode[mode];
+  const setDisplayMode = (mode: DisplayMode) => {
+    displayMode = mode;
     deps.onDisplayMode?.(mode);
   };
 
-  // The round whose effect is running, until it settles.
-  let activeRound: number | null = null;
+  const screen = (): ProjectionScreen => {
+    // A running effect shows its own draw, whether or not the state already records it. The
+    // settled draws are the ones before it.
+    const settled = (state?.history ?? []).filter(
+      (draw) => active === null || draw.round < active.round,
+    );
+    const draws: (ProjectionNumber & { readonly round: number })[] = [...settled];
+    if (active !== null) {
+      draws.push(active);
+    }
+    const last = draws.at(-1);
+    const current = last === undefined ? null : { number: last.number, label: last.label };
+
+    let status = '';
+    if (last !== undefined && state !== null) {
+      // The pool size minus the draws up to the current round.
+      const remaining = remainingCount(state) + state.history.length - last.round;
+      status = messages.projectionStatus(last.round, Math.max(remaining, 0));
+    }
+
+    return {
+      current,
+      message: current === null ? messages.projectionWaiting : '',
+      status,
+      recent: draws
+        .slice(-RECENT_COUNT)
+        .reverse()
+        .map((draw, index) => ({ number: draw.number, label: draw.label, latest: index === 0 })),
+      displayMode: displayMode === null ? '' : messages.projectionDisplayMode[displayMode],
+      digits: state === null ? DEFAULT_DIGITS : String(state.pool.max).length,
+    };
+  };
+
+  const update = () => deps.show(screen());
 
   return {
     render(message) {
       switch (message.type) {
-        case 'state-sync': {
-          const { state } = message.payload;
-          const last = state.history.at(-1);
-          // A state sync never interrupts a running effect: it lands on its own number.
-          if (activeRound === null) {
-            showNumber(last?.number ?? null, last?.label ?? null);
-          }
-          showDisplayMode(state.displayMode);
+        case 'state-sync':
+          state = message.payload.state;
+          setDisplayMode(state.displayMode);
           break;
-        }
         case 'effect-start':
           // No effect animations yet: land on the given number at once.
-          activeRound = message.payload.round;
-          showNumber(message.payload.number, message.payload.label);
+          active = message.payload;
           break;
         case 'effect-stop-request':
-          if (message.payload.round === activeRound) {
-            activeRound = null;
-            deps.settle(message.payload.round);
+          if (message.payload.round !== active?.round) {
+            return;
           }
+          active = null;
+          deps.settle(message.payload.round);
           break;
         case 'display-mode':
-          showDisplayMode(message.payload.mode);
+          setDisplayMode(message.payload.mode);
           break;
       }
+      update();
     },
     showWaiting() {
-      showNumber(null, null);
-      deps.displayMode.textContent = '';
+      update();
     },
     reconnect() {
-      activeRound = null;
+      active = null;
     },
   };
 }

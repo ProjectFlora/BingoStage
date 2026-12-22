@@ -22,6 +22,12 @@ export interface Messages {
   projectionNoOperator: string;
   /** The projection window's indicator of the display mode the operator selected. */
   projectionDisplayMode: Record<DisplayMode, string>;
+  /** The projection window's round and remaining count, such as "Round 23 · 52 left". */
+  projectionStatus: (round: number, remaining: number) => string;
+  /** The heading of the projection window's list of the last drawn numbers. */
+  projectionRecentHeading: string;
+  /** The accessible name of the column badge beside the current number, such as "Column G". */
+  projectionColumnLabel: (label: string) => string;
 }
 
 export const en: Messages = {
@@ -36,4 +42,7 @@ export const en: Messages = {
   projectionWaiting: 'Waiting for the first draw',
   projectionNoOperator: 'Open this window from the operator window.',
   projectionDisplayMode: { effect: 'Display: Draw effect', board: 'Display: Number board' },
+  projectionStatus: (round, remaining) => `Round ${round} · ${remaining} left`,
+  projectionRecentHeading: 'Recent numbers',
+  projectionColumnLabel: (label) => `Column ${label}`,
 };

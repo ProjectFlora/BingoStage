@@ -41,6 +41,7 @@ export {
   type MilestoneInterval,
   parseGameState,
   recordDraw,
+  remainingCount,
   setDisplayMode,
   setReachReserved,
   type StoredPool,

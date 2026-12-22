@@ -321,6 +321,11 @@ export function drawnNumbers(state: GameState): number[] {
   return state.history.map((d) => d.number);
 }
 
+/** How many numbers of the pool have not been drawn yet. */
+export function remainingCount(state: GameState): number {
+  return state.pool.max - state.pool.min + 1 - state.history.length;
+}
+
 /**
  * Reads a game state from untrusted data, such as the result of `JSON.parse`.
  *
