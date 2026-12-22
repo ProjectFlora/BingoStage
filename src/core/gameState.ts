@@ -146,7 +146,10 @@ function checkSettings(value: unknown): GameSettings {
   if (!Array.isArray(enabledEffects) || enabledEffects.length === 0) {
     throw new RangeError('enabledEffects must be a non-empty array');
   }
-  const enabled = enabledEffects.map((id: unknown) => checkEffectId('enabledEffects[]', id));
+  // Array.from visits holes in sparse arrays (as undefined); map would skip them.
+  const enabled = Array.from(enabledEffects, (id: unknown) =>
+    checkEffectId('enabledEffects[]', id),
+  );
   if (new Set(enabled).size !== enabled.length) {
     throw new RangeError('enabledEffects must not contain duplicates');
   }
@@ -186,10 +189,14 @@ function checkPool(value: unknown): StoredPool {
   if (typeof min !== 'number' || typeof max !== 'number') {
     throw new RangeError('pool.min and pool.max must be numbers');
   }
-  if (labels != null && !(Array.isArray(labels) && labels.every((l) => typeof l === 'string'))) {
+  // Array.from turns holes in sparse arrays into undefined, so they fail the check below.
+  const labelList: unknown[] | null = Array.isArray(labels)
+    ? Array.from(labels as unknown[])
+    : null;
+  if (labels != null && !(labelList !== null && labelList.every((l) => typeof l === 'string'))) {
     throw new RangeError('pool.labels must be an array of strings or null');
   }
-  const pool: StoredPool = { min, max, labels: labels == null ? null : [...(labels as string[])] };
+  const pool: StoredPool = { min, max, labels: labelList as string[] | null };
   validatePoolConfig(pool);
   return pool;
 }
@@ -333,7 +340,8 @@ export function parseGameState(value: unknown): GameState {
     throw new RangeError('history must be an array');
   }
   const drawn = new Set<number>();
-  const records = history.map((entry: unknown, index) => {
+  // Array.from visits holes in sparse arrays (as undefined); map would skip them.
+  const records = Array.from(history as unknown[], (entry: unknown, index) => {
     const round = index + 1;
     if (isRecord(entry) && entry.round !== round) {
       throw new RangeError(`history[${index}].round must be ${round}, got ${String(entry.round)}`);

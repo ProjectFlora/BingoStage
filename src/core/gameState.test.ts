@@ -86,6 +86,15 @@ describe('createGameState', () => {
       RangeError,
     );
   });
+
+  it('rejects sparse enabledEffects and pool labels', () => {
+    const enabledEffects = Array<string>(2);
+    enabledEffects[0] = 'simple';
+    expect(() => createGameState({ settings: { enabledEffects } })).toThrow(RangeError);
+    const labels = Array<string>(2);
+    labels[0] = 'A';
+    expect(() => createGameState({ pool: { min: 1, max: 2, labels } })).toThrow(RangeError);
+  });
 });
 
 describe('recordDraw', () => {
@@ -237,6 +246,12 @@ describe('updateSettings', () => {
     expect(() => updateSettings(createGameState(), { [key]: value } as never)).toThrow(RangeError);
   });
 
+  it('rejects sparse enabledEffects', () => {
+    const enabledEffects = Array<string>(2);
+    enabledEffects[0] = 'simple';
+    expect(() => updateSettings(createGameState(), { enabledEffects })).toThrow(RangeError);
+  });
+
   it('accepts the boundary values', () => {
     const next = updateSettings(createGameState(), {
       milestoneInterval: 25,
@@ -366,6 +381,21 @@ describe('parseGameState', () => {
       (j) => (j.history[1]!.number = 1),
       (j) => (j.history[1]!.label = 'B'),
       (j) => (j.history[1]!.number = 80),
+    ];
+    for (const mutate of cases) {
+      const json = validJson();
+      mutate(json);
+      expect(() => parseGameState(json)).toThrow(RangeError);
+    }
+  });
+
+  it('rejects sparse arrays', () => {
+    const sparseLabels = Array<string>(2);
+    sparseLabels[0] = 'A';
+    const cases: ((json: Mutable) => void)[] = [
+      (j) => (j.history.length = 3),
+      (j) => ((j.settings.enabledEffects as string[]).length = 2),
+      (j) => (j.pool = { min: 1, max: 2, labels: sparseLabels }),
     ];
     for (const mutate of cases) {
       const json = validJson();
