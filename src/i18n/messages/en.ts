@@ -51,7 +51,10 @@ export interface Messages {
   startupStartSingle: string;
   /** The startup screen's note about the projection window that opens next. */
   startupProjectionHint: string;
-  /** Shown when the saved game could not be read and was discarded. */
+  /**
+   * Shown when the saved game could not be read and cannot be resumed. The store keeps the data in
+   * place when the backup or the removal fails, so the wording must not claim it was discarded.
+   */
   startupResetNotice: string;
   /** Shown beside the reset notice when a copy of the unreadable data was kept. */
   startupResetBackedUp: string;
@@ -88,7 +91,7 @@ export const en: Messages = {
   startupStartSingle: 'Start in single-screen mode',
   startupProjectionHint:
     'The projection window opens next. Move it to the projector and press F to make it fullscreen.',
-  startupResetNotice: 'The saved game could not be read and was discarded.',
+  startupResetNotice: 'The saved game could not be read. You can start a new game.',
   startupResetBackedUp: 'A copy of the data was kept.',
   startupClearFailed: 'The saved game could not be removed. Please try again.',
 };

@@ -29,7 +29,7 @@ export const ja: Messages = {
   startupStartSingle: 'シングル画面で開始',
   startupProjectionHint:
     '次にプロジェクション画面を開きます。プロジェクター上の画面へ動かし、Fキーで全画面表示にしてください。',
-  startupResetNotice: '保存されたゲームを読み取れなかったため、破棄しました。',
+  startupResetNotice: '保存されたゲームを読み取れませんでした。新しいゲームを開始できます。',
   startupResetBackedUp: 'データのコピーは残してあります。',
   startupClearFailed: '保存されたゲームを削除できませんでした。もう一度お試しください。',
 };
