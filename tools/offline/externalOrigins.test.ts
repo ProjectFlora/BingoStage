@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import {
+  findExternalReferences,
+  formatExternalReferenceError,
+  isScannedFile,
+} from './externalOrigins';
+
+describe('isScannedFile', () => {
+  it.each(['index.html', 'assets/a.css', 'assets/a.js', 'sw.mjs'])('scans %s', (name) => {
+    expect(isScannedFile(name)).toBe(true);
+  });
+
+  it.each(['assets/chime.wav', 'assets/a.js.map', 'icon.png'])('skips %s', (name) => {
+    expect(isScannedFile(name)).toBe(false);
+  });
+});
+
+describe('findExternalReferences', () => {
+  it('finds absolute http and https URLs in JS', () => {
+    expect(
+      findExternalReferences('fetch("https://cdn.example.com/x.js");a="http://example.org"'),
+    ).toEqual(['https://cdn.example.com/x.js', 'http://example.org']);
+  });
+
+  it('finds URLs in HTML attributes', () => {
+    expect(
+      findExternalReferences('<link href="https://fonts.googleapis.com/css?family=A">'),
+    ).toEqual(['https://fonts.googleapis.com/css?family=A']);
+  });
+
+  it('finds protocol-relative URLs in strings, CSS url(), and @import', () => {
+    expect(
+      findExternalReferences(
+        `a='//cdn.example.com/a.js';b{background:url(//img.example.com/b.png)}@import "//x.example.com/c.css";`,
+      ),
+    ).toEqual(['//cdn.example.com/a.js', '//img.example.com/b.png', '//x.example.com/c.css']);
+  });
+
+  it('ignores the SVG namespace URI', () => {
+    expect(
+      findExternalReferences('document.createElementNS("http://www.w3.org/2000/svg","svg")'),
+    ).toEqual([]);
+  });
+
+  it('ignores relative paths, data URIs, comments, and regexes', () => {
+    expect(
+      findExternalReferences(
+        'import"./assets/a.js";url(data:image/png;base64,AAAA);// a comment\nconst r=/\\/\\//;',
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe('formatExternalReferenceError', () => {
+  it('lists every file and URL', () => {
+    const message = formatExternalReferenceError([
+      { fileName: 'assets/a.js', urls: ['https://a.example', 'https://b.example'] },
+      { fileName: 'index.html', urls: ['//c.example.com/x'] },
+    ]);
+    expect(message).toContain('  assets/a.js: https://a.example');
+    expect(message).toContain('  assets/a.js: https://b.example');
+    expect(message).toContain('  index.html: //c.example.com/x');
+  });
+});
