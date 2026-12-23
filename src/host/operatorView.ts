@@ -53,19 +53,29 @@ const PREVIEW_WIDTH = 1280;
 /** The milestone interval offered when milestones are turned on. */
 const DEFAULT_MILESTONE_INTERVAL: MilestoneInterval = 10;
 
-/** Creates an operator link to a projection page opened by `openWindow`. */
+/**
+ * Creates an operator link to a projection page opened by `openWindow`. `accepts` limits the
+ * messages the link sees, so the projection window's link and the preview's link do not each log
+ * the other's messages as untrusted.
+ */
 function linkTo(
   view: string,
   openWindow: (url: string, name: string) => ProjectionWindowHandle | null,
   getState: () => GameState,
+  accepts: (event: MessageEvent) => boolean = () => true,
 ): OperatorLink {
   return createOperatorLink({
     origin: window.location.origin,
     projectionUrl: new URL(`?view=${view}`, window.location.href).href,
     openWindow,
     addMessageListener: (listener) => {
-      window.addEventListener('message', listener);
-      return () => window.removeEventListener('message', listener);
+      const filtered = (event: MessageEvent) => {
+        if (accepts(event)) {
+          listener(event);
+        }
+      };
+      window.addEventListener('message', filtered);
+      return () => window.removeEventListener('message', filtered);
     },
     getState,
     logger: console,
@@ -74,9 +84,27 @@ function linkTo(
   });
 }
 
-/** Creates the link to the projection window, which `open()` opens as a popup. */
+/** Whether a message comes from a frame of this page, such as the preview. */
+function fromOwnFrame(event: MessageEvent): boolean {
+  return (
+    event.source !== null &&
+    Array.from(document.querySelectorAll('iframe')).some(
+      (frame) => frame.contentWindow === event.source,
+    )
+  );
+}
+
+/**
+ * Creates the link to the projection window, which `open()` opens as a popup. Messages from the
+ * frames of this page (the preview) are left to their own link.
+ */
 export function createProjectionWindowLink(getState: () => GameState): OperatorLink {
-  return linkTo(PROJECTION_VIEW, (url, name) => window.open(url, name), getState);
+  return linkTo(
+    PROJECTION_VIEW,
+    (url, name) => window.open(url, name),
+    getState,
+    (event) => !fromOwnFrame(event),
+  );
 }
 
 function element<K extends keyof HTMLElementTagNameMap>(
@@ -141,10 +169,11 @@ export function mountOperatorView(
   document.title = messages.appName;
   root.classList.add('operator');
 
-  const link = existingLink ?? createProjectionWindowLink(getState);
-
   // The preview frame: a projection view inside this page, driven by its own link.
   const previewFrame = element('iframe', 'operator-preview-frame');
+  const previewSource = () => previewFrame.contentWindow;
+  const link = existingLink ?? createProjectionWindowLink(getState);
+
   previewFrame.title = messages.operatorPreview;
   previewFrame.tabIndex = -1;
   previewFrame.setAttribute('inert', '');
@@ -156,6 +185,7 @@ export function mountOperatorView(
       return previewFrame.contentWindow;
     },
     getState,
+    (event) => event.source !== null && event.source === previewSource(),
   );
 
   /** Sends to the projection window and the preview; reports whether the projection got it. */
