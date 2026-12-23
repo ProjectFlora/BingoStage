@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { serviceWorkerSource } from './serviceWorkerSource';
+import { serviceWorkerSource } from './serviceWorkerSource.ts';
 
 const SCOPE = 'https://example.test/bingo/';
 const PREFIX = `bingostage:${SCOPE}:`;

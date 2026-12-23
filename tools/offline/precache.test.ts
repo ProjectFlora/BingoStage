@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cacheVersion, precacheEntries } from './precache';
+import { cacheVersion, precacheEntries } from './precache.ts';
 
 describe('precacheEntries', () => {
   it('puts the app shell first and sorts the rest', () => {

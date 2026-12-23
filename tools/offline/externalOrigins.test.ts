@@ -3,7 +3,7 @@ import {
   findExternalReferences,
   formatExternalReferenceError,
   isScannedFile,
-} from './externalOrigins';
+} from './externalOrigins.ts';
 
 describe('isScannedFile', () => {
   it.each(['index.html', 'assets/a.css', 'assets/a.js', 'sw.mjs'])('scans %s', (name) => {

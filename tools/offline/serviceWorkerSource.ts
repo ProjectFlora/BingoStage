@@ -17,7 +17,7 @@
  *   first. Cache first, not network first: on unreliable venue Wi-Fi a network request can hang
  *   instead of failing, which would stall the page. Anything not precached goes to the network
  */
-import { APP_SHELL_FILE } from './precache';
+import { APP_SHELL_FILE } from './precache.ts';
 
 /** What the generated worker needs to know about the build. */
 export interface ServiceWorkerSourceOptions {
