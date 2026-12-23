@@ -50,6 +50,12 @@ export interface DrawControllerDeps {
   readonly soundsFor: (effect: EffectId) => EffectSounds;
   /** Sends a message to the projection side. Returns `false` if it could not be sent. */
   readonly send: (message: ToProjectionMessage) => boolean;
+  /**
+   * Called when a round settles before it was asked to stop: its projection window went away
+   * during the spin. Other views of the round (the operator window's preview) never get a stop
+   * request for it, so the owner ends the round there.
+   */
+  readonly interrupted?: (round: number) => void;
 }
 
 export interface DrawController {
@@ -214,7 +220,11 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
       }
       // A round settled while spinning was interrupted (its projection window went away): end it
       // quietly, since the audience never saw it land.
-      finish(phase === 'revealing');
+      const wasInterrupted = phase === 'spinning';
+      finish(!wasInterrupted);
+      if (wasInterrupted) {
+        deps.interrupted?.(settledRound);
+      }
     },
     reset() {
       engine = null;

@@ -70,6 +70,12 @@ export interface OperatorLink {
   send(message: ToProjectionMessage): boolean;
   /** Sends the current state. */
   syncState(): boolean;
+  /**
+   * Replaces where the link reads the game state from, for a link handed to a new owner (the
+   * single-screen mode hands its link to the operator window, which keeps its own state). Every
+   * later `state-sync`, including the answer to a `hello`, reads the new source.
+   */
+  setStateSource(getState: () => GameState): void;
   onStatusChange(listener: (status: ConnectionStatus) => void): () => void;
   /**
    * Receives valid messages from the projection window, such as `effect-settled`. An effect that
@@ -90,6 +96,7 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
   let pollId: unknown = null;
   // The round of the effect sent to the projection window that has not settled yet.
   let pendingRound: number | null = null;
+  let getState = options.getState;
 
   function setStatus(next: ConnectionStatus): void {
     if (next === status) {
@@ -146,7 +153,7 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
   }
 
   function syncState(): boolean {
-    return send({ type: 'state-sync', payload: { state: options.getState() } });
+    return send({ type: 'state-sync', payload: { state: getState() } });
   }
 
   const removeListener = options.addMessageListener((event) => {
@@ -202,6 +209,9 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
     },
     send,
     syncState,
+    setStateSource(source) {
+      getState = source;
+    },
     onStatusChange(listener) {
       statusListeners.add(listener);
       return () => statusListeners.delete(listener);

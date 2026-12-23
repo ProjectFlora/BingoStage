@@ -173,6 +173,8 @@ export function mountOperatorView(
   const previewFrame = element('iframe', 'operator-preview-frame');
   const previewSource = () => previewFrame.contentWindow;
   const link = existingLink ?? createProjectionWindowLink(getState);
+  // A handed-over link still reads the previous owner's state; this window owns the game now.
+  link.setStateSource(getState);
 
   previewFrame.title = messages.operatorPreview;
   previewFrame.tabIndex = -1;
@@ -261,6 +263,8 @@ export function mountOperatorView(
   const fixedEffectSelect = select([]);
   const randomEffects = element('fieldset', 'operator-random-effects');
   randomEffects.append(element('legend', '', messages.settingsRandomEffects));
+  /** The random-effect checkboxes, by effect, in the order shown. */
+  const randomEffectBoxes = new Map<EffectId, HTMLInputElement>();
   const milestoneCheckbox = checkbox();
   const milestoneIntervalSelect = select(
     MILESTONE_INTERVALS.map((rounds) => ({
@@ -351,6 +355,10 @@ export function mountOperatorView(
     getState,
     setState: (next) => commit(next, true),
     send,
+    // The projection window went away mid-spin, so no stop reaches the preview: end it there.
+    interrupted: (round) => {
+      previewLink.send({ type: 'effect-stop-request', payload: { round } });
+    },
   });
 
   const changeSettings = (changes: Partial<GameSettings>) => {
@@ -389,20 +397,35 @@ export function mountOperatorView(
     fillEffectSelect(fixedEffectSelect, choices, s.fixedEffect);
     fixedEffectSelect.disabled = s.effectMode !== 'fixed';
 
-    const legend = randomEffects.querySelector('legend');
-    randomEffects.replaceChildren(...(legend === null ? [] : [legend]));
-    for (const id of choices) {
-      const box = checkbox();
+    // Rebuild the checkboxes only when the available effects change, so toggling one with the
+    // keyboard keeps its focus and Tab goes on from it.
+    const shownIds = [...randomEffectBoxes.keys()];
+    if (shownIds.length !== choices.length || shownIds.some((id, i) => id !== choices[i])) {
+      const focusedId = shownIds.find((id) => randomEffectBoxes.get(id) === document.activeElement);
+      const legend = randomEffects.querySelector('legend');
+      randomEffects.replaceChildren(...(legend === null ? [] : [legend]));
+      randomEffectBoxes.clear();
+      for (const id of choices) {
+        const box = checkbox();
+        box.addEventListener('change', () => {
+          const enabled = box.checked
+            ? [...gameState.settings.enabledEffects, id]
+            : gameState.settings.enabledEffects.filter((e) => e !== id);
+          changeSettings({ enabledEffects: enabled });
+        });
+        randomEffectBoxes.set(id, box);
+        randomEffects.append(
+          labeled(messages.effectName(id), box, 'operator-field operator-check'),
+        );
+      }
+      if (focusedId !== undefined) {
+        randomEffectBoxes.get(focusedId)?.focus();
+      }
+    }
+    for (const [id, box] of randomEffectBoxes) {
       box.checked = s.enabledEffects.includes(id);
       // Random mode needs at least one effect: the last one cannot be turned off.
       box.disabled = box.checked && s.enabledEffects.length === 1;
-      box.addEventListener('change', () => {
-        const enabled = box.checked
-          ? [...gameState.settings.enabledEffects, id]
-          : gameState.settings.enabledEffects.filter((e) => e !== id);
-        changeSettings({ enabledEffects: enabled });
-      });
-      randomEffects.append(labeled(messages.effectName(id), box, 'operator-field operator-check'));
     }
     randomEffects.disabled = s.effectMode !== 'random';
 

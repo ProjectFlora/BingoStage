@@ -127,6 +127,30 @@ describe('createOperatorLink', () => {
     });
   });
 
+  it('reads the state from a new source once it is handed to a new owner', () => {
+    // The single-screen mode opens the link with its own state and hands it to the operator
+    // window, which keeps the game from then on.
+    const handedOver = {
+      ...createGameState(),
+      history: [
+        { number: 7, label: null, round: 1, timestamp: 1, effect: 'basic', reason: 'normal' },
+      ],
+    } as const;
+    const syncOf = (state: unknown) => ({
+      message: createMessage({ type: 'state-sync', payload: { state } as never }),
+      targetOrigin: ORIGIN,
+    });
+    t.link.open();
+    t.link.setStateSource(() => handedOver);
+
+    t.link.syncState();
+    expect(t.projection.posted.at(-1)).toEqual(syncOf(handedOver));
+    // A reloaded projection window gets the new owner's state too.
+    t.receive(hello);
+    expect(t.projection.posted.at(-1)).toEqual(syncOf(handedOver));
+    expect(t.projection.posted).not.toContainEqual(syncOf(t.state));
+  });
+
   it('passes valid projection messages to listeners', () => {
     const received: unknown[] = [];
     t.link.onMessage((m) => received.push(m));

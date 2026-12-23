@@ -26,6 +26,7 @@ function harness(
     state?: GameState;
     sounds?: EffectSounds;
     onSend?: (message: ToProjectionMessage) => void;
+    interrupted?: (round: number) => void;
   } = {},
 ): Harness {
   let state =
@@ -67,6 +68,7 @@ function harness(
       options.onSend?.(message);
       return sendResult;
     },
+    interrupted: (round) => options.interrupted?.(round),
   };
   const controller = createDrawController(deps);
   return {
@@ -217,6 +219,41 @@ describe('createDrawController', () => {
     // The pending stop was cancelled.
     h.advance(5_000);
     expect(h.sent).toHaveLength(1);
+  });
+
+  it('reports a round interrupted during the minimum spin time, after it has ended', () => {
+    const interrupted: { round: number; phase: string }[] = [];
+    let controller: ReturnType<typeof createDrawController> | null = null;
+    const h = harness({
+      settings: { minSpinMs: 5_000 },
+      interrupted: (round) => interrupted.push({ round, phase: controller?.phase ?? '' }),
+    });
+    controller = h.controller;
+    h.controller.press();
+    h.advance(1_000);
+    // The stop waits for the minimum spin time when the projection window goes away.
+    h.controller.press();
+    h.controller.settled(1);
+
+    expect(interrupted).toEqual([{ round: 1, phase: 'waiting' }]);
+    h.advance(5_000);
+    expect(h.sent.map((message) => message.type)).toEqual(['effect-start']);
+  });
+
+  it('does not report a round that settles after its stop as interrupted', () => {
+    const interrupted: number[] = [];
+    const h = harness({
+      settings: { minSpinMs: 0 },
+      interrupted: (round) => interrupted.push(round),
+    });
+    h.controller.press();
+    h.controller.press();
+    h.controller.settled(1);
+    // A stale or repeated settle changes nothing either.
+    h.controller.settled(1);
+
+    expect(h.controller.phase).toBe('waiting');
+    expect(interrupted).toEqual([]);
   });
 
   it('never draws a number twice and stops when the pool is exhausted', () => {

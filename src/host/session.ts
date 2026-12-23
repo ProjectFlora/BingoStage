@@ -41,6 +41,7 @@ export function createSessionDrawController(
     readonly getState: () => GameState;
     readonly setState: (state: GameState) => void;
     readonly send: (message: ToProjectionMessage) => boolean;
+    readonly interrupted?: (round: number) => void;
   },
 ): DrawController {
   return createDrawController({
