@@ -299,3 +299,29 @@ describe('createDrawController', () => {
     expect(h.sent).toHaveLength(1);
   });
 });
+
+describe('createDrawController ordering', () => {
+  it('sends effect-start before it stores the new state', () => {
+    const order: string[] = [];
+    let state = createGameState({ pool: { min: 1, max: 3 } });
+    const controller = createDrawController({
+      getState: () => state,
+      setState: (next) => {
+        order.push('state');
+        state = next;
+      },
+      random: { nextUint32: () => 0 },
+      now: () => 0,
+      setTimeout: () => 0,
+      clearTimeout: () => {},
+      sounds: { play: () => {}, loop: () => () => {} },
+      soundsFor: () => ({}),
+      send: (message) => {
+        order.push(message.type);
+        return true;
+      },
+    });
+    controller.press();
+    expect(order).toEqual(['effect-start', 'state']);
+  });
+});

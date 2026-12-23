@@ -34,7 +34,10 @@ export type DrawPhase = 'waiting' | 'spinning' | 'revealing';
 export interface DrawControllerDeps {
   /** The current game state. */
   readonly getState: () => GameState;
-  /** Stores a new state, after a draw. The owner saves it and updates the screen. */
+  /**
+   * Stores a new state, after a draw. The owner saves it, syncs it to the projection side, and
+   * updates the screen. Called after `effect-start` is sent.
+   */
   readonly setState: (state: GameState) => void;
   /** The random source for the draw engine and for effect selection. */
   readonly random: RandomSource;
@@ -139,8 +142,6 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
     if (record === undefined) {
       return;
     }
-    deps.setState(next);
-
     phase = 'spinning';
     round = record.round;
     startedAt = timestamp;
@@ -149,7 +150,8 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
     if (sounds.loop !== undefined) {
       stopLoop = deps.sounds.loop(sounds.loop);
     }
-    notify();
+    // The effect starts first, so a state sync that the new state triggers keeps the number hidden
+    // on the projection side until the stop.
     deps.send({
       type: 'effect-start',
       payload: {
@@ -160,6 +162,8 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
         reason: record.reason,
       },
     });
+    deps.setState(next);
+    notify();
   };
 
   const stop = () => {

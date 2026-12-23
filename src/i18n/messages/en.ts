@@ -1,4 +1,4 @@
-import type { DisplayMode } from '../../core';
+import type { DisplayMode, DrawReason, EffectId, EffectMode } from '../../core';
 
 /**
  * Every user-facing string in the UI. English is the reference dictionary: other locales are typed
@@ -68,7 +68,99 @@ export interface Messages {
   startupResetBackedUp: string;
   /** Shown when "Start new" could not discard the saved game; the choice can be retried. */
   startupClearFailed: string;
+  /** Shown in the projection window in place of the number while a draw is running. */
+  projectionDrawing: string;
+  /** The accessible name of the operator screen's small mirror of the projection window. */
+  operatorPreview: string;
+  /** The operator screen's button that switches this window to single-screen mode. */
+  operatorSingleScreen: string;
+  /** The operator screen's button that shows or hides the settings. */
+  operatorSettings: string;
+  /** The draw button while waiting: starts the draw. */
+  drawStart: string;
+  /** The draw button while spinning: asks the effect to stop. */
+  drawStop: string;
+  /** The accessible name of the draw status line. */
+  drawStatusLabel: string;
+  /** The draw status: waiting for the operator, spinning, or revealing the number. */
+  drawPhase: Record<'waiting' | 'spinning' | 'revealing', string>;
+  /** Shown in place of the status when every number has been drawn. */
+  drawFinished: string;
+  /** The next round's effect, such as "Next (round 24): Random". */
+  nextEffect: (round: number, effect: string) => string;
+  /** The next effect when random mode will pick among several effects. */
+  effectRandom: string;
+  /** The display name of an effect. Unknown ids are shown as they are. */
+  effectName: (id: EffectId) => string;
+  /** Why a draw used its effect, as shown in the history. */
+  drawReason: Record<DrawReason, string>;
+  /** The button that reserves the reach effect for the next round. */
+  reachReserve: string;
+  /** Shown while the reach effect is reserved. */
+  reachReserved: string;
+  /** The button that cancels the reach reservation. */
+  reachCancel: string;
+  /** The heading of the effect settings. */
+  settingsHeading: string;
+  /** The label of the effect mode choice. */
+  settingsEffectMode: string;
+  /** The effect modes. */
+  effectMode: Record<EffectMode, string>;
+  /** The label of the effect used in fixed mode. */
+  settingsFixedEffect: string;
+  /** The label of the group of effects random mode picks from. */
+  settingsRandomEffects: string;
+  /** The checkbox that turns the milestone effect on. */
+  settingsMilestone: string;
+  /** The label of the milestone interval choice. */
+  settingsMilestoneInterval: string;
+  /** A milestone interval, such as "Every 10 rounds". */
+  milestoneEvery: (rounds: number) => string;
+  /** The label of the milestone effect choice. */
+  settingsMilestoneEffect: string;
+  /** The label of the reach effect choice. */
+  settingsReachEffect: string;
+  /** The label of the volume slider. */
+  settingsVolume: string;
+  /** The mute checkbox. */
+  settingsMute: string;
+  /** The label of the minimum spin time, in seconds. */
+  settingsMinSpin: string;
+  /** The heading of the draw history. */
+  historyHeading: string;
+  /** The column headings of the draw history. */
+  historyColumns: Record<'round' | 'number' | 'effect' | 'time', string>;
+  /** Shown in the history before the first draw. */
+  historyEmpty: string;
+  /** The button that starts a new game, after a confirmation. */
+  newGame: string;
+  /** The confirmation question before a new game. */
+  newGameConfirm: string;
+  /** The confirmation button that starts the new game. */
+  newGameConfirmYes: string;
+  /** The button that closes a dialog without doing anything. */
+  cancel: string;
+  /** The undo button, which is not available yet. */
+  undo: string;
+  /** Why the undo button is disabled. */
+  undoUnavailable: string;
+  /** Shown when the game could not be saved. */
+  saveFailed: string;
 }
+
+/** Display names of the known effects, by id. */
+const EFFECT_NAMES_EN: Readonly<Record<string, string>> = {
+  simple: 'Simple',
+  slot: 'Slot',
+  drum: 'Lottery drum',
+  card: 'Card flip',
+  roulette: 'Roulette',
+  shuffle: 'Number shuffle',
+  'split-flap': 'Split-flap display',
+  kusudama: 'Kusudama',
+  countdown: 'Countdown',
+  fireworks: 'Fireworks',
+};
 
 export const en: Messages = {
   appName: 'BingoStage',
@@ -106,4 +198,43 @@ export const en: Messages = {
   startupResetNotice: 'The saved game could not be read. You can start a new game.',
   startupResetBackedUp: 'A copy of the data was kept.',
   startupClearFailed: 'The saved game could not be removed. Please try again.',
+  projectionDrawing: 'Drawing…',
+  operatorPreview: 'Projection preview',
+  operatorSingleScreen: 'Single-screen mode',
+  operatorSettings: 'Settings',
+  drawStart: 'Draw',
+  drawStop: 'Stop',
+  drawStatusLabel: 'Draw status',
+  drawPhase: { waiting: 'Waiting', spinning: 'Spinning', revealing: 'Revealing' },
+  drawFinished: 'Every number has been drawn',
+  nextEffect: (round, effect) => `Next (round ${round}): ${effect}`,
+  effectRandom: 'Random',
+  effectName: (id) => EFFECT_NAMES_EN[id] ?? id,
+  drawReason: { normal: 'Normal', milestone: 'Milestone', reach: 'Reach' },
+  reachReserve: 'Reserve reach effect',
+  reachReserved: 'Reach effect reserved for the next round',
+  reachCancel: 'Cancel reach effect',
+  settingsHeading: 'Effect settings',
+  settingsEffectMode: 'Effect mode',
+  effectMode: { fixed: 'Fixed', random: 'Random' },
+  settingsFixedEffect: 'Effect',
+  settingsRandomEffects: 'Effects to pick at random',
+  settingsMilestone: 'Use a milestone effect',
+  settingsMilestoneInterval: 'Milestone interval',
+  milestoneEvery: (rounds) => `Every ${rounds} rounds`,
+  settingsMilestoneEffect: 'Milestone effect',
+  settingsReachEffect: 'Reach effect',
+  settingsVolume: 'Volume',
+  settingsMute: 'Mute',
+  settingsMinSpin: 'Minimum spin time (seconds)',
+  historyHeading: 'History',
+  historyColumns: { round: 'Round', number: 'Number', effect: 'Effect', time: 'Time' },
+  historyEmpty: 'No numbers drawn yet',
+  newGame: 'Start new game',
+  newGameConfirm: 'Start a new game? The numbers drawn in this game will be cleared.',
+  newGameConfirmYes: 'Start new game',
+  cancel: 'Cancel',
+  undo: 'Undo',
+  undoUnavailable: 'Undo is planned for a later version.',
+  saveFailed: 'The game could not be saved. You can go on, but it cannot be resumed after closing.',
 };

@@ -29,7 +29,10 @@ export interface RecentNumber extends ProjectionNumber {
 export interface ProjectionScreen {
   /** The current number, or `null` before the first draw. */
   readonly current: ProjectionNumber | null;
-  /** Shown in place of the current number when there is none, such as the waiting message. */
+  /**
+   * Shown in place of the current number when there is none, such as the waiting message, or while
+   * a draw is running.
+   */
   readonly message: string;
   /** The round and remaining count, or an empty string before the first draw. */
   readonly status: string;
@@ -41,7 +44,7 @@ export interface ProjectionScreen {
   readonly digits: number;
   /**
    * The whole pool and which numbers are drawn, or `null` before the first state arrives. It shows
-   * the same draws as the rest of the screen: a running effect's number is the latest.
+   * the same draws as the rest of the screen: a running draw is marked once it stops.
    */
   readonly board: NumberBoard | null;
 }
@@ -85,17 +88,14 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
   };
 
   const screen = (): ProjectionScreen => {
-    // A running effect shows its own draw, whether or not the state already records it. The
-    // settled draws are the ones before it.
-    const settled = (state?.history ?? []).filter(
+    // A running effect keeps its number hidden until it is asked to stop, whether or not the state
+    // already records the draw: only the draws before it are shown.
+    const draws: (ProjectionNumber & { readonly round: number })[] = (state?.history ?? []).filter(
       (draw) => active === null || draw.round < active.round,
     );
-    const draws: (ProjectionNumber & { readonly round: number })[] = [...settled];
-    if (active !== null) {
-      draws.push(active);
-    }
     const last = draws.at(-1);
-    const current = last === undefined ? null : { number: last.number, label: last.label };
+    const current =
+      last === undefined || active !== null ? null : { number: last.number, label: last.label };
 
     let status = '';
     if (last !== undefined && state !== null) {
@@ -106,7 +106,12 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
 
     return {
       current,
-      message: current === null ? messages.projectionWaiting : '',
+      message:
+        active !== null
+          ? messages.projectionDrawing
+          : current === null
+            ? messages.projectionWaiting
+            : '',
       status,
       recent: draws
         .slice(-RECENT_COUNT)
@@ -120,7 +125,7 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
           : buildNumberBoard(
               state.pool,
               draws.map((draw) => draw.number),
-              current?.number ?? null,
+              last?.number ?? null,
             ),
     };
   };
@@ -135,7 +140,7 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
           setDisplayMode(state.displayMode);
           break;
         case 'effect-start':
-          // No effect animations yet: land on the given number at once.
+          // No effect animations yet: show that a draw is running until the stop request.
           active = message.payload;
           break;
         case 'effect-stop-request':
