@@ -1,0 +1,233 @@
+/**
+ * The draw flow of the window that owns the game (the operator window, or the single-screen
+ * window): `waiting` → press → `spinning` → press → `revealing` → settled → `waiting`.
+ *
+ * - First press: effect selection picks the effect, the draw engine draws the number, and the draw
+ *   is recorded in the state at once (so a close during the spin keeps it). The projection side
+ *   gets `effect-start`, and the effect's `loop` cue starts
+ * - Second press: once the minimum spin time has elapsed since the start, the projection side gets
+ *   `effect-stop-request`; the loop stops and the `stop` cue plays
+ * - `effect-settled` for the round plays the `reveal` cue and ends the round
+ *
+ * This window plays the sounds: the sound manager lives here and is unlocked by the startup
+ * gesture, while the projection window never gets a gesture of its own. The clock, the timers, the
+ * sound player, and the projection side are injected, so the flow is tested without a DOM.
+ */
+import {
+  createDrawEngine,
+  drawnNumbers,
+  type DrawEngine,
+  type EffectId,
+  type GameState,
+  type RandomSource,
+  recordDraw,
+  remainingCount,
+  selectEffect,
+} from '../core';
+import type { EffectSounds } from '../effects';
+import type { EffectSoundPlayer } from './effectRunner';
+import type { ToProjectionMessage } from './protocol';
+
+/** Where the current round is. */
+export type DrawPhase = 'waiting' | 'spinning' | 'revealing';
+
+export interface DrawControllerDeps {
+  /** The current game state. */
+  readonly getState: () => GameState;
+  /** Stores a new state, after a draw. The owner saves it and updates the screen. */
+  readonly setState: (state: GameState) => void;
+  /** The random source for the draw engine and for effect selection. */
+  readonly random: RandomSource;
+  /** The current time in milliseconds since the Unix epoch, for the draw time and the spin. */
+  readonly now: () => number;
+  readonly setTimeout: (callback: () => void, ms: number) => unknown;
+  readonly clearTimeout: (id: unknown) => void;
+  readonly sounds: EffectSoundPlayer;
+  /** The sound cues of an effect, or none for an effect that is not registered. */
+  readonly soundsFor: (effect: EffectId) => EffectSounds;
+  /** Sends a message to the projection side. Returns `false` if it could not be sent. */
+  readonly send: (message: ToProjectionMessage) => boolean;
+}
+
+export interface DrawController {
+  readonly phase: DrawPhase;
+  /** Whether the pool still has numbers to draw. */
+  readonly canDraw: boolean;
+  /**
+   * The draw button: starts a round while waiting, or asks the running round to stop. Ignored
+   * while a stop is already waiting for the minimum spin time, and while revealing.
+   */
+  press(): void;
+  /** The projection side reports that the effect of `round` has settled. */
+  settled(round: number): void;
+  /**
+   * Forgets the draw engine, after the game was replaced (a new game). Ends a running round
+   * without sound.
+   */
+  reset(): void;
+  /** Calls `listener` whenever the phase or `canDraw` may have changed. */
+  onChange(listener: () => void): () => void;
+  /** Stops the timers and the sounds. */
+  dispose(): void;
+}
+
+export function createDrawController(deps: DrawControllerDeps): DrawController {
+  const listeners = new Set<() => void>();
+  let engine: DrawEngine | null = null;
+  let phase: DrawPhase = 'waiting';
+  let round: number | null = null;
+  let sounds: EffectSounds = {};
+  let startedAt = 0;
+  let minSpinMs = 0;
+  let stopTimer: unknown = null;
+  let stopLoop: (() => void) | null = null;
+
+  const notify = () => {
+    for (const listener of listeners) {
+      listener();
+    }
+  };
+
+  const endLoop = () => {
+    stopLoop?.();
+    stopLoop = null;
+  };
+
+  const clearStopTimer = () => {
+    if (stopTimer !== null) {
+      deps.clearTimeout(stopTimer);
+      stopTimer = null;
+    }
+  };
+
+  /** The engine for the current state, created on first use so it sees the whole history. */
+  const getEngine = (state: GameState): DrawEngine => {
+    engine ??= createDrawEngine(deps.random, state.pool, drawnNumbers(state));
+    return engine;
+  };
+
+  const finish = (reveal: boolean) => {
+    clearStopTimer();
+    endLoop();
+    if (reveal && sounds.reveal !== undefined) {
+      deps.sounds.play(sounds.reveal);
+    }
+    phase = 'waiting';
+    round = null;
+    notify();
+  };
+
+  const start = () => {
+    const state = deps.getState();
+    if (remainingCount(state) === 0) {
+      return;
+    }
+    const selection = selectEffect(state, deps.random);
+    const number = getEngine(state).draw();
+    if (number === null) {
+      return;
+    }
+    const timestamp = deps.now();
+    const next = recordDraw(state, {
+      number,
+      label: getEngine(state).labelOf(number),
+      timestamp,
+      effect: selection.effect,
+      reason: selection.reason,
+    });
+    const record = next.history.at(-1);
+    if (record === undefined) {
+      return;
+    }
+    deps.setState(next);
+
+    phase = 'spinning';
+    round = record.round;
+    startedAt = timestamp;
+    minSpinMs = next.settings.minSpinMs;
+    sounds = deps.soundsFor(record.effect);
+    if (sounds.loop !== undefined) {
+      stopLoop = deps.sounds.loop(sounds.loop);
+    }
+    notify();
+    deps.send({
+      type: 'effect-start',
+      payload: {
+        round: record.round,
+        number: record.number,
+        label: record.label,
+        effect: record.effect,
+        reason: record.reason,
+      },
+    });
+  };
+
+  const stop = () => {
+    stopTimer = null;
+    if (phase !== 'spinning' || round === null) {
+      return;
+    }
+    const current = round;
+    endLoop();
+    if (sounds.stop !== undefined) {
+      deps.sounds.play(sounds.stop);
+    }
+    phase = 'revealing';
+    notify();
+    // Without a projection side to settle it, the round would never end.
+    if (!deps.send({ type: 'effect-stop-request', payload: { round: current } })) {
+      if (phase === 'revealing' && round === current) {
+        finish(true);
+      }
+    }
+  };
+
+  return {
+    get phase() {
+      return phase;
+    },
+    get canDraw() {
+      return remainingCount(deps.getState()) > 0;
+    },
+    press() {
+      if (phase === 'waiting') {
+        start();
+        return;
+      }
+      if (phase !== 'spinning' || stopTimer !== null) {
+        return;
+      }
+      const remaining = startedAt + minSpinMs - deps.now();
+      if (remaining > 0) {
+        stopTimer = deps.setTimeout(stop, remaining);
+      } else {
+        stop();
+      }
+    },
+    settled(settledRound) {
+      if (phase === 'waiting' || settledRound !== round) {
+        return;
+      }
+      // A round settled while spinning was interrupted (its projection window went away): end it
+      // quietly, since the audience never saw it land.
+      finish(phase === 'revealing');
+    },
+    reset() {
+      engine = null;
+      if (phase !== 'waiting') {
+        finish(false);
+      } else {
+        notify();
+      }
+    },
+    onChange(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    dispose() {
+      clearStopTimer();
+      endLoop();
+      listeners.clear();
+    },
+  };
+}
