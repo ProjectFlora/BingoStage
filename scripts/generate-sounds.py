@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""Generate the bundled sound assets for BingoStage (#29).
+
+All three sounds are synthesized here, in pure Python with a fixed random
+seed, so running this script twice produces byte-identical files. No external
+dependencies; the output is written to ``assets/sounds/`` next to the
+repository root.
+
+Every file is measured after generation and the run fails (exit code 1) if a
+loudness target is missed:
+
+- whole-file RMS level: -18 dBFS +/- 1.5 dB for every file
+- peak: <= -1 dBFS for every file
+- drum-roll loop boundary: the step from the last sample back to the first
+  must not exceed the largest step between interior samples, so the loop
+  cannot click
+
+Usage: python3 scripts/generate-sounds.py
+"""
+
+import math
+import random
+import struct
+import sys
+import wave
+from pathlib import Path
+
+SAMPLE_RATE = 44100
+BIT_DEPTH = 16  # 16-bit PCM
+CHANNELS = 1
+
+# Loudness targets, from the plan for #29.
+TARGET_RMS_DBFS = -18.0
+RMS_TOLERANCE_DB = 1.5
+PEAK_CEILING_DBFS = -1.0
+
+OUTPUT_DIR = Path(__file__).resolve().parent.parent / "assets" / "sounds"
+
+
+def dbfs_to_linear(dbfs: float) -> float:
+    return 10.0 ** (dbfs / 20.0)
+
+
+def linear_to_dbfs(value: float) -> float:
+    if value <= 0.0:
+        return float("-inf")
+    return 20.0 * math.log10(value)
+
+
+def rms_level(samples: list[float]) -> float:
+    if not samples:
+        return 0.0
+    mean_square = sum(s * s for s in samples) / len(samples)
+    return math.sqrt(mean_square)
+
+
+def peak_level(samples: list[float]) -> float:
+    return max((abs(s) for s in samples), default=0.0)
+
+
+def normalize(samples: list[float]) -> tuple[list[float], float, float]:
+    """Scale to the target RMS, then cap the peak. Returns (samples, rms, peak) in dBFS."""
+    rms = rms_level(samples)
+    if rms > 0.0:
+        samples = [s * (dbfs_to_linear(TARGET_RMS_DBFS) / rms) for s in samples]
+    peak = peak_level(samples)
+    ceiling = dbfs_to_linear(PEAK_CEILING_DBFS)
+    if peak > ceiling:
+        samples = [s * (ceiling / peak) for s in samples]
+    return samples, linear_to_dbfs(rms_level(samples)), linear_to_dbfs(peak_level(samples))
+
+
+def quantize(samples: list[float]) -> bytes:
+    """Clamp to [-1, 1] and pack as 16-bit little-endian PCM."""
+    return b"".join(
+        struct.pack("<h", max(-32768, min(32767, round(s * 32767)))) for s in samples
+    )
+
+
+def write_wav(path: Path, samples: list[float]) -> None:
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(CHANNELS)
+        wav.setsampwidth(BIT_DEPTH // 8)
+        wav.setframerate(SAMPLE_RATE)
+        wav.writeframes(quantize(samples))
+
+
+def duration_samples(seconds: float) -> int:
+    return round(seconds * SAMPLE_RATE)
+
+
+def band_limited_noise(count: int, rng: random.Random, low_hz: float, high_hz: float) -> list[float]:
+    """White noise shaped by one-pole low- and high-pass filters."""
+    raw = [rng.uniform(-1.0, 1.0) for _ in range(count)]
+    # One-pole low-pass: y[i] = y[i-1] + a * (x[i] - y[i-1])
+    a_low = 1.0 - math.exp(-2.0 * math.pi * low_hz / SAMPLE_RATE)
+    low = []
+    y = 0.0
+    for x in raw:
+        y += a_low * (x - y)
+        low.append(y)
+    # One-pole high-pass: y[i] = b * (y[i-1] + x[i] - x[i-1])
+    b_high = 1.0 / (1.0 + 2.0 * math.pi * high_hz / SAMPLE_RATE)
+    high = []
+    prev_x = 0.0
+    prev_y = 0.0
+    for x in low:
+        y = b_high * (prev_y + x - prev_x)
+        high.append(y)
+        prev_x = x
+        prev_y = y
+    peak = peak_level(high)
+    if peak > 0.0:
+        high = [s / peak for s in high]
+    return high
+
+
+def generate_drum_roll() -> list[float]:
+    """A 2.0 s suspense roll that loops seamlessly.
+
+    The amplitude follows a triangle-wave envelope at 11 Hz with exactly 22
+    full cycles in the file, so the envelope at the loop boundary is
+    continuous. The texture is stationary filtered noise, so nothing clicks
+    at the join.
+    """
+    rng = random.Random(2901)
+    seconds = 2.0
+    count = duration_samples(seconds)
+    envelope_hz = 11.0
+    cycles = envelope_hz * seconds  # 22, an integer: env(0) == env(seconds)
+    noise = band_limited_noise(count, rng, low_hz=2200.0, high_hz=150.0)
+    samples = []
+    for i in range(count):
+        t = i / SAMPLE_RATE
+        frac = (envelope_hz * t) % 1.0
+        triangle = 1.0 - abs(2.0 * frac - 1.0)  # 0 -> 1 -> 0 per cycle
+        envelope = 0.55 + 0.45 * triangle
+        samples.append(noise[i] * envelope)
+    return samples
+
+
+def generate_stop() -> list[float]:
+    """A decisive stop cue: a short noise clack plus a fast descending sweep."""
+    rng = random.Random(2902)
+    seconds = 0.35
+    count = duration_samples(seconds)
+    clack_count = duration_samples(0.008)
+    clack = band_limited_noise(clack_count, rng, low_hz=6000.0, high_hz=400.0)
+    sweep_start_hz = 660.0
+    sweep_end_hz = 220.0
+    sweep_seconds = 0.3
+    decay = 0.09
+    samples = []
+    phase = 0.0
+    for i in range(count):
+        t = i / SAMPLE_RATE
+        value = 0.0
+        if i < clack_count:
+            envelope = 1.0 - i / clack_count
+            value += clack[i] * envelope * 0.8
+        if t < sweep_seconds:
+            frac = t / sweep_seconds
+            frequency = sweep_start_hz + (sweep_end_hz - sweep_start_hz) * frac
+            phase += 2.0 * math.pi * frequency / SAMPLE_RATE
+            value += math.sin(phase) * math.exp(-t / decay)
+        samples.append(value)
+    return samples
+
+
+def generate_chime() -> list[float]:
+    """A pleasant reveal: a struck C6 tone with two decaying partials."""
+    seconds = 1.1
+    count = duration_samples(seconds)
+    attack_count = duration_samples(0.002)
+    fundamental_hz = 1046.5  # C6
+    partials = [
+        (1.0, 1.0, 0.35),  # (multiple, amplitude, decay time constant)
+        (2.0, 0.5, 0.25),
+        (3.0, 0.25, 0.18),
+    ]
+    phases = [0.0 for _ in partials]
+    samples = []
+    for i in range(count):
+        t = i / SAMPLE_RATE
+        value = 0.0
+        for p, (multiple, amplitude, tau) in enumerate(partials):
+            phases[p] += 2.0 * math.pi * fundamental_hz * multiple / SAMPLE_RATE
+            value += amplitude * math.sin(phases[p]) * math.exp(-t / tau)
+        if i < attack_count:
+            value *= i / attack_count
+        samples.append(value)
+    return samples
+
+
+def loop_boundary_ok(samples: list[float]) -> bool:
+    """The wrap-around step must not exceed the largest interior step."""
+    boundary_step = abs(samples[0] - samples[-1])
+    max_interior_step = max(
+        abs(samples[i + 1] - samples[i]) for i in range(len(samples) - 1)
+    )
+    return boundary_step <= max_interior_step
+
+
+def check(name: str, samples: list[float], rms_dbfs: float, peak_dbfs: float) -> bool:
+    ok = True
+    if not (TARGET_RMS_DBFS - RMS_TOLERANCE_DB <= rms_dbfs <= TARGET_RMS_DBFS + RMS_TOLERANCE_DB):
+        print(f"FAIL {name}: RMS {rms_dbfs:.1f} dBFS is outside "
+              f"{TARGET_RMS_DBFS:+.1f} +/- {RMS_TOLERANCE_DB} dBFS")
+        ok = False
+    if peak_dbfs > PEAK_CEILING_DBFS + 1e-9:
+        print(f"FAIL {name}: peak {peak_dbfs:.1f} dBFS exceeds {PEAK_CEILING_DBFS:.1f} dBFS")
+        ok = False
+    return ok
+
+
+def main() -> int:
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    sounds = [
+        ("drum-roll.wav", generate_drum_roll(), True),
+        ("stop.wav", generate_stop(), False),
+        ("chime.wav", generate_chime(), False),
+    ]
+    all_ok = True
+    print(f"{'file':<16} {'seconds':>8} {'peak dBFS':>10} {'RMS dBFS':>9}  status")
+    for name, samples, is_loop in sounds:
+        normalized, rms_dbfs, peak_dbfs = normalize(samples)
+        write_wav(OUTPUT_DIR / name, normalized)
+        ok = check(name, normalized, rms_dbfs, peak_dbfs)
+        if is_loop:
+            if not loop_boundary_ok(normalized):
+                print(f"FAIL {name}: loop boundary step exceeds the largest interior step")
+                ok = False
+        status = "ok" if ok else "FAILED"
+        all_ok = all_ok and ok
+        print(f"{name:<16} {len(normalized) / SAMPLE_RATE:>8.3f} {peak_dbfs:>10.1f} "
+              f"{rms_dbfs:>9.1f}  {status}")
+    if not all_ok:
+        print("Sound generation failed the loudness targets")
+        return 1
+    print(f"Wrote {len(sounds)} files to {OUTPUT_DIR}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
