@@ -497,6 +497,8 @@ export function mountOperatorView(
   showStatus(link.status);
   link.onStatusChange(showStatus);
   bindDrawToLink(controller, link);
+  // A preview that loads mid-spin needs the running round too, but only the projection settles.
+  bindDrawToLink(controller, previewLink, { settles: false });
   controller.onChange(refresh);
 
   openButton.addEventListener('click', () => {
