@@ -9,6 +9,7 @@ export {
   simpleEffect,
   type SimpleEffectDeps,
 } from './simple/simpleEffect';
+export { createSlotEffect, SLOT_LAND_MS, slotEffect, type SlotEffectDeps } from './slot/slotEffect';
 export {
   createTestDoubleEffect,
   type TestDoubleCall,
