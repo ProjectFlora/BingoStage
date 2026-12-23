@@ -10,6 +10,7 @@ import {
   BINGO_MIN_NUMBER,
   createGameState,
   type DisplayMode,
+  type GameState,
   setDisplayMode,
 } from '../core';
 import type { Messages } from '../i18n';
@@ -26,9 +27,13 @@ export interface DisplayModeControl {
   readonly setDisplayMode: (mode: DisplayMode) => void;
 }
 
-export function mountOperatorView(root: HTMLElement, messages: Messages): void {
+/**
+ * Opens the operator window with a game: the given `state` when the caller has one, such as a
+ * game resumed from the startup screen, and a new game otherwise.
+ */
+export function mountOperatorView(root: HTMLElement, messages: Messages, state?: GameState): void {
   // The operator window is the single source of truth for the game.
-  let state = createGameState();
+  let gameState = state ?? createGameState();
 
   const projectionUrl = new URL(`?view=${PROJECTION_VIEW}`, window.location.href).href;
   const link = createOperatorLink({
@@ -39,7 +44,7 @@ export function mountOperatorView(root: HTMLElement, messages: Messages): void {
       window.addEventListener('message', listener);
       return () => window.removeEventListener('message', listener);
     },
-    getState: () => state,
+    getState: () => gameState,
     logger: console,
     setInterval: (callback, ms) => window.setInterval(callback, ms),
     clearInterval: (id) => window.clearInterval(id as number),
@@ -47,9 +52,9 @@ export function mountOperatorView(root: HTMLElement, messages: Messages): void {
 
   // Switches the projection window between the draw effect and the full-screen number board.
   const display: DisplayModeControl = {
-    getDisplayMode: () => state.displayMode,
+    getDisplayMode: () => gameState.displayMode,
     setDisplayMode: (mode) => {
-      state = setDisplayMode(state, mode);
+      gameState = setDisplayMode(gameState, mode);
       link.send({ type: 'display-mode', payload: { mode } });
     },
   };

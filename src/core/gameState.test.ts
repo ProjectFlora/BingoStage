@@ -6,6 +6,7 @@ import {
   drawnNumbers,
   type GameState,
   parseGameState,
+  parseGameSettings,
   recordDraw,
   remainingCount,
   setDisplayMode,
@@ -288,6 +289,52 @@ describe('updateSettings', () => {
     expect(
       updateSettings(next, { milestoneInterval: null, volume: 1 }).settings.milestoneInterval,
     ).toBeNull();
+  });
+});
+
+describe('parseGameSettings', () => {
+  it('returns the given settings, validated', () => {
+    expect(parseGameSettings(DEFAULT_SETTINGS)).toEqual(DEFAULT_SETTINGS);
+    expect(parseGameSettings({ ...DEFAULT_SETTINGS, effectMode: 'random', volume: 0.5 })).toEqual({
+      ...DEFAULT_SETTINGS,
+      effectMode: 'random',
+      volume: 0.5,
+    });
+  });
+
+  it('drops unknown fields', () => {
+    expect(parseGameSettings({ ...DEFAULT_SETTINGS, extra: 1 })).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('does not keep references to the input', () => {
+    const input: Record<string, unknown> = { ...DEFAULT_SETTINGS, enabledEffects: ['simple'] };
+    const settings = parseGameSettings(input);
+    (input.enabledEffects as string[]).push('slot');
+    expect(settings.enabledEffects).toEqual(['simple']);
+  });
+
+  it('rejects values that are not objects', () => {
+    for (const value of [null, undefined, 42, 'settings', []]) {
+      expect(() => parseGameSettings(value)).toThrow(RangeError);
+    }
+  });
+
+  it.each([
+    ['effectMode', 'shuffle'],
+    ['fixedEffect', ''],
+    ['enabledEffects', []],
+    ['enabledEffects', ['slot', 'slot']],
+    ['milestoneInterval', 7],
+    ['milestoneEffect', ''],
+    ['reachEffect', 42],
+    ['minSpinMs', -1],
+    ['volume', -0.1],
+    ['volume', 1.1],
+    ['muted', 'yes'],
+  ])('rejects %s = %j', (key, value) => {
+    expect(() => parseGameSettings({ ...DEFAULT_SETTINGS, [key]: value } as never)).toThrow(
+      RangeError,
+    );
   });
 });
 

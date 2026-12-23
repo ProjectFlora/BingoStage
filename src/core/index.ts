@@ -39,6 +39,7 @@ export {
   type GameState,
   MILESTONE_INTERVALS,
   type MilestoneInterval,
+  parseGameSettings,
   parseGameState,
   recordDraw,
   remainingCount,
@@ -47,6 +48,12 @@ export {
   type StoredPool,
   updateSettings,
 } from './gameState';
+export {
+  type EffectSelection,
+  type EffectSelectionState,
+  isMilestoneRound,
+  selectEffect,
+} from './effectSelection';
 export {
   createGameStore,
   type CreateGameStoreOptions,
@@ -62,3 +69,12 @@ export {
   type Migrations,
   type SaveResult,
 } from './gameStore';
+export {
+  createSettingsStore,
+  type CreateSettingsStoreOptions,
+  type SettingsLoadResult,
+  type SettingsSaveResult,
+  type SettingsStore,
+  SETTINGS_SCHEMA_VERSION,
+  SETTINGS_STORAGE_KEY,
+} from './settingsStore';
