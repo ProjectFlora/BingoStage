@@ -187,11 +187,152 @@ body {
   font-size: calc(var(--u) * 1.8);
 }
 
-/* The compact number board's slot (#12). */
+/* The number board. Its state colors (--board-*-bg and --board-*-text) come from boardColors.ts. */
+/*
+ * The compact board shows each label as a column; the full-screen board turns them into rows.
+ * The view sets the grid size of each layout (--board-*-cols and --board-*-rows), and the numbers
+ * are sized so that every cell fits the board without scrolling.
+ */
 .projection-board {
+  --cols: var(--board-compact-cols, 5);
+  --rows: var(--board-compact-rows, 16);
+  /* Cells along a label's line, label included: down a column here, across a row in full screen. */
+  --line: var(--rows);
+  /*
+   * The gap between cells, capped at a tenth of a cell so that the gaps of a large pool (up to
+   * 200 rows of an unlabeled 2,000-number pool) never take the space the cells need.
+   */
+  --gap-base: calc(var(--u) * 0.4);
+  --gap: min(var(--gap-base), calc(100cqw / var(--cols) * 0.1), calc(100cqh / var(--rows) * 0.1));
+
+  box-sizing: border-box;
+  display: flex;
   min-width: 0;
+  min-height: 0;
+  padding: calc(var(--u) * 1.5);
   border-radius: calc(var(--u) * 1.5);
   background: var(--panel);
+  container-type: size;
+}
+
+.projection-board-grid {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  gap: var(--gap);
+  /* The cell font: as large as both the cell width (for the digits) and the cell height allow. */
+  font-size: min(
+    calc(100cqw / var(--cols) / (var(--digits, 2) * 0.62 + 0.6)),
+    calc(100cqh / var(--rows) * 0.55)
+  );
+  font-weight: 700;
+  line-height: 1;
+}
+
+.projection-board-column {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.projection-board-label {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  overflow: hidden;
+  color: var(--accent);
+  font-size: 1em;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.projection-board-cells {
+  display: flex;
+  flex: var(--cells-grow, 15) 1 0;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.projection-board[data-labeled='true'] .projection-board-cells {
+  --cells-grow: calc(var(--line) - 1);
+}
+
+.projection-board-cell {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.2em;
+  background: var(--board-not-drawn-bg);
+  color: var(--board-not-drawn-text);
+}
+
+.projection-board-cell[data-state='drawn'] {
+  background: var(--board-drawn-bg);
+  color: var(--board-drawn-text);
+}
+
+.projection-board-cell[data-state='latest'] {
+  background: var(--board-latest-bg);
+  color: var(--board-latest-text);
+}
+
+/* A pool without labels: a plain grid of rows of 10. */
+.projection-board[data-labeled='false'] .projection-board-cells {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+/*
+ * The full-screen board: the main column gives way and each label becomes a row. The single-screen
+ * window has no board, so it keeps the main column in every display mode.
+ */
+.projection[data-display-mode='board'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.projection:not(.single)[data-display-mode='board'] .projection-main {
+  display: none;
+}
+
+.projection[data-display-mode='board'] .projection-board {
+  --cols: var(--board-full-cols, 16);
+  --rows: var(--board-full-rows, 5);
+  --line: var(--cols);
+  --u: var(--frame-u);
+  --gap-base: calc(var(--u) * 0.6);
+}
+
+.projection[data-display-mode='board']
+  .projection-board[data-labeled='true']
+  .projection-board-grid {
+  flex-direction: column;
+}
+
+.projection[data-display-mode='board']
+  .projection-board[data-labeled='true']
+  .projection-board-column,
+.projection[data-display-mode='board']
+  .projection-board[data-labeled='true']
+  .projection-board-cells {
+  flex-direction: row;
 }
 
 /*
@@ -269,4 +410,43 @@ body {
   background: var(--panel);
   color: var(--text);
   text-align: center;
+}
+
+/*
+ * Startup screen (#27): the first screen, a centered column with the app name, the saved game's
+ * progress, and the start buttons.
+ */
+.startup {
+  box-sizing: border-box;
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 2rem;
+  text-align: center;
+}
+
+.startup h1,
+.startup p {
+  margin: 0;
+}
+
+.startup-offline,
+.startup-hint {
+  color: color-mix(in srgb, currentColor 65%, transparent);
+}
+
+.startup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.startup button {
+  padding: 0.5rem 1.25rem;
+  font-size: 1rem;
 }

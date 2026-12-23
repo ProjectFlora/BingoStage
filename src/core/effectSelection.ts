@@ -1,0 +1,70 @@
+/**
+ * Effect selection: decides which effect plays for the next round, and why.
+ *
+ * The rules, from the highest priority:
+ * 1. **Reach**: when the reach effect is reserved, the round uses it. The reservation is cleared
+ *    when the draw is recorded with reason `reach` (see `recordDraw`).
+ * 2. **Milestone**: when milestones are on, every round that is a multiple of the interval uses the
+ *    milestone effect.
+ * 3. **Normal**: `fixed` mode always uses the fixed effect; `random` mode picks from the enabled
+ *    effects, never the effect of the previous round when two or more are enabled.
+ *
+ * Selection only reads the state: it does not care how the reach reservation was made, so a
+ * participant card app can reserve it automatically later. The caller passes the result to
+ * `recordDraw`, which stores the effect and its reason in the history.
+ */
+
+import type { DrawReason, EffectId, GameSettings, GameState } from './gameState';
+import { randomIntBelow, type RandomSource } from './random';
+
+/** The effect chosen for a round, and the rule that chose it. */
+export interface EffectSelection {
+  readonly effect: EffectId;
+  readonly reason: DrawReason;
+}
+
+/** The part of the game state that effect selection reads. */
+export type EffectSelectionState = Pick<GameState, 'settings' | 'history' | 'reachReserved'>;
+
+/** Whether `round` (1 for the first draw) uses the milestone effect under `settings`. */
+export function isMilestoneRound(settings: GameSettings, round: number): boolean {
+  const interval = settings.milestoneInterval;
+  return interval !== null && Number.isInteger(round) && round > 0 && round % interval === 0;
+}
+
+/** Picks the normal effect, avoiding `previous` when there is another enabled effect. */
+function selectNormalEffect(
+  settings: GameSettings,
+  previous: EffectId | null,
+  random: RandomSource,
+): EffectId {
+  if (settings.effectMode === 'fixed') {
+    return settings.fixedEffect;
+  }
+  const enabled = settings.enabledEffects;
+  const candidates = enabled.length >= 2 ? enabled.filter((id) => id !== previous) : enabled;
+  if (candidates.length === 1) {
+    return candidates[0] as EffectId;
+  }
+  return candidates[randomIntBelow(random, candidates.length)] as EffectId;
+}
+
+/**
+ * Selects the effect for the next round: the round after the last one in the history.
+ *
+ * @param random Used only in `random` mode, and only when there is more than one candidate.
+ */
+export function selectEffect(state: EffectSelectionState, random: RandomSource): EffectSelection {
+  const { settings, history } = state;
+  if (state.reachReserved) {
+    return { effect: settings.reachEffect, reason: 'reach' };
+  }
+  if (isMilestoneRound(settings, history.length + 1)) {
+    return { effect: settings.milestoneEffect, reason: 'milestone' };
+  }
+  const previous = history.at(-1)?.effect ?? null;
+  return {
+    effect: selectNormalEffect(settings, previous, random),
+    reason: 'normal',
+  };
+}

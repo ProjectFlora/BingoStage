@@ -1,9 +1,11 @@
 /**
  * The projection window: the screen the audience sees. It renders only what the operator window
- * sends it and keeps no game state of its own. The draw effects and the compact number board come
- * later; the board has its slot on the right already.
+ * sends it and keeps no game state of its own. The layout lives in {@link createProjectionDom},
+ * which the single-screen mode reuses; the number board sits on the right, and takes the whole
+ * screen in the `board` display mode. The draw effects come later.
  */
 import type { Messages } from '../i18n';
+import { boardColorProperties } from './boardColors';
 import { createProjectionDom } from './projectionDom';
 import { createProjectionLink } from './projectionLink';
 import { createProjectionRenderer } from './projectionRenderer';
@@ -11,6 +13,10 @@ import { createProjectionRenderer } from './projectionRenderer';
 export function mountProjectionView(root: HTMLElement, messages: Messages): void {
   document.title = messages.projectionWindowTitle;
   root.classList.add('projection');
+  // The board's state colors, as CSS custom properties for the stylesheet.
+  for (const [name, value] of boardColorProperties()) {
+    root.style.setProperty(name, value);
+  }
 
   const dom = createProjectionDom(root, messages);
 
@@ -53,6 +59,7 @@ export function mountProjectionView(root: HTMLElement, messages: Messages): void
       recent: [],
       displayMode: '',
       digits: 2,
+      board: null,
     });
   }
 }

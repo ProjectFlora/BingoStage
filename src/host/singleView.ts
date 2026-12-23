@@ -14,6 +14,7 @@ import {
   createGameState,
   recordDraw,
   remainingCount,
+  setDisplayMode,
   type DrawEngine,
   type GameState,
 } from '../core';
@@ -21,7 +22,7 @@ import type { Messages } from '../i18n';
 import { createOperatorLink } from './operatorLink';
 import { createProjectionDom } from './projectionDom';
 import { createProjectionRenderer } from './projectionRenderer';
-import { mountOperatorScreen } from './operatorView';
+import { type DisplayModeControl, mountOperatorScreen } from './operatorView';
 import { createAutoHide } from './toolbarAutoHide';
 import { PROJECTION_VIEW } from './views';
 
@@ -55,13 +56,14 @@ export function performDraw(state: GameState, engine: DrawEngine, now: () => num
   };
 }
 
-export function mountSingleView(root: HTMLElement, messages: Messages): void {
+export function mountSingleView(root: HTMLElement, messages: Messages, state?: GameState): void {
   document.title = messages.singleWindowTitle;
   root.classList.add('projection', 'single');
 
-  // This window is the single source of truth for the game, like the operator window.
-  let state = createGameState();
-  const engine = createDrawEngine(createCryptoRandomSource(crypto), state.pool);
+  // This window is the single source of truth for the game, like the operator window. The given
+  // state is the one the startup screen chose; a new game otherwise.
+  let gameState = state ?? createGameState();
+  const engine = createDrawEngine(createCryptoRandomSource(crypto), gameState.pool);
 
   const dom = createProjectionDom(root, messages);
   const renderer = createProjectionRenderer({
@@ -71,7 +73,7 @@ export function mountSingleView(root: HTMLElement, messages: Messages): void {
     // No effect animations yet, so no effect ever needs settling.
     settle: () => {},
   });
-  const syncState = () => renderer.render({ type: 'state-sync', payload: { state } });
+  const syncState = () => renderer.render({ type: 'state-sync', payload: { state: gameState } });
   syncState();
 
   const drawButton = document.createElement('button');
@@ -99,16 +101,16 @@ export function mountSingleView(root: HTMLElement, messages: Messages): void {
   root.append(blocked);
 
   const updateDrawButton = () => {
-    drawButton.disabled = remainingCount(state) === 0;
+    drawButton.disabled = remainingCount(gameState) === 0;
   };
   updateDrawButton();
 
   const draw = () => {
-    const outcome = performDraw(state, engine, () => Date.now());
+    const outcome = performDraw(gameState, engine, () => Date.now());
     if (outcome.number === null) {
       return;
     }
-    state = outcome.state;
+    gameState = outcome.state;
     syncState();
     updateDrawButton();
   };
@@ -171,7 +173,7 @@ export function mountSingleView(root: HTMLElement, messages: Messages): void {
         window.addEventListener('message', listener);
         return () => window.removeEventListener('message', listener);
       },
-      getState: () => state,
+      getState: () => gameState,
       logger: console,
       setInterval: (callback, ms) => window.setInterval(callback, ms),
       clearInterval: (id) => window.clearInterval(id as number),
@@ -195,7 +197,16 @@ export function mountSingleView(root: HTMLElement, messages: Messages): void {
     root.style.removeProperty('--digits');
     delete root.dataset.displayMode;
     document.title = messages.appName;
-    mountOperatorScreen(root, messages, link);
+    // The display mode toggle of the operator screen: this window owns the game state, so it
+    // records the new mode itself and tells the projection window.
+    const display: DisplayModeControl = {
+      getDisplayMode: () => gameState.displayMode,
+      setDisplayMode: (mode) => {
+        gameState = setDisplayMode(gameState, mode);
+        link.send({ type: 'display-mode', payload: { mode } });
+      },
+    };
+    mountOperatorScreen(root, messages, link, display);
   };
   backButton.addEventListener('click', backToTwoScreens);
 }

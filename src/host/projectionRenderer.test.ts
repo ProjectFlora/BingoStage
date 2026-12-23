@@ -53,6 +53,7 @@ describe('createProjectionRenderer', () => {
       recent: [],
       displayMode: '',
       digits: 2,
+      board: null,
     });
   });
 
@@ -268,5 +269,64 @@ describe('createProjectionRenderer', () => {
     t.renderer.render(sync(setDisplayMode(gameWith([[47, 'G']]), 'board')));
     expect(t.last().status).toBe(ja.projectionStatus(1, 74));
     expect(t.last().displayMode).toBe(ja.projectionDisplayMode.board);
+  });
+  describe('board', () => {
+    const states = (screen: ProjectionScreen) =>
+      Object.fromEntries(
+        (screen.board?.columns ?? [])
+          .flatMap((column) => column.cells)
+          .filter((cell) => cell.state !== 'not-drawn')
+          .map((cell) => [cell.number, cell.state]),
+      );
+
+    it('shows the whole pool with nothing drawn for a new game', () => {
+      const t = setup();
+      t.renderer.render(sync(createGameState()));
+      expect(t.last().board?.columns.map((c) => c.label)).toEqual(['B', 'I', 'N', 'G', 'O']);
+      expect(states(t.last())).toEqual({});
+    });
+
+    it('marks the drawn numbers and the newest as latest', () => {
+      const t = setup();
+      t.renderer.render(
+        sync(
+          gameWith([
+            [7, 'B'],
+            [42, 'N'],
+          ]),
+        ),
+      );
+      expect(states(t.last())).toEqual({ 7: 'drawn', 42: 'latest' });
+    });
+
+    it('shows a running effect as latest, and keeps it after it stops', () => {
+      const t = setup();
+      t.renderer.render(sync(gameWith([[7, 'B']])));
+      t.renderer.render(effectStart(2, 42, 'N'));
+      expect(states(t.last())).toEqual({ 7: 'drawn', 42: 'latest' });
+
+      // The state recording the draw can arrive before the effect stops.
+      t.renderer.render(
+        sync(
+          gameWith([
+            [7, 'B'],
+            [42, 'N'],
+          ]),
+        ),
+      );
+      expect(states(t.last())).toEqual({ 7: 'drawn', 42: 'latest' });
+
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 2 } });
+      expect(states(t.last())).toEqual({ 7: 'drawn', 42: 'latest' });
+    });
+
+    it('uses a plain grid for a pool without labels', () => {
+      const t = setup();
+      t.renderer.render(
+        sync(gameWith([[9, null]], createGameState({ pool: { min: 1, max: 20 } }))),
+      );
+      expect(t.last().board?.labeled).toBe(false);
+      expect(states(t.last())).toEqual({ 9: 'latest' });
+    });
   });
 });

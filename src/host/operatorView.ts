@@ -1,17 +1,39 @@
 /**
- * The operator window. For now it only opens the projection window and shows whether it is
- * connected; the full operator screen comes later. The screen itself is built by
- * {@link mountOperatorScreen}, which the single-screen mode reuses when it hands the window back
- * to two-screen mode with an existing game state and link.
+ * The operator window. For now it only opens the projection window, shows whether it is
+ * connected, and switches the projection window between the draw effect and the number board; the
+ * full operator screen comes later. The screen itself is built by {@link mountOperatorScreen},
+ * which the single-screen mode reuses when it hands the window back to two-screen mode with an
+ * existing game state and link.
  */
-import { BINGO_MAX_NUMBER, BINGO_MIN_NUMBER, createGameState } from '../core';
+import {
+  BINGO_MAX_NUMBER,
+  BINGO_MIN_NUMBER,
+  createGameState,
+  type DisplayMode,
+  type GameState,
+  setDisplayMode,
+} from '../core';
 import type { Messages } from '../i18n';
 import { type ConnectionStatus, createOperatorLink, type OperatorLink } from './operatorLink';
 import { PROJECTION_VIEW } from './views';
 
-export function mountOperatorView(root: HTMLElement, messages: Messages): void {
+/**
+ * How the operator screen reads and changes the display mode of the projection window. The window
+ * that owns the game state provides it: `getDisplayMode` reports the current mode, and
+ * `setDisplayMode` records the new mode in the state and tells the projection window.
+ */
+export interface DisplayModeControl {
+  readonly getDisplayMode: () => DisplayMode;
+  readonly setDisplayMode: (mode: DisplayMode) => void;
+}
+
+/**
+ * Opens the operator window with a game: the given `state` when the caller has one, such as a
+ * game resumed from the startup screen, and a new game otherwise.
+ */
+export function mountOperatorView(root: HTMLElement, messages: Messages, state?: GameState): void {
   // The operator window is the single source of truth for the game.
-  const state = createGameState();
+  let gameState = state ?? createGameState();
 
   const projectionUrl = new URL(`?view=${PROJECTION_VIEW}`, window.location.href).href;
   const link = createOperatorLink({
@@ -22,23 +44,34 @@ export function mountOperatorView(root: HTMLElement, messages: Messages): void {
       window.addEventListener('message', listener);
       return () => window.removeEventListener('message', listener);
     },
-    getState: () => state,
+    getState: () => gameState,
     logger: console,
     setInterval: (callback, ms) => window.setInterval(callback, ms),
     clearInterval: (id) => window.clearInterval(id as number),
   });
 
-  mountOperatorScreen(root, messages, link);
+  // Switches the projection window between the draw effect and the full-screen number board.
+  const display: DisplayModeControl = {
+    getDisplayMode: () => gameState.displayMode,
+    setDisplayMode: (mode) => {
+      gameState = setDisplayMode(gameState, mode);
+      link.send({ type: 'display-mode', payload: { mode } });
+    },
+  };
+
+  mountOperatorScreen(root, messages, link, display);
 }
 
 /**
  * Builds the operator screen around an existing link, which carries the game state: the title, the
- * range note, the button that opens (or focuses) the projection window, and the connection status.
+ * range note, the button that opens (or focuses) the projection window, the button that switches
+ * the projection window between the draw effect and the number board, and the connection status.
  */
 export function mountOperatorScreen(
   root: HTMLElement,
   messages: Messages,
   link: OperatorLink,
+  display: DisplayModeControl,
 ): void {
   const heading = document.createElement('h1');
   heading.textContent = messages.appName;
@@ -72,5 +105,18 @@ export function mountOperatorScreen(
     blocked.hidden = link.open() !== 'blocked';
   });
 
-  root.replaceChildren(heading, note, openButton, status, blocked);
+  // Switches the projection window between the draw effect and the full-screen number board.
+  const displayButton = document.createElement('button');
+  displayButton.type = 'button';
+  const showDisplayButton = () => {
+    displayButton.textContent =
+      display.getDisplayMode() === 'board' ? messages.showEffect : messages.showBoard;
+  };
+  showDisplayButton();
+  displayButton.addEventListener('click', () => {
+    display.setDisplayMode(display.getDisplayMode() === 'board' ? 'effect' : 'board');
+    showDisplayButton();
+  });
+
+  root.replaceChildren(heading, note, openButton, displayButton, status, blocked);
 }
