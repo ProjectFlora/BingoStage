@@ -10,7 +10,15 @@ import { createProjectionDom } from './projectionDom';
 import { createProjectionLink } from './projectionLink';
 import { createProjectionRenderer } from './projectionRenderer';
 
-export function mountProjectionView(root: HTMLElement, messages: Messages): void {
+/**
+ * Mounts the projection view. `operator` is the window that drives it: the opener for the
+ * projection window, or the parent for the operator screen's preview frame.
+ */
+export function mountProjectionView(
+  root: HTMLElement,
+  messages: Messages,
+  operator: Window | null = (window.opener as Window | null) ?? null,
+): void {
   document.title = messages.projectionWindowTitle;
   root.classList.add('projection');
   // The board's state colors, as CSS custom properties for the stylesheet.
@@ -29,7 +37,7 @@ export function mountProjectionView(root: HTMLElement, messages: Messages): void
 
   const link = createProjectionLink({
     origin: window.location.origin,
-    opener: (window.opener as Window | null) ?? null,
+    opener: operator,
     addMessageListener: (listener) => {
       window.addEventListener('message', listener);
       return () => window.removeEventListener('message', listener);

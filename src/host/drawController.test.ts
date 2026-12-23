@@ -1,0 +1,400 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createGameState,
+  type GameSettings,
+  type GameState,
+  recordDraw,
+  setReachReserved,
+} from '../core';
+import type { EffectSounds } from '../effects';
+import { createDrawController, type DrawControllerDeps } from './drawController';
+import type { ToProjectionMessage } from './protocol';
+
+interface Harness {
+  readonly controller: ReturnType<typeof createDrawController>;
+  readonly sent: ToProjectionMessage[];
+  readonly cues: string[];
+  state(): GameState;
+  advance(ms: number): void;
+  setSendResult(ok: boolean): void;
+  replace(state: GameState): void;
+}
+
+function harness(
+  options: {
+    settings?: Partial<GameSettings>;
+    state?: GameState;
+    sounds?: EffectSounds;
+    onSend?: (message: ToProjectionMessage) => void;
+    interrupted?: (round: number) => void;
+  } = {},
+): Harness {
+  let state =
+    options.state ??
+    createGameState({ pool: { min: 1, max: 3 }, settings: options.settings ?? {} });
+  let time = 1_000;
+  let timers: { at: number; callback: () => void; id: number }[] = [];
+  let nextId = 1;
+  let sendResult = true;
+  const sent: ToProjectionMessage[] = [];
+  const cues: string[] = [];
+  const sounds = options.sounds ?? { loop: 'roll', stop: 'hit', reveal: 'chime' };
+
+  const deps: DrawControllerDeps = {
+    getState: () => state,
+    setState: (next) => {
+      state = next;
+    },
+    random: { nextUint32: () => 0 },
+    now: () => time,
+    setTimeout: (callback, ms) => {
+      const id = nextId++;
+      timers.push({ at: time + ms, callback, id });
+      return id;
+    },
+    clearTimeout: (id) => {
+      timers = timers.filter((timer) => timer.id !== id);
+    },
+    sounds: {
+      play: (id) => cues.push(`play:${id}`),
+      loop: (id) => {
+        cues.push(`loop:${id}`);
+        return () => cues.push(`end:${id}`);
+      },
+    },
+    soundsFor: () => sounds,
+    send: (message) => {
+      sent.push(message);
+      options.onSend?.(message);
+      return sendResult;
+    },
+    interrupted: (round) => options.interrupted?.(round),
+  };
+  const controller = createDrawController(deps);
+  return {
+    controller,
+    sent,
+    cues,
+    state: () => state,
+    advance(ms) {
+      time += ms;
+      const due = timers.filter((timer) => timer.at <= time);
+      timers = timers.filter((timer) => timer.at > time);
+      for (const timer of due) {
+        timer.callback();
+      }
+    },
+    setSendResult(ok) {
+      sendResult = ok;
+    },
+    replace(next) {
+      state = next;
+    },
+  };
+}
+
+describe('createDrawController', () => {
+  it('records the draw on the first press and starts the effect', () => {
+    const h = harness({ settings: { minSpinMs: 0 } });
+    h.controller.press();
+
+    expect(h.controller.phase).toBe('spinning');
+    expect(h.state().history).toHaveLength(1);
+    const record = h.state().history[0];
+    expect(record).toMatchObject({
+      round: 1,
+      effect: 'simple',
+      reason: 'normal',
+      timestamp: 1_000,
+    });
+    expect(h.sent).toEqual([
+      {
+        type: 'effect-start',
+        payload: {
+          round: 1,
+          number: record?.number,
+          label: null,
+          effect: 'simple',
+          reason: 'normal',
+        },
+      },
+    ]);
+    expect(h.cues).toEqual(['loop:roll']);
+  });
+
+  it('records the column label of the drawn number', () => {
+    const h = harness({ state: createGameState({ settings: { minSpinMs: 0 } }) });
+    h.controller.press();
+    // A source that always returns 0 draws the first remaining number: 1, in column B.
+    expect(h.state().history[0]).toMatchObject({ number: 1, label: 'B' });
+  });
+
+  it('stops on the second press and ends the round when it settles', () => {
+    const h = harness({ settings: { minSpinMs: 0 } });
+    h.controller.press();
+    h.controller.press();
+
+    expect(h.controller.phase).toBe('revealing');
+    expect(h.sent.at(-1)).toEqual({ type: 'effect-stop-request', payload: { round: 1 } });
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:hit']);
+
+    h.controller.settled(1);
+    expect(h.controller.phase).toBe('waiting');
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:hit', 'play:chime']);
+  });
+
+  it('waits for the minimum spin time before it sends the stop', () => {
+    const h = harness({ settings: { minSpinMs: 2_000 } });
+    h.controller.press();
+    h.advance(500);
+    h.controller.press();
+    // Further presses while the stop waits change nothing.
+    h.controller.press();
+
+    expect(h.controller.phase).toBe('spinning');
+    expect(h.sent).toHaveLength(1);
+
+    h.advance(1_499);
+    expect(h.sent).toHaveLength(1);
+    h.advance(1);
+    expect(h.controller.phase).toBe('revealing');
+    expect(h.sent).toHaveLength(2);
+  });
+
+  it('uses the minimum spin time from the start of the round', () => {
+    const h = harness({ settings: { minSpinMs: 1_000 } });
+    h.controller.press();
+    h.advance(1_000);
+    h.controller.press();
+    expect(h.controller.phase).toBe('revealing');
+  });
+
+  it('ignores presses while revealing and settles only its own round', () => {
+    const h = harness({ settings: { minSpinMs: 0 } });
+    h.controller.press();
+    h.controller.press();
+    h.controller.press();
+    h.controller.settled(2);
+
+    expect(h.controller.phase).toBe('revealing');
+    expect(h.state().history).toHaveLength(1);
+  });
+
+  it('settles at once when the stop cannot be sent', () => {
+    const h = harness({ settings: { minSpinMs: 0 } });
+    h.setSendResult(false);
+    h.controller.press();
+    h.controller.press();
+
+    expect(h.controller.phase).toBe('waiting');
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:hit', 'play:chime']);
+  });
+
+  it('settles a projection side that settles while it receives the stop', () => {
+    let controller: ReturnType<typeof createDrawController> | null = null;
+    const h = harness({
+      settings: { minSpinMs: 0 },
+      onSend: (message) => {
+        if (message.type === 'effect-stop-request') {
+          controller?.settled(message.payload.round);
+        }
+      },
+    });
+    controller = h.controller;
+    h.controller.press();
+    h.controller.press();
+
+    expect(h.controller.phase).toBe('waiting');
+    expect(h.cues.filter((cue) => cue === 'play:chime')).toHaveLength(1);
+  });
+
+  it('ends an interrupted round quietly', () => {
+    const h = harness({ settings: { minSpinMs: 5_000 } });
+    h.controller.press();
+    h.controller.press();
+    h.controller.settled(1);
+
+    expect(h.controller.phase).toBe('waiting');
+    expect(h.cues).toEqual(['loop:roll', 'end:roll']);
+    // The pending stop was cancelled.
+    h.advance(5_000);
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it('reports a round interrupted during the minimum spin time, after it has ended', () => {
+    const interrupted: { round: number; phase: string }[] = [];
+    let controller: ReturnType<typeof createDrawController> | null = null;
+    const h = harness({
+      settings: { minSpinMs: 5_000 },
+      interrupted: (round) => interrupted.push({ round, phase: controller?.phase ?? '' }),
+    });
+    controller = h.controller;
+    h.controller.press();
+    h.advance(1_000);
+    // The stop waits for the minimum spin time when the projection window goes away.
+    h.controller.press();
+    h.controller.settled(1);
+
+    expect(interrupted).toEqual([{ round: 1, phase: 'waiting' }]);
+    h.advance(5_000);
+    expect(h.sent.map((message) => message.type)).toEqual(['effect-start']);
+  });
+
+  it('does not report a round that settles after its stop as interrupted', () => {
+    const interrupted: number[] = [];
+    const h = harness({
+      settings: { minSpinMs: 0 },
+      interrupted: (round) => interrupted.push(round),
+    });
+    h.controller.press();
+    h.controller.press();
+    h.controller.settled(1);
+    // A stale or repeated settle changes nothing either.
+    h.controller.settled(1);
+
+    expect(h.controller.phase).toBe('waiting');
+    expect(interrupted).toEqual([]);
+  });
+
+  it('gives a projection side that connects mid-round the running round to resume', () => {
+    const h = harness({ settings: { minSpinMs: 0 } });
+    expect(h.controller.resumeMessages()).toEqual([]);
+
+    h.setSendResult(false);
+    h.controller.press();
+    const start = h.sent[0];
+    expect(start?.type).toBe('effect-start');
+    expect(h.controller.resumeMessages()).toEqual([start]);
+
+    h.setSendResult(true);
+    h.controller.press();
+    expect(h.controller.phase).toBe('revealing');
+    expect(h.controller.resumeMessages()).toEqual([
+      start,
+      { type: 'effect-stop-request', payload: { round: 1 } },
+    ]);
+
+    h.controller.settled(1);
+    expect(h.controller.resumeMessages()).toEqual([]);
+  });
+
+  it('has nothing to resume after a reset', () => {
+    const h = harness({ settings: { minSpinMs: 0 } });
+    h.controller.press();
+    h.controller.reset();
+    expect(h.controller.resumeMessages()).toEqual([]);
+  });
+
+  it('never draws a number twice and stops when the pool is exhausted', () => {
+    const h = harness({ settings: { minSpinMs: 0 } });
+    for (let i = 0; i < 3; i++) {
+      h.controller.press();
+      h.controller.press();
+      h.controller.settled(i + 1);
+    }
+    expect(new Set(h.state().history.map((d) => d.number)).size).toBe(3);
+    expect(h.controller.canDraw).toBe(false);
+
+    h.controller.press();
+    expect(h.controller.phase).toBe('waiting');
+    expect(h.state().history).toHaveLength(3);
+  });
+
+  it('resumes a game without drawing its numbers again', () => {
+    let state = createGameState({ pool: { min: 1, max: 3 }, settings: { minSpinMs: 0 } });
+    state = recordDraw(state, {
+      number: 1,
+      label: null,
+      timestamp: 0,
+      effect: 'simple',
+      reason: 'normal',
+    });
+    const h = harness({ state });
+    h.controller.press();
+    expect(h.state().history[1]?.number).not.toBe(1);
+  });
+
+  it('uses the reach effect when it is reserved, and clears the reservation', () => {
+    const state = setReachReserved(
+      createGameState({
+        pool: { min: 1, max: 3 },
+        settings: { minSpinMs: 0, reachEffect: 'kusudama' },
+      }),
+      true,
+    );
+    const h = harness({ state });
+    h.controller.press();
+
+    expect(h.state().history[0]).toMatchObject({ effect: 'kusudama', reason: 'reach' });
+    expect(h.state().reachReserved).toBe(false);
+  });
+
+  it('reads the settings at each press', () => {
+    const h = harness({ settings: { minSpinMs: 0 } });
+    h.controller.press();
+    h.controller.press();
+    h.controller.settled(1);
+
+    // A settings change between rounds, as the operator screen makes it.
+    h.replace({ ...h.state(), settings: { ...h.state().settings, fixedEffect: 'slot' } });
+    h.controller.press();
+    expect(h.state().history.at(-1)?.effect).toBe('slot');
+  });
+
+  it('plays no cue the effect does not declare', () => {
+    const h = harness({ settings: { minSpinMs: 0 }, sounds: { reveal: 'chime' } });
+    h.controller.press();
+    h.controller.press();
+    h.controller.settled(1);
+    expect(h.cues).toEqual(['play:chime']);
+  });
+
+  it('reset ends a running round without sound and forgets the engine', () => {
+    const h = harness({ settings: { minSpinMs: 0 } });
+    let changes = 0;
+    h.controller.onChange(() => changes++);
+    h.controller.press();
+    h.controller.reset();
+
+    expect(h.controller.phase).toBe('waiting');
+    expect(h.cues).toEqual(['loop:roll', 'end:roll']);
+    expect(changes).toBe(2);
+  });
+
+  it('dispose stops the sounds and the pending stop', () => {
+    const h = harness({ settings: { minSpinMs: 1_000 } });
+    h.controller.press();
+    h.controller.press();
+    h.controller.dispose();
+    h.advance(1_000);
+
+    expect(h.cues).toEqual(['loop:roll', 'end:roll']);
+    expect(h.sent).toHaveLength(1);
+  });
+});
+
+describe('createDrawController ordering', () => {
+  it('sends effect-start before it stores the new state', () => {
+    const order: string[] = [];
+    let state = createGameState({ pool: { min: 1, max: 3 } });
+    const controller = createDrawController({
+      getState: () => state,
+      setState: (next) => {
+        order.push('state');
+        state = next;
+      },
+      random: { nextUint32: () => 0 },
+      now: () => 0,
+      setTimeout: () => 0,
+      clearTimeout: () => {},
+      sounds: { play: () => {}, loop: () => () => {} },
+      soundsFor: () => ({}),
+      send: (message) => {
+        order.push(message.type);
+        return true;
+      },
+    });
+    controller.press();
+    expect(order).toEqual(['effect-start', 'state']);
+  });
+});

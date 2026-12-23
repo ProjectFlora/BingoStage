@@ -24,3 +24,4 @@ export type {
   EffectSounds,
   SoundCue,
 } from './types';
+export { EFFECTS, findEffect } from './registry';

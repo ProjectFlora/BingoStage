@@ -1,98 +1,490 @@
 /**
- * The operator window. For now it only opens the projection window, shows whether it is
- * connected, and switches the projection window between the draw effect and the number board; the
- * full operator screen comes later. The screen itself is built by {@link mountOperatorScreen},
- * which the single-screen mode reuses when it hands the window back to two-screen mode with an
- * existing game state and link.
+ * The operator window (#13): the laptop screen the organizer runs the game from. It owns the game
+ * state, the single source of truth, and drives the projection window through the operator link.
+ *
+ * - Header: title, projection status, "Open projection window", "Single-screen mode", settings
+ * - A small preview of the projection, a frame of `?view=preview` that gets the same messages
+ * - Draw control: the draw button (start / stop), the status, and the next round's effect
+ * - The reach reservation, the projection's display mode, "Start new game", and "Undo" (disabled)
+ * - Effect and sound settings, applied to the state at once and used by the next round
+ * - The history table, newest first
+ *
+ * Every state change is saved through the game store, and the sounds of each draw play here (see
+ * `drawController.ts`).
  */
 import {
-  BINGO_MAX_NUMBER,
-  BINGO_MIN_NUMBER,
   createGameState,
   type DisplayMode,
+  type EffectId,
+  type GameSettings,
   type GameState,
+  MILESTONE_INTERVALS,
+  type MilestoneInterval,
   setDisplayMode,
+  setReachReserved,
+  updateSettings,
 } from '../core';
+import { EFFECTS } from '../effects';
 import type { Messages } from '../i18n';
+import type { DrawController } from './drawController';
+import { bindDrawToLink, createDrawSender } from './drawLink';
 import { type ConnectionStatus, createOperatorLink, type OperatorLink } from './operatorLink';
-import { PROJECTION_VIEW } from './views';
+import {
+  drawStatusText,
+  effectChoices,
+  historyRows,
+  minSpinSeconds,
+  nextEffectText,
+  parseMinSpinSeconds,
+} from './operatorModel';
+import type { ProjectionWindowHandle } from './operatorLink';
+import {
+  applySoundSettings,
+  createSessionDrawController,
+  saveGame,
+  type SessionServices,
+} from './session';
+import { mountSingleView } from './singleView';
+import { PREVIEW_VIEW, PROJECTION_VIEW } from './views';
+
+/** The width the preview frame renders the projection at, in CSS pixels (see the stylesheet). */
+const PREVIEW_WIDTH = 1280;
+
+/** The milestone interval offered when milestones are turned on. */
+const DEFAULT_MILESTONE_INTERVAL: MilestoneInterval = 10;
 
 /**
- * How the operator screen reads and changes the display mode of the projection window. The window
- * that owns the game state provides it: `getDisplayMode` reports the current mode, and
- * `setDisplayMode` records the new mode in the state and tells the projection window.
+ * Creates an operator link to a projection page opened by `openWindow`. `accepts` limits the
+ * messages the link sees, so the projection window's link and the preview's link do not each log
+ * the other's messages as untrusted.
  */
-export interface DisplayModeControl {
-  readonly getDisplayMode: () => DisplayMode;
-  readonly setDisplayMode: (mode: DisplayMode) => void;
-}
-
-/**
- * Opens the operator window with a game: the given `state` when the caller has one, such as a
- * game resumed from the startup screen, and a new game otherwise.
- */
-export function mountOperatorView(root: HTMLElement, messages: Messages, state?: GameState): void {
-  // The operator window is the single source of truth for the game.
-  let gameState = state ?? createGameState();
-
-  const projectionUrl = new URL(`?view=${PROJECTION_VIEW}`, window.location.href).href;
-  const link = createOperatorLink({
+function linkTo(
+  view: string,
+  openWindow: (url: string, name: string) => ProjectionWindowHandle | null,
+  getState: () => GameState,
+  accepts: (event: MessageEvent) => boolean = () => true,
+): OperatorLink {
+  return createOperatorLink({
     origin: window.location.origin,
-    projectionUrl,
-    openWindow: (url, name) => window.open(url, name),
+    projectionUrl: new URL(`?view=${view}`, window.location.href).href,
+    openWindow,
     addMessageListener: (listener) => {
-      window.addEventListener('message', listener);
-      return () => window.removeEventListener('message', listener);
+      const filtered = (event: MessageEvent) => {
+        if (accepts(event)) {
+          listener(event);
+        }
+      };
+      window.addEventListener('message', filtered);
+      return () => window.removeEventListener('message', filtered);
     },
-    getState: () => gameState,
+    getState,
     logger: console,
     setInterval: (callback, ms) => window.setInterval(callback, ms),
     clearInterval: (id) => window.clearInterval(id as number),
   });
+}
 
-  // Switches the projection window between the draw effect and the full-screen number board.
-  const display: DisplayModeControl = {
-    getDisplayMode: () => gameState.displayMode,
-    setDisplayMode: (mode) => {
-      gameState = setDisplayMode(gameState, mode);
-      link.send({ type: 'display-mode', payload: { mode } });
-    },
-  };
-
-  mountOperatorScreen(root, messages, link, display);
+/** Whether a message comes from a frame of this page, such as the preview. */
+function fromOwnFrame(event: MessageEvent): boolean {
+  return (
+    event.source !== null &&
+    Array.from(document.querySelectorAll('iframe')).some(
+      (frame) => frame.contentWindow === event.source,
+    )
+  );
 }
 
 /**
- * Builds the operator screen around an existing link, which carries the game state: the title, the
- * range note, the button that opens (or focuses) the projection window, the button that switches
- * the projection window between the draw effect and the number board, and the connection status.
+ * Creates the link to the projection window, which `open()` opens as a popup. Messages from the
+ * frames of this page (the preview) are left to their own link.
  */
-export function mountOperatorScreen(
+export function createProjectionWindowLink(getState: () => GameState): OperatorLink {
+  return linkTo(
+    PROJECTION_VIEW,
+    (url, name) => window.open(url, name),
+    getState,
+    (event) => !fromOwnFrame(event),
+  );
+}
+
+function element<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className = '',
+  text = '',
+): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  if (className !== '') {
+    el.className = className;
+  }
+  if (text !== '') {
+    el.textContent = text;
+  }
+  return el;
+}
+
+function button(text: string, className = ''): HTMLButtonElement {
+  const el = element('button', className, text);
+  el.type = 'button';
+  return el;
+}
+
+/** A labeled control: the label wraps the control, so it needs no id. */
+function labeled(text: string, control: HTMLElement, className = 'operator-field'): HTMLElement {
+  const label = element('label', className);
+  label.append(element('span', 'operator-field-label', text), control);
+  return label;
+}
+
+function select(options: readonly { value: string; text: string }[]): HTMLSelectElement {
+  const el = element('select');
+  for (const option of options) {
+    const opt = element('option', '', option.text);
+    opt.value = option.value;
+    el.append(opt);
+  }
+  return el;
+}
+
+function checkbox(): HTMLInputElement {
+  const el = element('input');
+  el.type = 'checkbox';
+  return el;
+}
+
+/**
+ * Opens the operator window with a game: the given `state` when the caller has one, such as a
+ * game resumed from the startup screen or handed over by the single-screen mode, and a new game
+ * otherwise. `link` is an already opened projection window link, when the caller has one.
+ */
+export function mountOperatorView(
   root: HTMLElement,
   messages: Messages,
-  link: OperatorLink,
-  display: DisplayModeControl,
+  services: SessionServices,
+  state?: GameState,
+  existingLink?: OperatorLink,
 ): void {
-  const heading = document.createElement('h1');
-  heading.textContent = messages.appName;
+  // The operator window is the single source of truth for the game.
+  let gameState = state ?? createGameState();
+  const getState = () => gameState;
+  document.title = messages.appName;
+  root.classList.add('operator');
 
-  const note = document.createElement('p');
-  note.textContent = messages.numberRange(BINGO_MIN_NUMBER, BINGO_MAX_NUMBER);
+  // The preview frame: a projection view inside this page, driven by its own link.
+  const previewFrame = element('iframe', 'operator-preview-frame');
+  const previewSource = () => previewFrame.contentWindow;
+  const link = existingLink ?? createProjectionWindowLink(getState);
+  // A handed-over link still reads the previous owner's state; this window owns the game now.
+  link.setStateSource(getState);
 
-  const openButton = document.createElement('button');
-  openButton.type = 'button';
-  openButton.textContent = messages.openProjection;
+  previewFrame.title = messages.operatorPreview;
+  previewFrame.tabIndex = -1;
+  previewFrame.setAttribute('inert', '');
+  const previewLink = linkTo(
+    PREVIEW_VIEW,
+    (url) => {
+      previewFrame.src = url;
+      // The frame's window is the message source the link checks, so pass it as it is.
+      return previewFrame.contentWindow;
+    },
+    getState,
+    (event) => event.source !== null && event.source === previewSource(),
+  );
 
-  const status = document.createElement('p');
-  status.className = 'connection-status';
+  /** Sends to the projection window and the preview; reports whether the projection will act on it. */
+  const send = createDrawSender(link, previewLink);
+  const syncState = () => {
+    previewLink.syncState();
+    link.syncState();
+  };
+
+  // ---- Header ----
+  const heading = element('h1', 'operator-title', messages.appName);
+  const status = element('p', 'connection-status');
   status.setAttribute('role', 'status');
+  const openButton = button(messages.openProjection);
+  const singleButton = button(messages.operatorSingleScreen);
+  const settingsButton = button(messages.operatorSettings);
+  settingsButton.setAttribute('aria-expanded', 'false');
+  settingsButton.setAttribute('aria-controls', 'operator-settings');
+  const headerActions = element('div', 'operator-header-actions');
+  headerActions.append(status, openButton, singleButton, settingsButton);
+  const header = element('header', 'operator-header');
+  header.append(heading, headerActions);
 
-  const blocked = document.createElement('p');
-  blocked.className = 'notice';
+  const blocked = element('p', 'notice', messages.projectionBlocked);
   blocked.setAttribute('role', 'alert');
   blocked.hidden = true;
-  blocked.textContent = messages.projectionBlocked;
+  const saveNotice = element('p', 'notice', messages.saveFailed);
+  saveNotice.setAttribute('role', 'status');
+  saveNotice.hidden = true;
 
+  // ---- Preview and draw control ----
+  const preview = element('div', 'operator-preview');
+  preview.append(previewFrame);
+  // The frame renders the projection at PREVIEW_WIDTH and is scaled down to the box.
+  const previewResize = new ResizeObserver(() => {
+    preview.style.setProperty('--preview-scale', String(preview.clientWidth / PREVIEW_WIDTH));
+  });
+  previewResize.observe(preview);
+
+  const drawButton = button(messages.drawStart, 'operator-draw');
+  const drawStatus = element('p', 'operator-draw-status');
+  drawStatus.setAttribute('role', 'status');
+  const nextEffect = element('p', 'operator-next-effect');
+
+  const reachButton = button(messages.reachReserve, 'operator-reach');
+  const reachNote = element('p', 'operator-reach-note', messages.reachReserved);
+  const reachCancel = button(messages.reachCancel);
+  const reachRow = element('div', 'operator-reach-row');
+  reachRow.append(reachButton, reachNote, reachCancel);
+
+  const displayButton = button('');
+  const newGameButton = button(messages.newGame);
+  const undoButton = button(messages.undo);
+  undoButton.disabled = true;
+  undoButton.title = messages.undoUnavailable;
+  const gameActions = element('div', 'operator-game-actions');
+  gameActions.append(displayButton, newGameButton, undoButton);
+
+  const control = element('section', 'operator-control');
+  control.append(drawButton, drawStatus, nextEffect, reachRow, gameActions);
+
+  // ---- Settings ----
+  const settingsHeading = element('h2', '', messages.settingsHeading);
+  const effectModeSelect = select(
+    (['fixed', 'random'] as const).map((mode) => ({
+      value: mode,
+      text: messages.effectMode[mode],
+    })),
+  );
+  const fixedEffectSelect = select([]);
+  const randomEffects = element('fieldset', 'operator-random-effects');
+  randomEffects.append(element('legend', '', messages.settingsRandomEffects));
+  /** The random-effect checkboxes, by effect, in the order shown. */
+  const randomEffectBoxes = new Map<EffectId, HTMLInputElement>();
+  const milestoneCheckbox = checkbox();
+  const milestoneIntervalSelect = select(
+    MILESTONE_INTERVALS.map((rounds) => ({
+      value: String(rounds),
+      text: messages.milestoneEvery(rounds),
+    })),
+  );
+  const milestoneEffectSelect = select([]);
+  const reachEffectSelect = select([]);
+  const volumeInput = element('input');
+  volumeInput.type = 'range';
+  volumeInput.min = '0';
+  volumeInput.max = '1';
+  volumeInput.step = '0.05';
+  const muteCheckbox = checkbox();
+  const minSpinInput = element('input');
+  minSpinInput.type = 'number';
+  minSpinInput.min = '0';
+  minSpinInput.step = '0.5';
+  minSpinInput.inputMode = 'decimal';
+
+  const settings = element('section', 'operator-settings');
+  settings.id = 'operator-settings';
+  settings.hidden = true;
+  settings.append(
+    settingsHeading,
+    labeled(messages.settingsEffectMode, effectModeSelect),
+    labeled(messages.settingsFixedEffect, fixedEffectSelect),
+    randomEffects,
+    labeled(messages.settingsMilestone, milestoneCheckbox, 'operator-field operator-check'),
+    labeled(messages.settingsMilestoneInterval, milestoneIntervalSelect),
+    labeled(messages.settingsMilestoneEffect, milestoneEffectSelect),
+    labeled(messages.settingsReachEffect, reachEffectSelect),
+    labeled(messages.settingsVolume, volumeInput),
+    labeled(messages.settingsMute, muteCheckbox, 'operator-field operator-check'),
+    labeled(messages.settingsMinSpin, minSpinInput),
+  );
+
+  // ---- History ----
+  const historyHeading = element('h2', '', messages.historyHeading);
+  historyHeading.id = 'operator-history-heading';
+  const table = element('table', 'operator-history');
+  table.setAttribute('aria-labelledby', historyHeading.id);
+  const headRow = element('tr');
+  for (const key of ['round', 'number', 'effect', 'time'] as const) {
+    const th = element('th', '', messages.historyColumns[key]);
+    th.scope = 'col';
+    headRow.append(th);
+  }
+  const thead = element('thead');
+  thead.append(headRow);
+  const tbody = element('tbody');
+  table.append(thead, tbody);
+  const historyEmpty = element('p', 'operator-history-empty', messages.historyEmpty);
+  const history = element('section', 'operator-history-section');
+  history.append(historyHeading, historyEmpty, table);
+
+  // ---- New game confirmation ----
+  const dialog = element('dialog', 'operator-dialog');
+  const dialogText = element('p', '', messages.newGameConfirm);
+  dialogText.id = 'operator-dialog-text';
+  dialog.setAttribute('aria-labelledby', dialogText.id);
+  const confirmButton = button(messages.newGameConfirmYes);
+  const cancelButton = button(messages.cancel);
+  const dialogActions = element('div', 'operator-dialog-actions');
+  dialogActions.append(cancelButton, confirmButton);
+  dialog.append(dialogText, dialogActions);
+
+  const main = element('main', 'operator-main');
+  main.append(preview, control, settings, history);
+  root.replaceChildren(header, blocked, saveNotice, main, dialog);
+
+  // ---- State ----
+  let lastMilestoneInterval: MilestoneInterval =
+    gameState.settings.milestoneInterval ?? DEFAULT_MILESTONE_INTERVAL;
+
+  /** Stores a new state: saves it, syncs it if asked, and updates the screen. */
+  const commit = (next: GameState, sync: boolean) => {
+    gameState = next;
+    saveNotice.hidden = saveGame(services, next);
+    if (sync) {
+      syncState();
+    }
+    refresh();
+  };
+
+  const controller: DrawController = createSessionDrawController(services, {
+    getState,
+    setState: (next) => commit(next, true),
+    send,
+    // The projection window went away mid-spin, so no stop reaches the preview: end it there.
+    interrupted: (round) => {
+      previewLink.send({ type: 'effect-stop-request', payload: { round } });
+    },
+  });
+
+  const changeSettings = (changes: Partial<GameSettings>) => {
+    try {
+      const next = updateSettings(gameState, changes);
+      applySoundSettings(services.sound, next.settings);
+      commit(next, true);
+    } catch {
+      // An invalid value (for example an unreadable number) is not applied; show the state again.
+      refresh();
+    }
+  };
+
+  const fillEffectSelect = (
+    el: HTMLSelectElement,
+    choices: readonly EffectId[],
+    value: EffectId,
+  ) => {
+    el.replaceChildren(
+      ...choices.map((id) => {
+        const opt = element('option', '', messages.effectName(id));
+        opt.value = id;
+        return opt;
+      }),
+    );
+    el.value = value;
+  };
+
+  const refreshSettings = () => {
+    const s = gameState.settings;
+    const choices = effectChoices(
+      EFFECTS.map((effect) => effect.id),
+      s,
+    );
+    effectModeSelect.value = s.effectMode;
+    fillEffectSelect(fixedEffectSelect, choices, s.fixedEffect);
+    fixedEffectSelect.disabled = s.effectMode !== 'fixed';
+
+    // Rebuild the checkboxes only when the available effects change, so toggling one with the
+    // keyboard keeps its focus and Tab goes on from it.
+    const shownIds = [...randomEffectBoxes.keys()];
+    if (shownIds.length !== choices.length || shownIds.some((id, i) => id !== choices[i])) {
+      const focusedId = shownIds.find((id) => randomEffectBoxes.get(id) === document.activeElement);
+      const legend = randomEffects.querySelector('legend');
+      randomEffects.replaceChildren(...(legend === null ? [] : [legend]));
+      randomEffectBoxes.clear();
+      for (const id of choices) {
+        const box = checkbox();
+        box.addEventListener('change', () => {
+          const enabled = box.checked
+            ? [...gameState.settings.enabledEffects, id]
+            : gameState.settings.enabledEffects.filter((e) => e !== id);
+          changeSettings({ enabledEffects: enabled });
+        });
+        randomEffectBoxes.set(id, box);
+        randomEffects.append(
+          labeled(messages.effectName(id), box, 'operator-field operator-check'),
+        );
+      }
+      if (focusedId !== undefined) {
+        randomEffectBoxes.get(focusedId)?.focus();
+      }
+    }
+    for (const [id, box] of randomEffectBoxes) {
+      box.checked = s.enabledEffects.includes(id);
+      // Random mode needs at least one effect: the last one cannot be turned off.
+      box.disabled = box.checked && s.enabledEffects.length === 1;
+    }
+    randomEffects.disabled = s.effectMode !== 'random';
+
+    milestoneCheckbox.checked = s.milestoneInterval !== null;
+    milestoneIntervalSelect.value = String(s.milestoneInterval ?? lastMilestoneInterval);
+    milestoneIntervalSelect.disabled = s.milestoneInterval === null;
+    fillEffectSelect(milestoneEffectSelect, choices, s.milestoneEffect);
+    milestoneEffectSelect.disabled = s.milestoneInterval === null;
+    fillEffectSelect(reachEffectSelect, choices, s.reachEffect);
+    volumeInput.value = String(s.volume);
+    muteCheckbox.checked = s.muted;
+    if (document.activeElement !== minSpinInput) {
+      minSpinInput.value = String(minSpinSeconds(s));
+    }
+  };
+
+  const refreshHistory = () => {
+    const rows = historyRows(messages, gameState.history, (timestamp) =>
+      new Date(timestamp).toLocaleTimeString(services.locale),
+    );
+    tbody.replaceChildren(
+      ...rows.map((row) => {
+        const tr = element('tr');
+        tr.dataset.reason = row.reason;
+        const roundCell = element('th', '', String(row.round));
+        roundCell.scope = 'row';
+        tr.append(
+          roundCell,
+          element('td', '', row.number),
+          element('td', '', row.effect),
+          element('td', '', row.time),
+        );
+        return tr;
+      }),
+    );
+    historyEmpty.hidden = rows.length > 0;
+    table.hidden = rows.length === 0;
+  };
+
+  function refresh(): void {
+    const phase = controller.phase;
+    drawButton.textContent = phase === 'waiting' ? messages.drawStart : messages.drawStop;
+    drawButton.dataset.phase = phase;
+    drawButton.disabled = phase === 'revealing' || (phase === 'waiting' && !controller.canDraw);
+    drawStatus.textContent = drawStatusText(messages, phase, controller.canDraw);
+    nextEffect.textContent = nextEffectText(messages, gameState);
+    nextEffect.hidden = !controller.canDraw;
+
+    reachButton.setAttribute('aria-pressed', String(gameState.reachReserved));
+    reachNote.hidden = !gameState.reachReserved;
+    reachCancel.hidden = !gameState.reachReserved;
+
+    displayButton.textContent =
+      gameState.displayMode === 'board' ? messages.showEffect : messages.showBoard;
+    newGameButton.disabled = phase !== 'waiting';
+    singleButton.disabled = phase !== 'waiting';
+
+    refreshSettings();
+    refreshHistory();
+  }
+
+  // ---- Events ----
   const showStatus = (value: ConnectionStatus) => {
     status.dataset.status = value;
     status.textContent =
@@ -100,23 +492,97 @@ export function mountOperatorScreen(
   };
   showStatus(link.status);
   link.onStatusChange(showStatus);
+  bindDrawToLink(controller, link);
+  // A preview that loads mid-spin needs the running round too, but only the projection settles.
+  bindDrawToLink(controller, previewLink, { settles: false });
+  controller.onChange(refresh);
 
   openButton.addEventListener('click', () => {
     blocked.hidden = link.open() !== 'blocked';
   });
+  settingsButton.addEventListener('click', () => {
+    settings.hidden = !settings.hidden;
+    settingsButton.setAttribute('aria-expanded', String(!settings.hidden));
+  });
+  drawButton.addEventListener('click', () => controller.press());
 
-  // Switches the projection window between the draw effect and the full-screen number board.
-  const displayButton = document.createElement('button');
-  displayButton.type = 'button';
-  const showDisplayButton = () => {
-    displayButton.textContent =
-      display.getDisplayMode() === 'board' ? messages.showEffect : messages.showBoard;
-  };
-  showDisplayButton();
-  displayButton.addEventListener('click', () => {
-    display.setDisplayMode(display.getDisplayMode() === 'board' ? 'effect' : 'board');
-    showDisplayButton();
+  const setReach = (reserved: boolean) => commit(setReachReserved(gameState, reserved), true);
+  reachButton.addEventListener('click', () => setReach(!gameState.reachReserved));
+  reachCancel.addEventListener('click', () => {
+    setReach(false);
+    reachButton.focus();
   });
 
-  root.replaceChildren(heading, note, openButton, displayButton, status, blocked);
+  displayButton.addEventListener('click', () => {
+    const mode: DisplayMode = gameState.displayMode === 'board' ? 'effect' : 'board';
+    commit(setDisplayMode(gameState, mode), false);
+    send({ type: 'display-mode', payload: { mode } });
+  });
+
+  effectModeSelect.addEventListener('change', () => {
+    changeSettings({ effectMode: effectModeSelect.value as GameSettings['effectMode'] });
+  });
+  fixedEffectSelect.addEventListener('change', () => {
+    changeSettings({ fixedEffect: fixedEffectSelect.value });
+  });
+  milestoneCheckbox.addEventListener('change', () => {
+    changeSettings({ milestoneInterval: milestoneCheckbox.checked ? lastMilestoneInterval : null });
+  });
+  milestoneIntervalSelect.addEventListener('change', () => {
+    const interval = Number(milestoneIntervalSelect.value) as MilestoneInterval;
+    lastMilestoneInterval = interval;
+    changeSettings({ milestoneInterval: interval });
+  });
+  milestoneEffectSelect.addEventListener('change', () => {
+    changeSettings({ milestoneEffect: milestoneEffectSelect.value });
+  });
+  reachEffectSelect.addEventListener('change', () => {
+    changeSettings({ reachEffect: reachEffectSelect.value });
+  });
+  volumeInput.addEventListener('input', () => {
+    changeSettings({ volume: Number(volumeInput.value) });
+  });
+  muteCheckbox.addEventListener('change', () => {
+    changeSettings({ muted: muteCheckbox.checked });
+  });
+  minSpinInput.addEventListener('change', () => {
+    const ms = parseMinSpinSeconds(minSpinInput.value);
+    if (ms === null) {
+      minSpinInput.value = String(minSpinSeconds(gameState.settings));
+      return;
+    }
+    changeSettings({ minSpinMs: ms });
+  });
+
+  newGameButton.addEventListener('click', () => dialog.showModal());
+  cancelButton.addEventListener('click', () => dialog.close());
+  confirmButton.addEventListener('click', () => {
+    dialog.close();
+    // A new game keeps the settings; the saved game is replaced by the new one.
+    services.store?.clear();
+    const next = createGameState({ settings: gameState.settings, pool: gameState.pool });
+    controller.reset();
+    commit(next, true);
+  });
+
+  singleButton.addEventListener('click', () => {
+    if (controller.phase !== 'waiting') {
+      return;
+    }
+    controller.dispose();
+    link.dispose();
+    previewLink.dispose();
+    previewResize.disconnect();
+    root.classList.remove('operator');
+    root.replaceChildren();
+    mountSingleView(root, messages, services, gameState);
+  });
+
+  applySoundSettings(services.sound, gameState.settings);
+  previewLink.open();
+  if (existingLink !== undefined) {
+    // The projection window may already show another state (for example after single-screen mode).
+    link.syncState();
+  }
+  refresh();
 }

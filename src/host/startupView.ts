@@ -171,10 +171,11 @@ export function mountStartupFlow(root: HTMLElement, messages: Messages, locale: 
         // The session replaces the screen: drop the startup layout before mounting it.
         root.classList.remove('startup');
         const state = decision.state ?? undefined;
+        const services = { store, sound, locale };
         if (decision.mode === 'single') {
-          mountSingleView(root, messages, state);
+          mountSingleView(root, messages, services, state);
         } else {
-          mountOperatorView(root, messages, state);
+          mountOperatorView(root, messages, services, state);
         }
       },
     });
