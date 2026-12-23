@@ -111,6 +111,20 @@ describe('createOperatorLink', () => {
     ]);
   });
 
+  it('passes hello to listeners before it answers with the state', () => {
+    t.link.onMessage((message) => {
+      if (message.type === 'hello') {
+        t.link.send({ type: 'display-mode', payload: { mode: 'board' } });
+      }
+    });
+    t.link.open();
+    t.receive(hello);
+    expect(t.projection.posted.map((p) => (p.message as { type: string }).type)).toEqual([
+      'display-mode',
+      'state-sync',
+    ]);
+  });
+
   it('answers every hello, so a reloaded projection gets the state again', () => {
     t.link.open();
     t.receive(hello);

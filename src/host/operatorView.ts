@@ -27,6 +27,7 @@ import {
 import { EFFECTS } from '../effects';
 import type { Messages } from '../i18n';
 import type { DrawController } from './drawController';
+import { bindDrawToLink } from './drawLink';
 import { type ConnectionStatus, createOperatorLink, type OperatorLink } from './operatorLink';
 import {
   drawStatusText,
@@ -495,12 +496,7 @@ export function mountOperatorView(
   };
   showStatus(link.status);
   link.onStatusChange(showStatus);
-  link.onMessage((message) => {
-    // Only the projection window settles a draw; the preview follows along.
-    if (message.type === 'effect-settled') {
-      controller.settled(message.payload.round);
-    }
-  });
+  bindDrawToLink(controller, link);
   controller.onChange(refresh);
 
   openButton.addEventListener('click', () => {

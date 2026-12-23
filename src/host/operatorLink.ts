@@ -3,7 +3,9 @@
  * commands, and tracks whether it is connected.
  *
  * The operator window is the single source of truth. Whenever the projection window says `hello`
- * (on its first load and on every reload), the link answers with the current state.
+ * (on its first load and on every reload), the link answers with the current state. Listeners get
+ * the `hello` before that `state-sync`, so they can first send a draw that is still running (see
+ * `DrawController.resumeMessages`) and keep its number hidden.
  *
  * Recovery: when the projection window goes away (`bye` on close or reload, or a close found by
  * polling), the link becomes not connected. An effect that was running in it can no longer
@@ -78,7 +80,8 @@ export interface OperatorLink {
   setStateSource(getState: () => GameState): void;
   onStatusChange(listener: (status: ConnectionStatus) => void): () => void;
   /**
-   * Receives valid messages from the projection window, such as `effect-settled`. An effect that
+   * Receives valid messages from the projection window, such as `effect-settled`. A `hello` comes
+   * before the `state-sync` that answers it, so a listener can send to the new page first. An effect that
    * was interrupted because the projection window closed or reloaded is also reported here, once,
    * as `effect-settled` for its round.
    */
@@ -174,8 +177,9 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
         // A new page: an effect sent to the previous one will never settle there.
         settleInterrupted();
         setStatus('connected');
+        emit(message);
         syncState();
-        break;
+        return;
       case 'bye':
         setStatus('not-connected');
         settleInterrupted();

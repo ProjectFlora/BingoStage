@@ -256,6 +256,35 @@ describe('createDrawController', () => {
     expect(interrupted).toEqual([]);
   });
 
+  it('gives a projection side that connects mid-round the running round to resume', () => {
+    const h = harness({ settings: { minSpinMs: 0 } });
+    expect(h.controller.resumeMessages()).toEqual([]);
+
+    h.setSendResult(false);
+    h.controller.press();
+    const start = h.sent[0];
+    expect(start?.type).toBe('effect-start');
+    expect(h.controller.resumeMessages()).toEqual([start]);
+
+    h.setSendResult(true);
+    h.controller.press();
+    expect(h.controller.phase).toBe('revealing');
+    expect(h.controller.resumeMessages()).toEqual([
+      start,
+      { type: 'effect-stop-request', payload: { round: 1 } },
+    ]);
+
+    h.controller.settled(1);
+    expect(h.controller.resumeMessages()).toEqual([]);
+  });
+
+  it('has nothing to resume after a reset', () => {
+    const h = harness({ settings: { minSpinMs: 0 } });
+    h.controller.press();
+    h.controller.reset();
+    expect(h.controller.resumeMessages()).toEqual([]);
+  });
+
   it('never draws a number twice and stops when the pool is exhausted', () => {
     const h = harness({ settings: { minSpinMs: 0 } });
     for (let i = 0; i < 3; i++) {

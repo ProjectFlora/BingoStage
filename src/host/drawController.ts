@@ -26,7 +26,7 @@ import {
 } from '../core';
 import type { EffectSounds } from '../effects';
 import type { EffectSoundPlayer } from './effectRunner';
-import type { ToProjectionMessage } from './protocol';
+import type { EffectStartPayload, ToProjectionMessage } from './protocol';
 
 /** Where the current round is. */
 export type DrawPhase = 'waiting' | 'spinning' | 'revealing';
@@ -70,6 +70,13 @@ export interface DrawController {
   /** The projection side reports that the effect of `round` has settled. */
   settled(round: number): void;
   /**
+   * The messages that bring a projection side that has just connected into the running round: its
+   * `effect-start` while spinning, followed by its `effect-stop-request` once the stop was sent.
+   * Empty while waiting. A projection window opened mid-spin never got the `effect-start`, so
+   * without them it would show the number early and could not settle the round.
+   */
+  resumeMessages(): ToProjectionMessage[];
+  /**
    * Forgets the draw engine, after the game was replaced (a new game). Ends a running round
    * without sound.
    */
@@ -85,6 +92,7 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
   let engine: DrawEngine | null = null;
   let phase: DrawPhase = 'waiting';
   let round: number | null = null;
+  let effect: EffectStartPayload | null = null;
   let sounds: EffectSounds = {};
   let startedAt = 0;
   let minSpinMs = 0;
@@ -123,6 +131,7 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
     }
     phase = 'waiting';
     round = null;
+    effect = null;
     notify();
   };
 
@@ -152,22 +161,20 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
     round = record.round;
     startedAt = timestamp;
     minSpinMs = next.settings.minSpinMs;
+    effect = {
+      round: record.round,
+      number: record.number,
+      label: record.label,
+      effect: record.effect,
+      reason: record.reason,
+    };
     sounds = deps.soundsFor(record.effect);
     if (sounds.loop !== undefined) {
       stopLoop = deps.sounds.loop(sounds.loop);
     }
     // The effect starts first, so a state sync that the new state triggers keeps the number hidden
     // on the projection side until the stop.
-    deps.send({
-      type: 'effect-start',
-      payload: {
-        round: record.round,
-        number: record.number,
-        label: record.label,
-        effect: record.effect,
-        reason: record.reason,
-      },
-    });
+    deps.send({ type: 'effect-start', payload: effect });
     deps.setState(next);
     notify();
   };
@@ -225,6 +232,16 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
       if (wasInterrupted) {
         deps.interrupted?.(settledRound);
       }
+    },
+    resumeMessages() {
+      if (phase === 'waiting' || effect === null) {
+        return [];
+      }
+      const messages: ToProjectionMessage[] = [{ type: 'effect-start', payload: effect }];
+      if (phase === 'revealing') {
+        messages.push({ type: 'effect-stop-request', payload: { round: effect.round } });
+      }
+      return messages;
     },
     reset() {
       engine = null;
