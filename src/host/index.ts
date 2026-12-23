@@ -17,6 +17,10 @@ export function mountHost(root: HTMLElement, locale: Locale): void {
     case 'projection':
       mountProjectionView(root, messages);
       break;
+    case 'preview':
+      // The operator screen's preview frame: its parent window drives it.
+      mountProjectionView(root, messages, window.parent === window ? null : window.parent);
+      break;
     case 'single':
     default:
       // The operator and single-screen views both enter through the startup screen (#27), which

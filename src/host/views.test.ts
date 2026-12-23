@@ -11,6 +11,9 @@ describe('viewFromSearch', () => {
     ['?view=operator', 'operator'],
     ['?view=Projection', 'operator'],
     ['?view=Single', 'operator'],
+    ['?view=preview', 'preview'],
+    ['?lang=ja&view=preview', 'preview'],
+    ['?view=Preview', 'operator'],
   ])('%s shows the %s view', (search, view) => {
     expect(viewFromSearch(search)).toBe(view);
   });
