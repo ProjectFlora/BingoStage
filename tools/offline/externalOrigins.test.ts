@@ -42,6 +42,18 @@ describe('findExternalReferences', () => {
     ).toEqual(['//cdn/assets.woff2', '//localhost:8080/x']);
   });
 
+  it('finds protocol-relative URLs in unquoted HTML attributes', () => {
+    expect(
+      findExternalReferences(
+        '<link rel=stylesheet href=//cdn.example.test/theme.css><img alt=x src = //img/a.png>',
+      ),
+    ).toEqual(['//cdn.example.test/theme.css', '//img/a.png']);
+  });
+
+  it('ignores a comment after an assignment outside a tag', () => {
+    expect(findExternalReferences('a = 1; b = // note\nc = 2;\n')).toEqual([]);
+  });
+
   it('ignores the SVG namespace URI', () => {
     expect(
       findExternalReferences('document.createElementNS("http://www.w3.org/2000/svg","svg")'),

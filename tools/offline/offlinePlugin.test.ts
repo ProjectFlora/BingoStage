@@ -1,0 +1,46 @@
+import { describe, expect, it, vi } from 'vitest';
+import { offlinePlugin } from './offlinePlugin.ts';
+
+/** Runs the plugin's `generateBundle` hook on a fake bundle of emitted assets. */
+function runGenerateBundle(assets: Record<string, string>) {
+  const bundle = Object.fromEntries(
+    Object.entries(assets).map(([fileName, source]) => [
+      fileName,
+      { type: 'asset', fileName, source },
+    ]),
+  );
+  const context = {
+    error: vi.fn((message: string) => {
+      throw new Error(message);
+    }),
+    emitFile: vi.fn(),
+  };
+  const hook = offlinePlugin().generateBundle as unknown as (
+    this: typeof context,
+    options: unknown,
+    bundle: unknown,
+  ) => void;
+  return { run: () => hook.call(context, {}, bundle), context };
+}
+
+describe('offlinePlugin', () => {
+  it('fails the build for a protocol-relative URL in an unquoted HTML attribute', () => {
+    const { run, context } = runGenerateBundle({
+      'index.html':
+        '<!doctype html><html><head><link rel=stylesheet href=//cdn.example.test/theme.css></head></html>',
+    });
+    expect(run).toThrow('index.html: //cdn.example.test/theme.css');
+    expect(context.emitFile).not.toHaveBeenCalled();
+  });
+
+  it('emits the service worker when the output has no external references', () => {
+    const { run, context } = runGenerateBundle({
+      'index.html':
+        '<!doctype html><html><head><link rel=stylesheet href=/assets/a.css></head></html>',
+      'assets/a.css': 'body{color:red}',
+    });
+    run();
+    expect(context.error).not.toHaveBeenCalled();
+    expect(context.emitFile).toHaveBeenCalledWith(expect.objectContaining({ fileName: 'sw.js' }));
+  });
+});
