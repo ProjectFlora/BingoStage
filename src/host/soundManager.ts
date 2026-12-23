@@ -252,6 +252,8 @@ export function browserSoundDeps(sounds: SoundRegistry): SoundManagerDeps {
 /** The parts of a DOM input event the gesture helper reads. */
 export interface GestureEvent {
   readonly type: string;
+  /** `false` for events created by script, which never grant user activation. */
+  readonly isTrusted: boolean;
   /** Set on pointer events: `mouse`, `pen`, or `touch`. */
   readonly pointerType?: string;
   /** Set on keyboard events. */
@@ -284,14 +286,23 @@ function activatesUser(event: GestureEvent): boolean {
   }
 }
 
+/** Whether the page has transient user activation now, in browsers that expose it. */
+function browserHasUserActivation(): boolean {
+  return globalThis.navigator?.userActivation?.isActive ?? true;
+}
+
 /**
- * Unlocks the manager on the first input event on `target` that grants user activation (see
- * `activatesUser`), then stops listening. Other events, such as the `pointerdown` that starts a
- * touch, leave the listeners in place. Returns a function that stops listening without unlocking.
+ * Unlocks the manager on the first input event on `target` that grants user activation, then stops
+ * listening. An event counts only when it is trusted, is an activation-triggering input event (see
+ * `activatesUser`), and `hasUserActivation` confirms that the page has activation while it is
+ * handled. Other events, such as the `pointerdown` that starts a touch or a synthetic event from a
+ * script, leave the listeners in place, so a later real gesture still unlocks. Returns a function
+ * that stops listening without unlocking.
  */
 export function unlockOnFirstGesture(
   target: GestureTarget,
   manager: Pick<SoundManager, 'unlock'>,
+  hasUserActivation: () => boolean = browserHasUserActivation,
 ): () => void {
   const remove = (): void => {
     for (const type of GESTURE_EVENTS) {
@@ -299,7 +310,7 @@ export function unlockOnFirstGesture(
     }
   };
   function onGesture(event: GestureEvent): void {
-    if (!activatesUser(event)) {
+    if (!event.isTrusted || !activatesUser(event) || !hasUserActivation()) {
       return;
     }
     remove();

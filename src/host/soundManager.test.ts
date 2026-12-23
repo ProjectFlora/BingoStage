@@ -373,16 +373,16 @@ describe('unlockOnFirstGesture', () => {
         listeners.get(type)?.delete(listener);
       },
     };
-    const fire = (type: string, fields: Omit<GestureEvent, 'type'> = {}) => {
+    const fire = (type: string, fields: Partial<Omit<GestureEvent, 'type'>> = {}) => {
       for (const listener of [...(listeners.get(type) ?? [])]) {
-        listener({ type, ...fields });
+        listener({ type, isTrusted: true, ...fields });
       }
     };
     const count = () => [...listeners.values()].reduce((sum, set) => sum + set.size, 0);
     return { target, fire, count };
   }
 
-  it.each<[string, Omit<GestureEvent, 'type'>]>([
+  it.each<[string, Partial<Omit<GestureEvent, 'type'>>]>([
     ['pointerdown', { pointerType: 'mouse' }],
     ['pointerup', { pointerType: 'touch' }],
     ['pointerup', { pointerType: 'pen' }],
@@ -399,7 +399,7 @@ describe('unlockOnFirstGesture', () => {
     expect(count()).toBe(0);
   });
 
-  it.each<[string, Omit<GestureEvent, 'type'>]>([
+  it.each<[string, Partial<Omit<GestureEvent, 'type'>>]>([
     ['pointerdown', { pointerType: 'touch' }],
     ['pointerdown', { pointerType: 'pen' }],
     ['pointerup', { pointerType: 'mouse' }],
@@ -420,6 +420,33 @@ describe('unlockOnFirstGesture', () => {
     fire('pointerdown', { pointerType: 'touch' });
     expect(unlock).not.toHaveBeenCalled();
     fire('pointerup', { pointerType: 'touch' });
+    expect(unlock).toHaveBeenCalledTimes(1);
+    expect(count()).toBe(0);
+  });
+
+  it('ignores a synthetic event and unlocks on the next real gesture', () => {
+    const { target, fire, count } = fakeTarget();
+    const unlock = vi.fn(() => Promise.resolve());
+    unlockOnFirstGesture(target, { unlock });
+    fire('pointerdown', { pointerType: 'mouse', isTrusted: false });
+    fire('keydown', { key: 'Enter', isTrusted: false });
+    expect(unlock).not.toHaveBeenCalled();
+    expect(count()).toBe(3);
+    fire('pointerdown', { pointerType: 'mouse' });
+    expect(unlock).toHaveBeenCalledTimes(1);
+    expect(count()).toBe(0);
+  });
+
+  it('keeps listening while the page has no user activation', () => {
+    const { target, fire, count } = fakeTarget();
+    const unlock = vi.fn(() => Promise.resolve());
+    let active = false;
+    unlockOnFirstGesture(target, { unlock }, () => active);
+    fire('keydown', { key: 'Enter' });
+    expect(unlock).not.toHaveBeenCalled();
+    expect(count()).toBe(3);
+    active = true;
+    fire('keydown', { key: 'Enter' });
     expect(unlock).toHaveBeenCalledTimes(1);
     expect(count()).toBe(0);
   });
