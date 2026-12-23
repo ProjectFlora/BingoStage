@@ -4,14 +4,18 @@
  * {@link mountOperatorScreen}, which the single-screen mode reuses when it hands the window back
  * to two-screen mode with an existing game state and link.
  */
-import { BINGO_MAX_NUMBER, BINGO_MIN_NUMBER, createGameState } from '../core';
+import { BINGO_MAX_NUMBER, BINGO_MIN_NUMBER, createGameState, type GameState } from '../core';
 import type { Messages } from '../i18n';
 import { type ConnectionStatus, createOperatorLink, type OperatorLink } from './operatorLink';
 import { PROJECTION_VIEW } from './views';
 
-export function mountOperatorView(root: HTMLElement, messages: Messages): void {
+/**
+ * Opens the operator window with a game: the given `state` when the caller has one, such as a
+ * game resumed from the startup screen, and a new game otherwise.
+ */
+export function mountOperatorView(root: HTMLElement, messages: Messages, state?: GameState): void {
   // The operator window is the single source of truth for the game.
-  const state = createGameState();
+  const gameState = state ?? createGameState();
 
   const projectionUrl = new URL(`?view=${PROJECTION_VIEW}`, window.location.href).href;
   const link = createOperatorLink({
@@ -22,7 +26,7 @@ export function mountOperatorView(root: HTMLElement, messages: Messages): void {
       window.addEventListener('message', listener);
       return () => window.removeEventListener('message', listener);
     },
-    getState: () => state,
+    getState: () => gameState,
     logger: console,
     setInterval: (callback, ms) => window.setInterval(callback, ms),
     clearInterval: (id) => window.clearInterval(id as number),

@@ -18,4 +18,18 @@ export const ja: Messages = {
   singleWindowTitle: 'BingoStage – シングル画面',
   singleDraw: '抽選',
   singleBackToTwoScreens: '2画面表示に戻る',
+  startupOffline: 'オフラインで動作',
+  startupProgress: (rounds, lastNumber, savedAt) =>
+    rounds === 0
+      ? `抽選はまだありません · ${savedAt} 保存`
+      : `第${rounds}回 · 直近の番号 ${lastNumber} · ${savedAt} 保存`,
+  startupResume: '続きから開始',
+  startupStartNew: '新しいゲームを開始',
+  startupStart: '開始',
+  startupStartSingle: 'シングル画面で開始',
+  startupProjectionHint:
+    '次にプロジェクション画面を開きます。プロジェクター上の画面へ動かし、Fキーで全画面表示にしてください。',
+  startupResetNotice: '保存されたゲームを読み取れませんでした。新しいゲームを開始できます。',
+  startupResetBackedUp: 'データのコピーは残してあります。',
+  startupClearFailed: '保存されたゲームを削除できませんでした。もう一度お試しください。',
 };
