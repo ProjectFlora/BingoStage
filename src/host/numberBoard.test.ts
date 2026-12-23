@@ -85,4 +85,25 @@ describe('boardGridSize', () => {
       full: size,
     });
   });
+
+  it('widens the plain grid in multiples of 10 for a large pool, shaped for each layout', () => {
+    expect(boardGridSize(buildNumberBoard({ min: 1, max: 2000, labels: null }, [], null))).toEqual({
+      compact: { columns: 30, rows: 67 },
+      full: { columns: 50, rows: 40 },
+    });
+    expect(
+      boardGridSize(buildNumberBoard({ min: 1, max: 10_000, labels: null }, [], null)),
+    ).toEqual({
+      compact: { columns: 70, rows: 143 },
+      full: { columns: 120, rows: 84 },
+    });
+  });
+
+  it('keeps rows of 10 for a 90-ball pool in both layouts', () => {
+    const size = { columns: 10, rows: 9 };
+    expect(boardGridSize(buildNumberBoard({ min: 1, max: 90, labels: null }, [], null))).toEqual({
+      compact: size,
+      full: size,
+    });
+  });
 });

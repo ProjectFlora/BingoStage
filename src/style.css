@@ -198,7 +198,12 @@ body {
   --rows: var(--board-compact-rows, 16);
   /* Cells along a label's line, label included: down a column here, across a row in full screen. */
   --line: var(--rows);
-  --gap: calc(var(--u) * 0.4);
+  /*
+   * The gap between cells, capped at a tenth of a cell so that the gaps of a large pool (up to
+   * 200 rows of an unlabeled 2,000-number pool) never take the space the cells need.
+   */
+  --gap-base: calc(var(--u) * 0.4);
+  --gap: min(var(--gap-base), calc(100cqw / var(--cols) * 0.1), calc(100cqh / var(--rows) * 0.1));
 
   box-sizing: border-box;
   display: flex;
@@ -309,7 +314,7 @@ body {
   --rows: var(--board-full-rows, 5);
   --line: var(--cols);
   --u: var(--frame-u);
-  --gap: calc(var(--u) * 0.6);
+  --gap-base: calc(var(--u) * 0.6);
 }
 
 .projection[data-display-mode='board']

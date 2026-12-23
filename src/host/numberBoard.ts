@@ -64,8 +64,18 @@ export function buildNumberBoard(
   };
 }
 
-/** How many numbers a row of the plain grid holds, for a pool without labels. */
+/**
+ * How many numbers a row of the plain grid holds, for a pool without labels. A larger pool gets a
+ * multiple of it (see {@link boardGridSize}), so that every row still starts at a round number.
+ */
 export const PLAIN_GRID_COLUMNS = 10;
+
+/**
+ * The width-to-height ratio each layout is shaped for: the full-screen board fills a landscape
+ * screen (1024×768 is the smallest supported); the compact board fills the tall slot beside the
+ * current number.
+ */
+export const BOARD_ASPECT = Object.freeze({ compact: 0.5, full: 4 / 3 });
 
 /** Rows and columns of cells, label cells included. */
 export interface GridSize {
@@ -74,16 +84,30 @@ export interface GridSize {
 }
 
 /**
+ * The plain grid of `count` numbers for a layout of the given aspect: rows of
+ * {@link PLAIN_GRID_COLUMNS}, or of a multiple of it when the pool is so large that rows of 10
+ * would stack far more rows than the layout's shape holds. Square-ish cells keep the numbers as
+ * large as the layout allows.
+ */
+function plainGrid(count: number, aspect: number): GridSize {
+  const multiple = Math.max(1, Math.round(Math.sqrt(count * aspect) / PLAIN_GRID_COLUMNS));
+  const columns = PLAIN_GRID_COLUMNS * multiple;
+  return { columns, rows: Math.ceil(count / columns) };
+}
+
+/**
  * The size of the board's grid in each layout, for sizing its numbers. The compact board shows each
  * label as a column with its label on top; the full-screen board turns them into rows with the
- * label in front, which suits a landscape screen. A pool without labels is a plain grid of
- * {@link PLAIN_GRID_COLUMNS} per row in both.
+ * label in front, which suits a landscape screen. A pool without labels is a plain grid (see
+ * {@link plainGrid}) shaped for each layout.
  */
 export function boardGridSize(board: NumberBoard): { compact: GridSize; full: GridSize } {
   const perColumn = board.columns[0]?.cells.length ?? 0;
   if (!board.labeled) {
-    const plain = { columns: PLAIN_GRID_COLUMNS, rows: Math.ceil(perColumn / PLAIN_GRID_COLUMNS) };
-    return { compact: plain, full: plain };
+    return {
+      compact: plainGrid(perColumn, BOARD_ASPECT.compact),
+      full: plainGrid(perColumn, BOARD_ASPECT.full),
+    };
   }
   const labels = board.columns.length;
   return {
