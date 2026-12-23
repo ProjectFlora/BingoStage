@@ -156,8 +156,9 @@
 }
 
 /*
- * The escaping ball: it appears at the bottom of the drum, rolls out to the center, and grows
- * until the result lands on top of it. Invisible until the stop sequence starts.
+ * The escaping ball: it appears at the bottom of the drum, rolls out to the center, and grows.
+ * As the result lands on top of it, the ball fades out, so the number reads on the dark slot.
+ * Invisible until the stop sequence starts.
  */
 .lottery-drum-ball {
   width: 12cqmin;
@@ -168,8 +169,10 @@
 }
 
 .lottery-drum--stopping .lottery-drum-ball {
-  animation: lottery-drum-ball-out var(--lottery-drum-ball-ms, 800ms)
-    cubic-bezier(0.35, 0.8, 0.4, 1) var(--lottery-drum-ball-delay-ms, 400ms) both;
+  animation:
+    lottery-drum-ball-out var(--lottery-drum-ball-ms, 800ms) cubic-bezier(0.45, 0.1, 0.55, 0.9)
+      var(--lottery-drum-ball-delay-ms, 400ms) both,
+    lottery-drum-ball-fade 300ms ease var(--lottery-drum-result-delay-ms, 1200ms) forwards;
 }
 
 @keyframes lottery-drum-ball-out {
@@ -185,6 +188,16 @@
   100% {
     opacity: 1;
     transform: translate(0, 0) scale(3.6);
+  }
+}
+
+@keyframes lottery-drum-ball-fade {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
   }
 }
 
