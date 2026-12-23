@@ -55,11 +55,7 @@ export function performDraw(state: GameState, engine: DrawEngine, now: () => num
   };
 }
 
-export function mountSingleView(
-  root: HTMLElement,
-  messages: Messages,
-  state?: GameState,
-): void {
+export function mountSingleView(root: HTMLElement, messages: Messages, state?: GameState): void {
   document.title = messages.singleWindowTitle;
   root.classList.add('projection', 'single');
 

@@ -13,11 +13,7 @@ import { PROJECTION_VIEW } from './views';
  * Opens the operator window with a game: the given `state` when the caller has one, such as a
  * game resumed from the startup screen, and a new game otherwise.
  */
-export function mountOperatorView(
-  root: HTMLElement,
-  messages: Messages,
-  state?: GameState,
-): void {
+export function mountOperatorView(root: HTMLElement, messages: Messages, state?: GameState): void {
   // The operator window is the single source of truth for the game.
   const gameState = state ?? createGameState();
 

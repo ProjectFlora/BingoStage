@@ -4,9 +4,8 @@
  * All user-facing text comes from `src/i18n/`.
  */
 import { getMessages, type Locale } from '../i18n';
-import { mountOperatorView } from './operatorView';
 import { mountProjectionView } from './projectionView';
-import { mountSingleView } from './singleView';
+import { mountStartupFlow } from './startupView';
 import { viewFromSearch } from './views';
 
 export function mountHost(root: HTMLElement, locale: Locale): void {
@@ -19,9 +18,10 @@ export function mountHost(root: HTMLElement, locale: Locale): void {
       mountProjectionView(root, messages);
       break;
     case 'single':
-      mountSingleView(root, messages);
-      break;
     default:
-      mountOperatorView(root, messages);
+      // The operator and single-screen views both enter through the startup screen (#27), which
+      // unlocks audio and fullscreen on the start gesture and offers the saved game.
+      mountStartupFlow(root, messages, locale);
+      break;
   }
 }
