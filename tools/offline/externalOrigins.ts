@@ -6,10 +6,19 @@
  */
 
 /**
- * URL prefixes that appear in the output but are never fetched, such as XML namespace URIs (for
- * example `http://www.w3.org/2000/svg` in `createElementNS`). Keep this list short and exact.
+ * URLs that appear in the output but are never fetched: the XML namespace identifiers (for example
+ * `http://www.w3.org/2000/svg` in `createElementNS`). A reference is allowed only when it equals one
+ * of these exactly, so a real resource on the same host, such as `http://www.w3.org/x.css`, is
+ * still reported. Keep this list short.
  */
-export const ALLOWED_NON_FETCHED_PREFIXES: readonly string[] = ['http://www.w3.org/'];
+export const ALLOWED_NON_FETCHED_URLS: ReadonlySet<string> = new Set([
+  'http://www.w3.org/2000/svg',
+  'http://www.w3.org/1999/xhtml',
+  'http://www.w3.org/1999/xlink',
+  'http://www.w3.org/1998/Math/MathML',
+  'http://www.w3.org/XML/1998/namespace',
+  'http://www.w3.org/2000/xmlns/',
+]);
 
 /** The emitted files that are scanned, by extension. */
 export function isScannedFile(fileName: string): boolean {
@@ -18,18 +27,18 @@ export function isScannedFile(fileName: string): boolean {
 
 /**
  * Absolute `http(s)://` URLs, and protocol-relative `//host` URLs that start a quoted string, a
- * CSS `url(...)`, or an `@import`. A bare `//` is not matched, so JS comments and regexes such as
- * `/\/\//` are not reported.
+ * CSS `url(...)`, or an `@import`. The host may be a single label, such as `//cdn/a.woff2`. A bare
+ * `//` is not matched, so JS comments and regexes such as `/\/\//` are not reported.
  */
 const URL_PATTERN =
-  /\bhttps?:\/\/[^\s"'`()<>\\]+|(?<=["'`(]\s*|@import\s+)\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+[^\s"'`()<>\\]*/gi;
+  /\bhttps?:\/\/[^\s"'`()<>\\]+|(?<=["'`(]\s*|@import\s+)\/\/[a-z0-9][^\s"'`()<>\\]*/gi;
 
 /** The external URLs in one file's content, in order of appearance, without the allowed ones. */
 export function findExternalReferences(content: string): string[] {
   const found: string[] = [];
   for (const match of content.matchAll(URL_PATTERN)) {
     const url = match[0];
-    if (!ALLOWED_NON_FETCHED_PREFIXES.some((prefix) => url.startsWith(prefix))) {
+    if (!ALLOWED_NON_FETCHED_URLS.has(url)) {
       found.push(url);
     }
   }
@@ -49,7 +58,7 @@ export function formatExternalReferenceError(reports: readonly ExternalReference
   );
   return [
     'The build output references external origins. BingoStage must run offline, so bundle the',
-    'resource instead, or add a never-fetched URI to ALLOWED_NON_FETCHED_PREFIXES in',
+    'resource instead, or add a never-fetched URI to ALLOWED_NON_FETCHED_URLS in',
     'tools/offline/externalOrigins.ts:',
     ...lines,
   ].join('\n');

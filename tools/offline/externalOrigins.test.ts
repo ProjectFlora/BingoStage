@@ -36,10 +36,32 @@ describe('findExternalReferences', () => {
     ).toEqual(['//cdn.example.com/a.js', '//img.example.com/b.png', '//x.example.com/c.css']);
   });
 
+  it('finds protocol-relative URLs whose host is a single label', () => {
+    expect(
+      findExternalReferences('a{src:url("//cdn/assets.woff2")}b="//localhost:8080/x"'),
+    ).toEqual(['//cdn/assets.woff2', '//localhost:8080/x']);
+  });
+
   it('ignores the SVG namespace URI', () => {
     expect(
       findExternalReferences('document.createElementNS("http://www.w3.org/2000/svg","svg")'),
     ).toEqual([]);
+  });
+
+  it('ignores the other XML namespace identifiers', () => {
+    expect(
+      findExternalReferences(
+        '"http://www.w3.org/1999/xhtml";"http://www.w3.org/1999/xlink";"http://www.w3.org/1998/Math/MathML";"http://www.w3.org/XML/1998/namespace";"http://www.w3.org/2000/xmlns/"',
+      ),
+    ).toEqual([]);
+  });
+
+  it('finds other URLs on the namespace host', () => {
+    expect(
+      findExternalReferences(
+        '<link href="http://www.w3.org/StyleSheets/Core/Steely">"http://www.w3.org/2000/svg/x.svg"',
+      ),
+    ).toEqual(['http://www.w3.org/StyleSheets/Core/Steely', 'http://www.w3.org/2000/svg/x.svg']);
   });
 
   it('ignores relative paths, data URIs, comments, and regexes', () => {
