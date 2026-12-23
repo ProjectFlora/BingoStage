@@ -4,6 +4,12 @@
  * Any user-facing text comes from `src/i18n/`.
  */
 export {
+  createSimpleEffect,
+  SIMPLE_LAND_MS,
+  simpleEffect,
+  type SimpleEffectDeps,
+} from './simple/simpleEffect';
+export {
   createTestDoubleEffect,
   type TestDoubleCall,
   type TestDoubleEffect,

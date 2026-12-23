@@ -22,6 +22,7 @@ export const ja: Messages = {
   singleWindowTitle: 'BingoStage – シングル画面',
   singleDraw: '抽選',
   singleBackToTwoScreens: '2画面表示に戻る',
+  effectDrawing: '抽選中…',
   startupOffline: 'オフラインで動作',
   startupProgress: (rounds, lastNumber, savedAt) =>
     rounds === 0

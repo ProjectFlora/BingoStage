@@ -96,36 +96,70 @@ settles only when the test calls `settle()` (at once in reduced motion). Use
 it to test host code that drives effects without a DOM; see
 [`src/host/effectRunner.test.ts`](../src/host/effectRunner.test.ts).
 
-## Example
+## Example: the Simple effect
 
-A minimal effect that shows the result with no animation:
+The Simple effect, [`src/effects/simple/simpleEffect.ts`](../src/effects/simple/simpleEffect.ts),
+is the default effect and the reference implementation. Copy it as the
+starting point for a new effect. It shows each rule above:
+
+- **Build in `create`, show in `start`.** `create` builds the elements
+  (three dots, and a hidden result with the label badge and the number);
+  `start()` only appends them to `context.container`
+- **Suspense in CSS.** The dots pulse with a CSS animation of `transform`
+  and `opacity` in [`simple.css`](../src/effects/simple/simple.css); no
+  script runs during the suspense loop
+- **Land on exactly the result.** `requestStop(result)` writes
+  `result.label` and `result.number` as they are, hides the badge when the
+  label is `null`, and starts the landing animation
+- **Settle on a timer.** The returned promise resolves after
+  `SIMPLE_LAND_MS`, the same duration the CSS animation reads from the
+  `--simple-land-ms` custom property. `animationend` is not used: it never
+  fires in a hidden tab, which would block the draw. The timers are injected
+  (`createSimpleEffect({ setTimeout, clearTimeout })`) so the tests control
+  time
+- **Reduced motion.** With `context.reducedMotion`, the root gets the
+  `simple--reduced` class, which stops every animation, and `requestStop`
+  resolves at once
+- **Dispose at any time.** `dispose()` clears the timer, removes the root,
+  and resolves a pending stop, whether it comes before `start()`, during
+  the suspense loop, while landing, or after settling
+- **Sound and text.** It declares `sounds: { reveal: 'chime' }` and never
+  touches audio; the only text, the accessible name of the dots, comes from
+  `messages.effectDrawing`
+
+The core of its lifecycle:
 
 ```ts
-import type { EffectDefinition } from '../effects';
-
-export const plainEffect: EffectDefinition = {
-  id: 'plain',
-  rendering: 'dom',
-  sounds: { reveal: 'chime' },
-  create({ container }) {
-    const number = document.createElement('p');
-    return {
-      start() {
-        // Nothing moves and no text is shown until the stop.
-        container.append(number);
-      },
-      requestStop(result) {
-        number.textContent =
-          result.label === null ? `${result.number}` : `${result.label} ${result.number}`;
-        return Promise.resolve();
-      },
-      dispose() {
-        number.remove();
-      },
-    };
+return {
+  start() {
+    container.append(root);
+  },
+  requestStop(result) {
+    label.textContent = result.label ?? '';
+    label.hidden = result.label === null;
+    number.textContent = String(result.number);
+    dots.hidden = true;
+    shown.hidden = false;
+    if (reducedMotion) {
+      return Promise.resolve();
+    }
+    shown.style.setProperty('--simple-land-ms', `${SIMPLE_LAND_MS}ms`);
+    shown.className = 'simple-result simple-result--landing';
+    return new Promise<void>((resolve) => {
+      finish = resolve;
+      timer = deps.setTimeout(settle, SIMPLE_LAND_MS);
+    });
+  },
+  dispose() {
+    if (timer !== null) {
+      deps.clearTimeout(timer);
+    }
+    root.remove();
+    settle();
   },
 };
 ```
 
-The Simple effect ([#17](https://github.com/ProjectFlora/BingoStage/issues/17))
-will be the full reference implementation, with motion and reduced motion.
+Its tests, [`simpleEffect.test.ts`](../src/effects/simple/simpleEffect.test.ts),
+show how to test an effect without a browser: a small fake element and
+fake timers cover every lifecycle path.

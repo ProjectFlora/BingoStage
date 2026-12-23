@@ -42,6 +42,8 @@ export interface Messages {
   singleDraw: string;
   /** The single-screen toolbar's button that leaves single-screen mode for two windows. */
   singleBackToTwoScreens: string;
+  /** The accessible name of a draw effect's waiting animation, while the number is not shown yet. */
+  effectDrawing: string;
   /** The startup screen's note that the app needs no network. */
   startupOffline: string;
   /**
@@ -92,6 +94,7 @@ export const en: Messages = {
   singleWindowTitle: 'BingoStage – Single screen',
   singleDraw: 'Draw',
   singleBackToTwoScreens: 'Back to two screens',
+  effectDrawing: 'Drawing…',
   startupOffline: 'Works offline',
   startupProgress: (rounds, lastNumber, savedAt) =>
     rounds === 0
