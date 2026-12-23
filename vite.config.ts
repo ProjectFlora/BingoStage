@@ -8,7 +8,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],
-      exclude: ['src/**/*.test.ts'],
+      exclude: ['src/**/*.test.ts', 'src/effects/testDoubleEffect.ts'],
       reporter: ['text', 'html', 'lcovonly'],
     },
   },
