@@ -14,6 +14,9 @@ loudness target is missed:
 - drum-roll loop boundary: the step from the last sample back to the first
   must not exceed the largest step between interior samples, so the loop
   cannot click
+- no leading or trailing silence: a run of zero samples at the start or the
+  end of a file may not exceed 5 ms, so every file starts and ends with
+  signal and the whole-file RMS reflects the audible level
 
 Usage: python3 scripts/generate-sounds.py
 """
@@ -33,6 +36,10 @@ CHANNELS = 1
 TARGET_RMS_DBFS = -18.0
 RMS_TOLERANCE_DB = 1.5
 PEAK_CEILING_DBFS = -1.0
+
+# Plan criterion: every file starts and ends with signal, so a run of zero
+# samples at either end of a file may not exceed this ("a few ms").
+MAX_SILENCE_SECONDS = 0.005
 
 OUTPUT_DIR = Path(__file__).resolve().parent.parent / "assets" / "sounds"
 
@@ -70,11 +77,14 @@ def normalize(samples: list[float]) -> tuple[list[float], float, float]:
     return samples, linear_to_dbfs(rms_level(samples)), linear_to_dbfs(peak_level(samples))
 
 
+def packed_samples(samples: list[float]) -> list[int]:
+    """Clamp to [-1, 1] and round to 16-bit PCM values."""
+    return [max(-32768, min(32767, round(s * 32767))) for s in samples]
+
+
 def quantize(samples: list[float]) -> bytes:
     """Clamp to [-1, 1] and pack as 16-bit little-endian PCM."""
-    return b"".join(
-        struct.pack("<h", max(-32768, min(32767, round(s * 32767)))) for s in samples
-    )
+    return b"".join(struct.pack("<h", value) for value in packed_samples(samples))
 
 
 def write_wav(path: Path, samples: list[float]) -> None:
@@ -148,7 +158,10 @@ def generate_stop() -> list[float]:
     clack = band_limited_noise(clack_count, rng, low_hz=6000.0, high_hz=400.0)
     sweep_start_hz = 660.0
     sweep_end_hz = 220.0
-    sweep_seconds = 0.3
+    # The sweep decays through the end of the file: a shorter sweep would
+    # leave a silent tail, against the plan's "starts and ends with signal"
+    # criterion and with it the whole-file RMS measurement.
+    sweep_seconds = seconds
     decay = 0.09
     samples = []
     phase = 0.0
@@ -201,6 +214,21 @@ def loop_boundary_ok(samples: list[float]) -> bool:
     return boundary_step <= max_interior_step
 
 
+def edge_silence_samples(packed: list[int]) -> tuple[int, int]:
+    """Length of the leading and trailing runs of zero samples."""
+    lead = 0
+    for value in packed:
+        if value != 0:
+            break
+        lead += 1
+    trail = 0
+    for value in reversed(packed):
+        if value != 0:
+            break
+        trail += 1
+    return lead, trail
+
+
 def check(name: str, samples: list[float], rms_dbfs: float, peak_dbfs: float) -> bool:
     ok = True
     if not (TARGET_RMS_DBFS - RMS_TOLERANCE_DB <= rms_dbfs <= TARGET_RMS_DBFS + RMS_TOLERANCE_DB):
@@ -226,6 +254,12 @@ def main() -> int:
         normalized, rms_dbfs, peak_dbfs = normalize(samples)
         write_wav(OUTPUT_DIR / name, normalized)
         ok = check(name, normalized, rms_dbfs, peak_dbfs)
+        lead, trail = edge_silence_samples(packed_samples(normalized))
+        max_silence = duration_samples(MAX_SILENCE_SECONDS)
+        if lead > max_silence or trail > max_silence:
+            print(f"FAIL {name}: {lead} leading / {trail} trailing zero samples "
+                  f"exceed {MAX_SILENCE_SECONDS * 1000:.0f} ms of silence")
+            ok = False
         if is_loop:
             if not loop_boundary_ok(normalized):
                 print(f"FAIL {name}: loop boundary step exceeds the largest interior step")

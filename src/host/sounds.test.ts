@@ -18,6 +18,9 @@ const TARGET_RMS_DBFS = -18;
 const RMS_TOLERANCE_DB = 1.5;
 const PEAK_CEILING_DBFS = -1;
 
+/** Plan criterion for #29: files start and end with signal, no long silent runs. */
+const MAX_SILENCE_SAMPLES = 220; // 5 ms at 44.1 kHz, matching the generator script
+
 interface WavFile {
   readonly audioFormat: number;
   readonly channels: number;
@@ -118,6 +121,26 @@ describe('the bundled sound files', () => {
       expect(peakDbfs(wav.samples)).toBeLessThanOrEqual(PEAK_CEILING_DBFS);
     });
   }
+
+  it('starts and ends with signal: no silent run longer than 5 ms at either edge', () => {
+    for (const fileName of FILE_NAMES) {
+      const { samples } = readWav(fileName);
+      let lead = 0;
+      while (lead < samples.length && samples[lead] === 0) {
+        lead += 1;
+      }
+      let trail = 0;
+      while (trail < samples.length && samples[samples.length - 1 - trail] === 0) {
+        trail += 1;
+      }
+      expect(lead, `${fileName} starts with ${lead} silent samples`).toBeLessThanOrEqual(
+        MAX_SILENCE_SAMPLES,
+      );
+      expect(trail, `${fileName} ends with ${trail} silent samples`).toBeLessThanOrEqual(
+        MAX_SILENCE_SAMPLES,
+      );
+    }
+  });
 
   it('loops drum-roll.wav without a gap at the boundary', () => {
     const { samples } = readWav('drum-roll.wav');
