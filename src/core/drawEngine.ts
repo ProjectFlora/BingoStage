@@ -99,26 +99,44 @@ export function labelForNumber(config: PoolConfig, n: number): string | null {
 }
 
 /**
- * Creates a draw engine for a fresh game.
+ * Creates a draw engine for a fresh game, or for a resumed game when `alreadyDrawn` lists the
+ * numbers its history has drawn.
  *
  * @param random The random source. The host passes one backed by `crypto.getRandomValues`.
  * @param config The pool to draw from. Defaults to {@link DEFAULT_POOL_CONFIG}.
- * @throws {RangeError} If the config is invalid.
+ * @param alreadyDrawn The numbers drawn before, in draw order. They are never drawn again.
+ * @throws {RangeError} If the config is invalid, or `alreadyDrawn` has a number outside the pool
+ *   or the same number twice.
  */
 export function createDrawEngine(
   random: RandomSource,
   config: PoolConfig = DEFAULT_POOL_CONFIG,
+  alreadyDrawn: readonly number[] = [],
 ): DrawEngine {
   validatePoolConfig(config);
   const { min, max } = config;
   const labels = config.labels == null ? null : [...config.labels];
 
+  const drawn: number[] = [];
+  const seen = new Set<number>();
+  for (const n of alreadyDrawn) {
+    if (!Number.isInteger(n) || n < min || n > max) {
+      throw new RangeError(`alreadyDrawn: ${String(n)} is not in the pool ${min}-${max}`);
+    }
+    if (seen.has(n)) {
+      throw new RangeError(`alreadyDrawn: ${n} appears twice`);
+    }
+    seen.add(n);
+    drawn.push(n);
+  }
+
   // Unordered: a drawn number is replaced by the last one, so removal is O(1).
   const remaining: number[] = [];
   for (let n = min; n <= max; n++) {
-    remaining.push(n);
+    if (!seen.has(n)) {
+      remaining.push(n);
+    }
   }
-  const drawn: number[] = [];
 
   return {
     draw() {
