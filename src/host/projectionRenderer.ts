@@ -6,6 +6,7 @@
  */
 import { type DisplayMode, type GameState, remainingCount } from '../core';
 import type { Messages } from '../i18n';
+import { buildNumberBoard, type NumberBoard } from './numberBoard';
 import type { EffectStartPayload, ToProjectionMessage } from './protocol';
 
 /** How many of the last drawn numbers the projection screen lists. */
@@ -38,6 +39,11 @@ export interface ProjectionScreen {
   readonly displayMode: string;
   /** The number of digits of the largest number in the pool, for sizing the current number. */
   readonly digits: number;
+  /**
+   * The whole pool and which numbers are drawn, or `null` before the first state arrives. It shows
+   * the same draws as the rest of the screen: a running effect's number is the latest.
+   */
+  readonly board: NumberBoard | null;
 }
 
 export interface ProjectionRendererDeps {
@@ -108,6 +114,14 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
         .map((draw, index) => ({ number: draw.number, label: draw.label, latest: index === 0 })),
       displayMode: displayMode === null ? '' : messages.projectionDisplayMode[displayMode],
       digits: state === null ? DEFAULT_DIGITS : String(state.pool.max).length,
+      board:
+        state === null
+          ? null
+          : buildNumberBoard(
+              state.pool,
+              draws.map((draw) => draw.number),
+              current?.number ?? null,
+            ),
     };
   };
 

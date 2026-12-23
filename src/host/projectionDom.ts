@@ -1,12 +1,13 @@
 /**
  * The projection layout's DOM: the current number with its column badge, the status line, the list
- * of recent numbers, and the slot for the compact number board (#12). Built once by
+ * of recent numbers, and the number board (#12) beside them. Built once by
  * {@link createProjectionDom} and updated with {@link ProjectionDom.show} for every screen the
  * renderer produces. The projection window and the single-screen mode both use it; the game state
  * and the messages that drive the renderer live outside this module.
  */
 import type { DisplayMode } from '../core';
 import type { Messages } from '../i18n';
+import { boardGridSize, type NumberBoard } from './numberBoard';
 import type { ProjectionNumber, ProjectionScreen } from './projectionRenderer';
 
 function element<K extends keyof HTMLElementTagNameMap>(
@@ -49,6 +50,42 @@ export function nextFit(fit: number, box: Size, content: Size): number | null {
 /** Steps of `nextFit` before giving up; wrapping can need more than one. */
 const MAX_FIT_STEPS = 6;
 
+/** Writes the number board: one group per column, each with its label and its numbers. */
+function renderBoard(board: NumberBoard, messages: Messages): Node[] {
+  return board.columns.map((column) => {
+    const cells = element(
+      'ol',
+      'projection-board-cells',
+      ...column.cells.map((cell) => {
+        const li = element(
+          'li',
+          'projection-board-cell',
+          document.createTextNode(`${cell.number}`),
+        );
+        li.dataset.state = cell.state;
+        if (cell.state !== 'not-drawn') {
+          li.append(
+            element(
+              'span',
+              'visually-hidden',
+              // The space keeps screen readers from running the state into the number.
+              document.createTextNode(` ${messages.boardCellState[cell.state]}`),
+            ),
+          );
+        }
+        return li;
+      }),
+    );
+    const group = element('div', 'projection-board-column');
+    if (column.label !== null) {
+      const label = element('h3', 'projection-board-label', document.createTextNode(column.label));
+      group.append(label);
+    }
+    group.append(cells);
+    return group;
+  });
+}
+
 export interface ProjectionDom {
   /** Writes one screen of the projection layout. */
   show(screen: ProjectionScreen): void;
@@ -80,9 +117,13 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
   const displayMode = element('p', 'projection-display-mode');
 
   const main = element('main', 'projection-main', current, status, recent, displayMode);
-  // Filled by the compact number board (#12).
-  const board = element('section', 'projection-board');
-  board.setAttribute('aria-hidden', 'true');
+  // The number board: compact beside the main column, or full screen in the `board` display mode.
+  const boardHeading = element('h2', 'visually-hidden');
+  boardHeading.id = 'projection-board-heading';
+  boardHeading.textContent = messages.boardHeading;
+  const boardGrid = element('div', 'projection-board-grid');
+  const board = element('section', 'projection-board', boardHeading, boardGrid);
+  board.setAttribute('aria-labelledby', boardHeading.id);
   root.replaceChildren(main, board);
 
   // Long column labels can make the content larger than the column. Scale it down until it fits
@@ -136,6 +177,16 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
         }),
       );
       displayMode.textContent = screen.displayMode;
+      board.hidden = screen.board === null;
+      if (screen.board !== null) {
+        const { compact, full } = boardGridSize(screen.board);
+        board.dataset.labeled = `${screen.board.labeled}`;
+        board.style.setProperty('--board-compact-cols', `${compact.columns}`);
+        board.style.setProperty('--board-compact-rows', `${compact.rows}`);
+        board.style.setProperty('--board-full-cols', `${full.columns}`);
+        board.style.setProperty('--board-full-rows', `${full.rows}`);
+        boardGrid.replaceChildren(...renderBoard(screen.board, messages));
+      }
       fitMain();
     },
     setDisplayMode(mode: DisplayMode) {

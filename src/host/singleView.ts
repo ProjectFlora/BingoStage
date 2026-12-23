@@ -14,6 +14,7 @@ import {
   createGameState,
   recordDraw,
   remainingCount,
+  setDisplayMode,
   type DrawEngine,
   type GameState,
 } from '../core';
@@ -21,7 +22,7 @@ import type { Messages } from '../i18n';
 import { createOperatorLink } from './operatorLink';
 import { createProjectionDom } from './projectionDom';
 import { createProjectionRenderer } from './projectionRenderer';
-import { mountOperatorScreen } from './operatorView';
+import { type DisplayModeControl, mountOperatorScreen } from './operatorView';
 import { createAutoHide } from './toolbarAutoHide';
 import { PROJECTION_VIEW } from './views';
 
@@ -196,7 +197,16 @@ export function mountSingleView(root: HTMLElement, messages: Messages, state?: G
     root.style.removeProperty('--digits');
     delete root.dataset.displayMode;
     document.title = messages.appName;
-    mountOperatorScreen(root, messages, link);
+    // The display mode toggle of the operator screen: this window owns the game state, so it
+    // records the new mode itself and tells the projection window.
+    const display: DisplayModeControl = {
+      getDisplayMode: () => gameState.displayMode,
+      setDisplayMode: (mode) => {
+        gameState = setDisplayMode(gameState, mode);
+        link.send({ type: 'display-mode', payload: { mode } });
+      },
+    };
+    mountOperatorScreen(root, messages, link, display);
   };
   backButton.addEventListener('click', backToTwoScreens);
 }
