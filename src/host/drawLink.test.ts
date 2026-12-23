@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createGameState, type GameState } from '../core';
 import { en } from '../i18n/messages/en';
 import { createDrawController } from './drawController';
-import { bindDrawToLink } from './drawLink';
+import { bindDrawToLink, createDrawSender } from './drawLink';
 import { createOperatorLink, type ProjectionWindowHandle } from './operatorLink';
 import { createProjectionRenderer, type ProjectionScreen } from './projectionRenderer';
 import { createMessage, parseMessage } from './protocol';
@@ -94,10 +94,7 @@ function setup() {
     clearTimeout: () => undefined,
     sounds: { play: () => undefined, loop: () => () => undefined },
     soundsFor: () => ({}),
-    send: (message) => {
-      preview.link.send(message);
-      return link.send(message);
-    },
+    send: createDrawSender(link, preview.link),
   });
   bindDrawToLink(controller, link);
   bindDrawToLink(controller, preview.link, { settles: false });
@@ -168,13 +165,37 @@ describe('bindDrawToLink', () => {
     expect(t.controller.phase).toBe('waiting');
   });
 
-  it('settles a stop that was sent before the projection window said hello', () => {
+  it('finishes a draw stopped while the projection window never says hello', () => {
+    const t = setup();
+    t.connectPreview();
+    t.link.open();
+    // The popup stays open on a failed load: it never says hello and drops what it is sent.
+    t.controller.press();
+    t.flush();
+    expect(t.controller.phase).toBe('spinning');
+
+    t.controller.press();
+    t.flush();
+    const drawn = t.state().history[0];
+    const shown = { number: drawn?.number, label: drawn?.label };
+    // The round settles here instead of waiting for a handshake that never comes.
+    expect(t.controller.phase).toBe('waiting');
+    expect(t.link.status).toBe('not-connected');
+    expect(t.previewScreen()?.current).toEqual(shown);
+
+    // The next draw works as usual.
+    t.controller.press();
+    expect(t.controller.phase).toBe('spinning');
+    expect(t.state().history).toHaveLength(2);
+  });
+
+  it('shows the settled number when the projection window connects after the stop', () => {
     const t = setup();
     t.controller.press();
     t.link.open();
-    // The window exists but has not loaded: the stop is lost, and the round waits to settle.
+    // The window exists but has not loaded: the stop is lost, so the round settles here.
     t.controller.press();
-    expect(t.controller.phase).toBe('revealing');
+    expect(t.controller.phase).toBe('waiting');
 
     t.connect();
     expect(t.controller.phase).toBe('waiting');
@@ -227,5 +248,43 @@ describe('bindDrawToLink', () => {
     // Both views settle the round, but only the projection window's message reaches the controller.
     expect(settled).toHaveBeenCalledTimes(1);
     expect(t.controller.phase).toBe('waiting');
+  });
+
+  it('keeps a stop waiting for the projection window once it is connected', () => {
+    const t = setup();
+    t.connect();
+    t.controller.press();
+    t.flush();
+    t.controller.press();
+    // The connected window settles the round; until its message arrives, the round is revealing.
+    expect(t.controller.phase).toBe('revealing');
+    t.flush();
+    expect(t.controller.phase).toBe('waiting');
+  });
+});
+
+describe('createDrawSender', () => {
+  const links = (status: 'connected' | 'not-connected', sent: boolean) => ({
+    projection: { status, send: vi.fn(() => sent) },
+    preview: { send: vi.fn(() => true) },
+  });
+  const message = { type: 'effect-stop-request', payload: { round: 1 } } as const;
+
+  it('sends to the preview and the projection window', () => {
+    const { projection, preview } = links('connected', true);
+    expect(createDrawSender(projection, preview)(message)).toBe(true);
+    expect(preview.send).toHaveBeenCalledWith(message);
+    expect(projection.send).toHaveBeenCalledWith(message);
+  });
+
+  it('reports a projection window that has not said hello as not reached', () => {
+    const { projection, preview } = links('not-connected', true);
+    expect(createDrawSender(projection, preview)(message)).toBe(false);
+    expect(preview.send).toHaveBeenCalledWith(message);
+  });
+
+  it('reports no projection window as not reached', () => {
+    const { projection, preview } = links('connected', false);
+    expect(createDrawSender(projection, preview)(message)).toBe(false);
   });
 });

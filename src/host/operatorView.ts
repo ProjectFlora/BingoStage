@@ -27,7 +27,7 @@ import {
 import { EFFECTS } from '../effects';
 import type { Messages } from '../i18n';
 import type { DrawController } from './drawController';
-import { bindDrawToLink } from './drawLink';
+import { bindDrawToLink, createDrawSender } from './drawLink';
 import { type ConnectionStatus, createOperatorLink, type OperatorLink } from './operatorLink';
 import {
   drawStatusText,
@@ -38,7 +38,6 @@ import {
   parseMinSpinSeconds,
 } from './operatorModel';
 import type { ProjectionWindowHandle } from './operatorLink';
-import type { ToProjectionMessage } from './protocol';
 import {
   applySoundSettings,
   createSessionDrawController,
@@ -191,11 +190,8 @@ export function mountOperatorView(
     (event) => event.source !== null && event.source === previewSource(),
   );
 
-  /** Sends to the projection window and the preview; reports whether the projection got it. */
-  const send = (message: ToProjectionMessage): boolean => {
-    previewLink.send(message);
-    return link.send(message);
-  };
+  /** Sends to the projection window and the preview; reports whether the projection will act on it. */
+  const send = createDrawSender(link, previewLink);
   const syncState = () => {
     previewLink.syncState();
     link.syncState();
