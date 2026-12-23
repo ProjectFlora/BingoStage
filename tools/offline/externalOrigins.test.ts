@@ -50,6 +50,22 @@ describe('findExternalReferences', () => {
     ).toEqual(['//cdn.example.test/theme.css', '//img/a.png']);
   });
 
+  it('finds protocol-relative URLs in every srcset candidate', () => {
+    expect(
+      findExternalReferences(
+        '<img srcset="./small.png 1x, //cdn.example.test/large.png 2x">' +
+          '<img srcset=./a.png 1x,//img/b.png 2x>' +
+          "<link rel=preload as=image imagesrcset='./c.png 480w, ./d.png 800w,\n  //cdn/e.png 1200w'>",
+      ),
+    ).toEqual(['//cdn.example.test/large.png', '//img/b.png', '//cdn/e.png']);
+  });
+
+  it('ignores local srcset candidates and commas outside srcset', () => {
+    expect(
+      findExternalReferences('<img srcset="./a.png 1x, ./b.png 2x" alt="a, b">f(a, // note\nb);'),
+    ).toEqual([]);
+  });
+
   it('ignores a comment after an assignment outside a tag', () => {
     expect(findExternalReferences('a = 1; b = // note\nc = 2;\n')).toEqual([]);
   });

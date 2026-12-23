@@ -27,12 +27,13 @@ export function isScannedFile(fileName: string): boolean {
 
 /**
  * Absolute `http(s)://` URLs, and protocol-relative `//host` URLs that start a quoted string, a
- * CSS `url(...)`, an `@import`, or an unquoted HTML attribute value inside a tag (such as
- * `<link href=//cdn/a.css>`). The host may be a single label, such as `//cdn/a.woff2`. A bare `//`
+ * CSS `url(...)`, an `@import`, an unquoted HTML attribute value inside a tag (such as
+ * `<link href=//cdn/a.css>`), or a later candidate of a `srcset` or `imagesrcset` attribute (such as
+ * `srcset="./a.png 1x, //cdn/b.png 2x"`). The host may be a single label, such as `//cdn/a.woff2`. A bare `//`
  * is not matched, so JS comments and regexes such as `/\/\//` are not reported.
  */
 const URL_PATTERN =
-  /\bhttps?:\/\/[^\s"'`()<>\\]+|(?<=["'`(]\s*|@import\s+|<[a-z][^<>]*\s[\w:.-]+\s*=\s*)\/\/[a-z0-9][^\s"'`()<>\\]*/gi;
+  /\bhttps?:\/\/[^\s"'`()<>\\]+|(?<=["'`(]\s*|@import\s+|<[a-z][^<>]*\s[\w:.-]+\s*=\s*|srcset\s*=\s*["']?[^"'<>]*,\s*)\/\/[a-z0-9][^\s"'`()<>\\]*/gi;
 
 /** The external URLs in one file's content, in order of appearance, without the allowed ones. */
 export function findExternalReferences(content: string): string[] {

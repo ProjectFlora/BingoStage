@@ -33,6 +33,15 @@ describe('offlinePlugin', () => {
     expect(context.emitFile).not.toHaveBeenCalled();
   });
 
+  it('fails the build for a protocol-relative URL in a later srcset candidate', () => {
+    const { run, context } = runGenerateBundle({
+      'index.html':
+        '<!doctype html><html><body><img srcset="./small.png 1x, //cdn.example.test/large.png 2x"></body></html>',
+    });
+    expect(run).toThrow('index.html: //cdn.example.test/large.png');
+    expect(context.emitFile).not.toHaveBeenCalled();
+  });
+
   it('emits the service worker when the output has no external references', () => {
     const { run, context } = runGenerateBundle({
       'index.html':
