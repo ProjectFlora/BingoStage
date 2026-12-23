@@ -92,11 +92,15 @@
 /*
  * On the stop, the infinite spin is replaced by a deceleration that continues from the exact
  * angle the effect computed for the moment of the stop (`--lottery-drum-angle`), so there is no
- * jump at the switch.
+ * jump at the switch. The travel and the easing are tuned together so the speed also matches at
+ * the switch: the suspense spin runs at 360deg / 1600ms = 0.225deg/ms, and this deceleration
+ * covers 135deg in 900ms (an average of 0.15deg/ms) with an easing whose initial slope is
+ * 0.75 / 0.5 = 1.5 times that average, so it starts at exactly 0.225deg/ms and then decreases
+ * monotonically to rest. Pressing Stop never speeds the drum up.
  */
 .lottery-drum--stopping .lottery-drum-shell {
   animation: lottery-drum-slow-down var(--lottery-drum-slow-ms, 900ms)
-    cubic-bezier(0.15, 0.6, 0.2, 1) forwards;
+    cubic-bezier(0.5, 0.75, 0.75, 1) forwards;
 }
 
 @keyframes lottery-drum-slow-down {
@@ -105,7 +109,7 @@
   }
 
   to {
-    transform: rotate(calc(var(--lottery-drum-angle, 0deg) + 540deg));
+    transform: rotate(calc(var(--lottery-drum-angle, 0deg) + 135deg));
   }
 }
 
