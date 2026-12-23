@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createGameState,
   DEFAULT_POOL_CONFIG,
@@ -7,7 +7,7 @@ import {
   type GameState,
   type LoadResult,
 } from '../core';
-import { resolveStartupChoice, startupContent } from './startupScreen';
+import { applyStartupDecision, resolveStartupChoice, startupContent } from './startupScreen';
 
 const SAVED_AT = 1_700_000_000_000;
 
@@ -139,5 +139,30 @@ describe('resolveStartupChoice', () => {
       state: null,
       cleared: false,
     });
+  });
+});
+
+describe('applyStartupDecision', () => {
+  it('starts the session when the discard succeeds', () => {
+    const clear = vi.fn(() => true);
+    expect(applyStartupDecision({ mode: 'two-window', state: null, cleared: true }, clear)).toBe(
+      'started',
+    );
+    expect(clear).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the screen when the discard fails', () => {
+    const clear = vi.fn(() => false);
+    expect(applyStartupDecision({ mode: 'two-window', state: null, cleared: true }, clear)).toBe(
+      'clear-failed',
+    );
+  });
+
+  it('starts without touching storage when nothing must be discarded', () => {
+    const clear = vi.fn(() => false);
+    expect(applyStartupDecision({ mode: 'single', state: null, cleared: false }, clear)).toBe(
+      'started',
+    );
+    expect(clear).not.toHaveBeenCalled();
   });
 });

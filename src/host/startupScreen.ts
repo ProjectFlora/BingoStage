@@ -75,6 +75,28 @@ export function startupContent(load: LoadResult): StartupContent {
   }
 }
 
+/** What the start button's handler accomplished before the session could start. */
+export type StartOutcome =
+  /** The session starts: storage no longer holds a save the decision discards. */
+  | 'started'
+  /** The saved game could not be discarded; the screen stays so the choice can be retried. */
+  | 'clear-failed';
+
+/**
+ * Brings storage into the state the decision requires before the session starts. A choice that
+ * discards the saved game only starts when the discard succeeded: starting anyway would leave the
+ * old save resumable after a reload, against the operator's choice.
+ */
+export function applyStartupDecision(
+  decision: StartupDecision,
+  clear: () => boolean,
+): StartOutcome {
+  if (decision.cleared && !clear()) {
+    return 'clear-failed';
+  }
+  return 'started';
+}
+
 /**
  * Turns a button choice into the session to start. `resume` continues the loaded game; `new`
  * discards it; `two-window` and `single` continue the loaded game when there is one and start a

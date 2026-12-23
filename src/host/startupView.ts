@@ -16,6 +16,7 @@ import { BUNDLED_SOUNDS } from './sounds';
 import { getBrowserStorage } from './storage';
 import { LOG_PREFIX } from './windowMessaging';
 import {
+  applyStartupDecision,
   resolveStartupChoice,
   startupContent,
   type StartupChoice,
@@ -28,6 +29,8 @@ export interface StartupScreenOptions {
   readonly content: StartupContent;
   /** Formats the save time for display, in the screen's language. */
   readonly formatSavedAt: (savedAt: number) => string;
+  /** Set when the last "Start new" could not discard the saved game; shows a retry notice. */
+  readonly clearFailed?: boolean;
   readonly onStart: (choice: StartupChoice) => void;
 }
 
@@ -45,7 +48,7 @@ function startButton(
 
 /** Builds the startup screen into `root`. */
 export function mountStartupScreen(root: HTMLElement, options: StartupScreenOptions): void {
-  const { messages, content, formatSavedAt, onStart } = options;
+  const { messages, content, formatSavedAt, clearFailed = false, onStart } = options;
 
   const heading = document.createElement('h1');
   heading.textContent = messages.appName;
@@ -79,6 +82,14 @@ export function mountStartupScreen(root: HTMLElement, options: StartupScreenOpti
       backedUp.textContent = messages.startupResetBackedUp;
       children.push(backedUp);
     }
+  }
+
+  if (clearFailed) {
+    const failed = document.createElement('p');
+    failed.className = 'notice startup-clear-failed';
+    failed.setAttribute('role', 'alert');
+    failed.textContent = messages.startupClearFailed;
+    children.push(failed);
   }
 
   const actions = document.createElement('div');
@@ -138,27 +149,35 @@ export function mountStartupFlow(root: HTMLElement, messages: Messages, locale: 
   const sound = createSoundManager(browserSoundDeps(BUNDLED_SOUNDS));
   void sound.preload();
 
-  mountStartupScreen(root, {
-    messages,
-    content: startupContent(load),
-    formatSavedAt: (savedAt) => new Date(savedAt).toLocaleString(locale),
-    onStart: (choice) => {
-      // One user gesture unlocks audio and asks for fullscreen, before anything else runs.
-      void sound.unlock();
-      requestFullscreenBestEffort();
+  const showScreen = (clearFailed: boolean): void => {
+    mountStartupScreen(root, {
+      messages,
+      content: startupContent(load),
+      formatSavedAt: (savedAt) => new Date(savedAt).toLocaleString(locale),
+      clearFailed,
+      onStart: (choice) => {
+        // One user gesture unlocks audio and asks for fullscreen, before anything else runs.
+        void sound.unlock();
+        requestFullscreenBestEffort();
 
-      const decision = resolveStartupChoice(choice, load);
-      if (decision.cleared) {
-        store?.clear();
-      }
-      // The session replaces the screen: drop the startup layout before mounting it.
-      root.classList.remove('startup');
-      const state = decision.state ?? undefined;
-      if (decision.mode === 'single') {
-        mountSingleView(root, messages, state);
-      } else {
-        mountOperatorView(root, messages, state);
-      }
-    },
-  });
+        const decision = resolveStartupChoice(choice, load);
+        // A "Start new" whose discard failed leaves the old save in storage: starting anyway
+        // would offer it as resumable after a reload. Keep the screen and let the choice retry.
+        const outcome = applyStartupDecision(decision, () => store === null || store.clear());
+        if (outcome === 'clear-failed') {
+          showScreen(true);
+          return;
+        }
+        // The session replaces the screen: drop the startup layout before mounting it.
+        root.classList.remove('startup');
+        const state = decision.state ?? undefined;
+        if (decision.mode === 'single') {
+          mountSingleView(root, messages, state);
+        } else {
+          mountOperatorView(root, messages, state);
+        }
+      },
+    });
+  };
+  showScreen(false);
 }

@@ -55,6 +55,8 @@ export interface Messages {
   startupResetNotice: string;
   /** Shown beside the reset notice when a copy of the unreadable data was kept. */
   startupResetBackedUp: string;
+  /** Shown when "Start new" could not discard the saved game; the choice can be retried. */
+  startupClearFailed: string;
 }
 
 export const en: Messages = {
@@ -88,4 +90,5 @@ export const en: Messages = {
     'The projection window opens next. Move it to the projector and press F to make it fullscreen.',
   startupResetNotice: 'The saved game could not be read and was discarded.',
   startupResetBackedUp: 'A copy of the data was kept.',
+  startupClearFailed: 'The saved game could not be removed. Please try again.',
 };
