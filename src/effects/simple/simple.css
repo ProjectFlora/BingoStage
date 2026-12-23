@@ -9,6 +9,8 @@
   height: 100%;
   align-items: center;
   justify-content: center;
+  /* The landing starts larger than the slot; keep it inside the container. */
+  overflow: hidden;
   color: var(--text, #ffffff);
 }
 
