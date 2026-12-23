@@ -52,6 +52,8 @@ export {
   type EffectSelection,
   type EffectSelectionState,
   isMilestoneRound,
+  type NextEffectPreview,
+  previewNextEffect,
   selectEffect,
 } from './effectSelection';
 export {

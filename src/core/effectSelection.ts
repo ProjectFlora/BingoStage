@@ -68,3 +68,39 @@ export function selectEffect(state: EffectSelectionState, random: RandomSource):
     reason: 'normal',
   };
 }
+
+/**
+ * What the next round will use, as far as it is known before the draw: the round, the rule that
+ * applies, and the effect, or `null` when `random` mode will pick among two or more effects.
+ */
+export interface NextEffectPreview {
+  readonly round: number;
+  readonly reason: DrawReason;
+  readonly effect: EffectId | null;
+}
+
+/**
+ * Previews the effect of the next round without choosing at random. Follows the same rules as
+ * {@link selectEffect}; when it returns an effect, `selectEffect` returns the same one.
+ */
+export function previewNextEffect(state: EffectSelectionState): NextEffectPreview {
+  const { settings, history } = state;
+  const round = history.length + 1;
+  if (state.reachReserved) {
+    return { round, reason: 'reach', effect: settings.reachEffect };
+  }
+  if (isMilestoneRound(settings, round)) {
+    return { round, reason: 'milestone', effect: settings.milestoneEffect };
+  }
+  if (settings.effectMode === 'fixed') {
+    return { round, reason: 'normal', effect: settings.fixedEffect };
+  }
+  const previous = history.at(-1)?.effect ?? null;
+  const enabled = settings.enabledEffects;
+  const candidates = enabled.length >= 2 ? enabled.filter((id) => id !== previous) : enabled;
+  return {
+    round,
+    reason: 'normal',
+    effect: candidates.length === 1 ? (candidates[0] as EffectId) : null,
+  };
+}
