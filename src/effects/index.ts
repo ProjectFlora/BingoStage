@@ -10,6 +10,12 @@ export {
   type SimpleEffectDeps,
 } from './simple/simpleEffect';
 export {
+  createLotteryDrumEffect,
+  LOTTERY_DRUM_STOP_MS,
+  lotteryDrumEffect,
+  type LotteryDrumEffectDeps,
+} from './lotteryDrum/lotteryDrumEffect';
+export {
   createTestDoubleEffect,
   type TestDoubleCall,
   type TestDoubleEffect,
