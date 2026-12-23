@@ -244,7 +244,7 @@ describe('createOperatorLink', () => {
           t.tick();
         },
       ],
-      ['a hello from a reloaded page', () => t.receive(hello)],
+      ['a hello from a reloaded page whose bye was lost', () => t.receive(hello)],
     ])('reports an effect interrupted by %s as settled, once', (_name, interrupt) => {
       t.link.send(effectStart);
       interrupt();
@@ -252,6 +252,17 @@ describe('createOperatorLink', () => {
       t.receive(bye);
       t.receive(hello);
       expect(settledReports()).toHaveLength(1);
+    });
+
+    it('does not report an effect sent while not connected as settled on the next hello', () => {
+      t.receive(bye);
+      // The page is reloading: the effect is lost before it starts, and the round still runs.
+      t.link.send(effectStart);
+      t.receive(hello);
+      expect(settledReports()).toEqual([]);
+      // Nothing stays pending for it either: only an effect sent again can be interrupted.
+      t.receive(bye);
+      expect(settledReports()).toEqual([]);
     });
 
     it('reports nothing extra after the effect settled normally', () => {

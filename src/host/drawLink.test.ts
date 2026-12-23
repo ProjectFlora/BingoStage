@@ -12,18 +12,23 @@ const ORIGIN = 'https://example.test';
 
 /**
  * The operator side (draw controller and link) and a projection window (renderer), joined by
- * queued messages like `postMessage`. Nothing is delivered until `flush()`.
+ * queued messages like `postMessage`. Nothing is delivered until `flush()`, and a message posted
+ * before the projection window has loaded (before `connect()`) is lost, as in a browser.
  */
 function setup() {
   let state: GameState = createGameState({ pool: { min: 1, max: 3 }, settings: { minSpinMs: 0 } });
   let operatorListener: ((event: MessageEventLike) => void) | null = null;
   const queue: (() => void)[] = [];
   const screens: ProjectionScreen[] = [];
+  let loaded = false;
 
   const projection: ProjectionWindowHandle = {
     closed: false,
     focus: vi.fn(),
     postMessage: (data) => {
+      if (!loaded) {
+        return;
+      }
       queue.push(() => {
         const result = parseMessage(data, 'to-projection');
         if (result.ok) {
@@ -81,6 +86,7 @@ function setup() {
   /** The projection window loads and says hello. */
   const connect = () => {
     link.open();
+    loaded = true;
     postToOperator(createMessage({ type: 'hello', payload: {} }));
     flush();
   };
@@ -97,6 +103,26 @@ describe('bindDrawToLink', () => {
     t.connect();
     expect(t.link.status).toBe('connected');
     // The number stays hidden until the stop.
+    expect(t.screen()?.current).toBeNull();
+    expect(t.screen()?.message).toBe(en.projectionDrawing);
+
+    t.controller.press();
+    t.flush();
+    const drawn = t.state().history[0];
+    expect(t.screen()?.current).toEqual({ number: drawn?.number, label: drawn?.label });
+    expect(t.controller.phase).toBe('waiting');
+  });
+
+  it('keeps a draw spinning when it starts while the projection window is still loading', () => {
+    const t = setup();
+    t.link.open();
+    // The window exists but has not loaded: the effect-start is lost.
+    t.controller.press();
+    expect(t.controller.phase).toBe('spinning');
+
+    t.connect();
+    // The first hello is not a reload: the round keeps spinning with its number hidden.
+    expect(t.controller.phase).toBe('spinning');
     expect(t.screen()?.current).toBeNull();
     expect(t.screen()?.message).toBe(en.projectionDrawing);
 

@@ -11,7 +11,11 @@
  * polling), the link becomes not connected. An effect that was running in it can no longer
  * settle, so the link reports it as settled itself: the draw is already in the state, and the
  * next projection window shows the settled number from its `state-sync` instead of replaying the
- * effect.
+ * effect. A `hello` while still connected (a reload whose `bye` was lost) is handled the same way.
+ *
+ * An effect sent while not connected (to a window that is still loading) is not interrupted: it
+ * was lost before it started, and the round is still running. The first `hello` of that window
+ * does not settle it; its listeners send the round again instead.
  */
 import type { GameState } from '../core';
 import {
@@ -174,8 +178,16 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
     const message = result.message;
     switch (message.type) {
       case 'hello':
-        // A new page: an effect sent to the previous one will never settle there.
-        settleInterrupted();
+        if (status === 'connected') {
+          // A reloaded page whose `bye` never arrived: an effect sent to the previous page will
+          // never settle there.
+          settleInterrupted();
+        } else {
+          // The first hello of a page that was still loading: an effect sent to it was lost, but
+          // the round is still running. Listeners send it again (see `DrawController.resumeMessages`),
+          // which makes it pending once more.
+          pendingRound = null;
+        }
         setStatus('connected');
         emit(message);
         syncState();
