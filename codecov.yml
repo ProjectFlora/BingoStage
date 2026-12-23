@@ -7,5 +7,25 @@ coverage:
       default:
         informational: true
 
+component_management:
+  individual_components:
+    - component_id: core
+      name: Core
+      paths:
+        - src/core/**
+    - component_id: host
+      name: Host
+      paths:
+        - src/host/**
+        - src/main.ts
+    - component_id: effects
+      name: Effects
+      paths:
+        - src/effects/**
+    - component_id: i18n
+      name: Internationalization
+      paths:
+        - src/i18n/**
+
 comment:
-  layout: 'condensed_header, diff, files, condensed_footer'
+  layout: 'condensed_header, diff, components, files, condensed_footer'
