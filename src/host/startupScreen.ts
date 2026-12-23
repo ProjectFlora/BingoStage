@@ -1,0 +1,97 @@
+/**
+ * The startup screen's decisions, as pure functions over the game store's {@link LoadResult}:
+ * what the screen shows about a saved game, and what a button choice means for the session that
+ * starts. The DOM builder and the browser wiring live in `startupView.ts`.
+ */
+import type { GameResetReason, GameState, LoadResult } from '../core';
+
+/** What the screen shows about a saved game that can be resumed. */
+export interface SavedGameProgress {
+  /** How many rounds the saved game has drawn. */
+  readonly rounds: number;
+  /** The last drawn number, or `null` when the game has no draws yet. */
+  readonly lastNumber: number | null;
+  /** When the game was saved, in milliseconds since the Unix epoch. */
+  readonly savedAt: number;
+}
+
+/** What the screen shows about saved data that could not be read and was discarded. */
+export interface ResetReport {
+  readonly reason: GameResetReason;
+  /** Whether a copy of the unreadable data was kept under the backup key. */
+  readonly backedUp: boolean;
+}
+
+/** What the startup screen shows: at most one of the two, and both may be absent. */
+export interface StartupContent {
+  readonly saved: SavedGameProgress | null;
+  readonly reset: ResetReport | null;
+}
+
+/** A startup screen button, and what starting with it means. */
+export type StartupChoice =
+  /** Continue the saved game in two-window mode. Only shown when a game is saved. */
+  | 'resume'
+  /** Discard the saved game and start a new one in two-window mode. Only shown when saved. */
+  | 'new'
+  /** Start in two-window mode: the saved game when there is one, a new game otherwise. */
+  | 'two-window'
+  /** Start in single-screen mode: the saved game when there is one, a new game otherwise. */
+  | 'single';
+
+/** The session a startup choice leads to. */
+export interface StartupDecision {
+  readonly mode: 'two-window' | 'single';
+  /** The state to continue with, or `null` to start a new game. */
+  readonly state: GameState | null;
+  /** Whether the saved game must be removed from storage before the session starts. */
+  readonly cleared: boolean;
+}
+
+/**
+ * Reads a load result into what the startup screen shows. `empty` and `unavailable` show nothing:
+ * with no saved game to offer, the screen is just the start buttons. A `reset` shows the notice
+ * about the discarded data, with or without the backup note.
+ */
+export function startupContent(load: LoadResult): StartupContent {
+  switch (load.status) {
+    case 'loaded': {
+      const { history } = load.state;
+      const last = history[history.length - 1];
+      return {
+        saved: {
+          rounds: history.length,
+          lastNumber: last ? last.number : null,
+          savedAt: load.savedAt,
+        },
+        reset: null,
+      };
+    }
+    case 'reset':
+      return { saved: null, reset: { reason: load.reason, backedUp: load.backedUp } };
+    case 'empty':
+    case 'unavailable':
+      return { saved: null, reset: null };
+  }
+}
+
+/**
+ * Turns a button choice into the session to start. `resume` continues the loaded game; `new`
+ * discards it; `two-window` and `single` continue the loaded game when there is one and start a
+ * new game otherwise, so both are well defined whichever button was shown.
+ */
+export function resolveStartupChoice(choice: StartupChoice, load: LoadResult): StartupDecision {
+  const saved: GameState | null = load.status === 'loaded' ? load.state : null;
+  switch (choice) {
+    case 'resume':
+      // The Resume button only exists for a loaded game; a load that changed underneath is
+      // treated as a new start rather than an error.
+      return { mode: 'two-window', state: saved, cleared: false };
+    case 'new':
+      return { mode: 'two-window', state: null, cleared: true };
+    case 'single':
+      return { mode: 'single', state: saved, cleared: false };
+    case 'two-window':
+      return { mode: 'two-window', state: saved, cleared: false };
+  }
+}

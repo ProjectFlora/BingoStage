@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createGameState,
+  DEFAULT_POOL_CONFIG,
+  labelForNumber,
+  recordDraw,
+  type GameState,
+  type LoadResult,
+} from '../core';
+import { resolveStartupChoice, startupContent } from './startupScreen';
+
+const SAVED_AT = 1_700_000_000_000;
+
+function draw(state: GameState, number: number): GameState {
+  return recordDraw(state, {
+    number,
+    label: labelForNumber(DEFAULT_POOL_CONFIG, number) ?? '',
+    timestamp: SAVED_AT,
+    effect: 'simple',
+    reason: 'normal',
+  });
+}
+
+/** A game with one draw recorded, number 7. */
+function savedGame(): GameState {
+  return draw(createGameState(), 7);
+}
+
+const loaded = (state: GameState = savedGame()): LoadResult => ({
+  status: 'loaded',
+  state,
+  savedAt: SAVED_AT,
+});
+
+describe('startupContent', () => {
+  it('shows nothing for an empty storage', () => {
+    expect(startupContent({ status: 'empty' })).toEqual({ saved: null, reset: null });
+  });
+
+  it('shows nothing when the storage cannot be read', () => {
+    expect(startupContent({ status: 'unavailable' })).toEqual({ saved: null, reset: null });
+  });
+
+  it('reports the progress of a loaded game', () => {
+    expect(startupContent(loaded())).toEqual({
+      saved: { rounds: 1, lastNumber: 7, savedAt: SAVED_AT },
+      reset: null,
+    });
+  });
+
+  it('reports the round count and the last number of a longer game', () => {
+    let state = createGameState();
+    for (const number of [7, 20, 33]) {
+      state = draw(state, number);
+    }
+    expect(startupContent(loaded(state))).toEqual({
+      saved: { rounds: 3, lastNumber: 33, savedAt: SAVED_AT },
+      reset: null,
+    });
+  });
+
+  it('reports no last number for a game without draws', () => {
+    expect(startupContent(loaded(createGameState()))).toEqual({
+      saved: { rounds: 0, lastNumber: null, savedAt: SAVED_AT },
+      reset: null,
+    });
+  });
+
+  it('reports a discarded game that was backed up', () => {
+    expect(startupContent({ status: 'reset', reason: 'corrupt', backedUp: true })).toEqual({
+      saved: null,
+      reset: { reason: 'corrupt', backedUp: true },
+    });
+  });
+
+  it('reports a discarded game that could not be backed up', () => {
+    expect(
+      startupContent({ status: 'reset', reason: 'unsupported-version', backedUp: false }),
+    ).toEqual({
+      saved: null,
+      reset: { reason: 'unsupported-version', backedUp: false },
+    });
+  });
+});
+
+describe('resolveStartupChoice', () => {
+  it('continues the saved game in two-window mode', () => {
+    const state = savedGame();
+    expect(resolveStartupChoice('resume', loaded(state))).toEqual({
+      mode: 'two-window',
+      state,
+      cleared: false,
+    });
+  });
+
+  it('starts a new game instead of resuming when the save is gone', () => {
+    // The Resume button only exists for a loaded game; this keeps the choice well defined.
+    expect(resolveStartupChoice('resume', { status: 'empty' })).toEqual({
+      mode: 'two-window',
+      state: null,
+      cleared: false,
+    });
+  });
+
+  it('discards the saved game and starts a new one', () => {
+    expect(resolveStartupChoice('new', loaded())).toEqual({
+      mode: 'two-window',
+      state: null,
+      cleared: true,
+    });
+  });
+
+  it('continues the saved game in two-window mode', () => {
+    const state = savedGame();
+    expect(resolveStartupChoice('two-window', loaded(state))).toEqual({
+      mode: 'two-window',
+      state,
+      cleared: false,
+    });
+  });
+
+  it('continues the saved game in single-screen mode', () => {
+    const state = savedGame();
+    expect(resolveStartupChoice('single', loaded(state))).toEqual({
+      mode: 'single',
+      state,
+      cleared: false,
+    });
+  });
+
+  it('starts a new game in either mode when nothing is saved', () => {
+    expect(resolveStartupChoice('two-window', { status: 'empty' })).toEqual({
+      mode: 'two-window',
+      state: null,
+      cleared: false,
+    });
+    expect(resolveStartupChoice('single', { status: 'unavailable' })).toEqual({
+      mode: 'single',
+      state: null,
+      cleared: false,
+    });
+  });
+});
