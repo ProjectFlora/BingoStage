@@ -10,10 +10,18 @@ interface FakeResponse {
   readonly from: 'cache' | 'network';
 }
 
+/** A tiny stand-in for a `Request`: its URL and the init the worker passed. */
+class FakeRequest {
+  constructor(
+    readonly url: string,
+    readonly init: { cache?: string } = {},
+  ) {}
+}
+
 class FakeCache {
   readonly entries = new Map<string, FakeResponse>();
-  addAll = vi.fn(async (urls: string[]) => {
-    for (const url of urls) {
+  addAll = vi.fn(async (requests: FakeRequest[]) => {
+    for (const { url } of requests) {
       this.entries.set(url, { url, from: 'cache' });
     }
   });
@@ -44,6 +52,7 @@ function load(entries = ['index.html', 'assets/app.js', 'assets/chime.wav']) {
     location: { origin: 'https://example.test' },
     caches,
     clients: { claim: vi.fn(async () => undefined) },
+    Request: FakeRequest,
     fetch: vi.fn(async (url: string): Promise<FakeResponse> => ({ url, from: 'network' })),
     addEventListener: (type: string, listener: Listener) => listeners.set(type, listener),
   };
@@ -75,9 +84,9 @@ describe('install', () => {
     await lifecycle('install');
     expect([...caches.caches.keys()]).toEqual([`${PREFIX}v1`]);
     expect(caches.caches.get(`${PREFIX}v1`)!.addAll).toHaveBeenCalledWith([
-      `${SCOPE}index.html`,
-      `${SCOPE}assets/app.js`,
-      `${SCOPE}assets/chime.wav`,
+      new FakeRequest(`${SCOPE}index.html`, { cache: 'reload' }),
+      new FakeRequest(`${SCOPE}assets/app.js`, { cache: 'reload' }),
+      new FakeRequest(`${SCOPE}assets/chime.wav`, { cache: 'reload' }),
     ]);
   });
 

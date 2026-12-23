@@ -3,12 +3,15 @@
  *
  * Build tooling only: `vite build` calls this and emits the result next to `index.html`. The
  * worker is plain JavaScript with no imports, so it needs no second bundle. It reaches every
- * platform API through `self` (`self.caches`, `self.fetch`, `self.clients`), which a real service
+ * platform API through `self` (`self.caches`, `self.fetch`, `self.clients`, `self.Request`), which a real service
  * worker provides and the tests replace with fakes.
  *
  * Behavior:
  * - `install`: precache every entry under a cache named after this build's version. If any entry
- *   fails, the install fails and the previous worker (if any) stays in charge
+ *   fails, the install fails and the previous worker (if any) stays in charge. Entries are fetched
+ *   with `cache: 'reload'`, past the browser's HTTP cache: otherwise a still-fresh `index.html` of
+ *   the previous build could be stored next to this build's assets and ask for bundles that are no
+ *   longer precached
  * - `activate`: delete this deployment's caches from older builds, then control open pages, so the
  *   first online visit is enough. There is no `skipWaiting`: a new build waits until every page of
  *   the old one is closed, so an update never swaps assets under a game in progress
@@ -46,7 +49,11 @@ const SHELL_URLS = new Set([SCOPE, inScope(APP_SHELL)]);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    self.caches.open(CACHE_NAME).then((cache) => cache.addAll([...PRECACHED])),
+    self.caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        cache.addAll([...PRECACHED].map((url) => new self.Request(url, { cache: 'reload' }))),
+      ),
   );
 });
 
