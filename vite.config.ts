@@ -10,8 +10,8 @@ export default defineConfig({
   test: {
     coverage: {
       provider: 'v8',
-      include: ['src/core/**/*.ts'],
-      exclude: ['src/core/**/*.test.ts'],
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.test.ts', 'src/effects/testDoubleEffect.ts'],
       reporter: ['text', 'html', 'lcovonly'],
     },
   },

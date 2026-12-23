@@ -21,8 +21,13 @@ the process:
 
 ## Coverage and test results
 
-`npm run test:coverage` measures `src/core` and writes HTML and LCOV reports
-to `coverage/`. On pull requests and pushes to `main`, CI uploads LCOV to
+`npm run test:coverage` measures production TypeScript under `src/` and writes
+HTML and LCOV reports to `coverage/`. Codecov groups files by directory
+(`core`, `host`, `effects`, `i18n`) and counts the browser entry point
+(`src/main.ts`) under Host. Use the Core component for comparisons with
+the earlier core-only project totals.
+
+On pull requests and pushes to `main`, CI uploads LCOV to
 Codecov and JUnit XML for all Vitest suites to Codecov Test Analytics,
 including failed tests. Coverage checks and uploads are informational.
 Test failures still fail CI.

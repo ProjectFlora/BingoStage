@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isMilestoneRound, selectEffect } from './effectSelection';
+import { isMilestoneRound, previewNextEffect, selectEffect } from './effectSelection';
 import {
   createGameState,
   type DrawReason,
@@ -272,5 +272,74 @@ describe('isMilestoneRound', () => {
 
   it('is false when milestones are off', () => {
     expect(isMilestoneRound(game().settings, 10)).toBe(false);
+  });
+});
+
+describe('previewNextEffect', () => {
+  it('names the fixed effect and the next round', () => {
+    const state = withDraws(game({ fixedEffect: 'slot' }), 23, 'slot');
+    expect(previewNextEffect(state)).toEqual({ round: 24, reason: 'normal', effect: 'slot' });
+  });
+
+  it('returns no effect when random mode picks among several effects', () => {
+    expect(previewNextEffect(game(RANDOM_SETTINGS))).toEqual({
+      round: 1,
+      reason: 'normal',
+      effect: null,
+    });
+  });
+
+  it('names the only candidate in random mode', () => {
+    expect(previewNextEffect(game({ effectMode: 'random', enabledEffects: ['drum'] }))).toEqual({
+      round: 1,
+      reason: 'normal',
+      effect: 'drum',
+    });
+    // Two enabled effects: the previous one is skipped, so the other one is certain.
+    const state = withDraws(
+      game({ effectMode: 'random', enabledEffects: ['slot', 'drum'] }),
+      1,
+      'slot',
+    );
+    expect(previewNextEffect(state)).toEqual({ round: 2, reason: 'normal', effect: 'drum' });
+  });
+
+  it('names the milestone effect on a milestone round', () => {
+    const state = withDraws(game({ milestoneInterval: 5, milestoneEffect: 'fireworks' }), 4);
+    expect(previewNextEffect(state)).toEqual({
+      round: 5,
+      reason: 'milestone',
+      effect: 'fireworks',
+    });
+  });
+
+  it('names the reach effect when it is reserved, before a milestone', () => {
+    const state = setReachReserved(
+      withDraws(game({ milestoneInterval: 5, reachEffect: 'kusudama' }), 4),
+      true,
+    );
+    expect(previewNextEffect(state)).toEqual({ round: 5, reason: 'reach', effect: 'kusudama' });
+  });
+
+  it('agrees with selectEffect whenever it names an effect', () => {
+    const random = seeded(7);
+    let state = game({
+      ...RANDOM_SETTINGS,
+      milestoneInterval: 5,
+      enabledEffects: ['slot', 'drum'],
+    });
+    for (let round = 1; round <= 30; round++) {
+      if (round % 7 === 0) {
+        state = setReachReserved(state, true);
+      }
+      const preview = previewNextEffect(state);
+      const selection = selectEffect(state, random);
+      expect(preview.round).toBe(round);
+      expect(preview.reason).toBe(selection.reason);
+      if (preview.effect !== null) {
+        expect(preview.effect).toBe(selection.effect);
+      }
+      state = recordDraw(state, { number: round, label: null, timestamp: 0, ...selection });
+    }
   });
 });

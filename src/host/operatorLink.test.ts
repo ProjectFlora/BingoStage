@@ -111,6 +111,20 @@ describe('createOperatorLink', () => {
     ]);
   });
 
+  it('passes hello to listeners before it answers with the state', () => {
+    t.link.onMessage((message) => {
+      if (message.type === 'hello') {
+        t.link.send({ type: 'display-mode', payload: { mode: 'board' } });
+      }
+    });
+    t.link.open();
+    t.receive(hello);
+    expect(t.projection.posted.map((p) => (p.message as { type: string }).type)).toEqual([
+      'display-mode',
+      'state-sync',
+    ]);
+  });
+
   it('answers every hello, so a reloaded projection gets the state again', () => {
     t.link.open();
     t.receive(hello);
@@ -125,6 +139,30 @@ describe('createOperatorLink', () => {
       message: createMessage({ type: 'effect-stop-request', payload: { round: 1 } }),
       targetOrigin: ORIGIN,
     });
+  });
+
+  it('reads the state from a new source once it is handed to a new owner', () => {
+    // The single-screen mode opens the link with its own state and hands it to the operator
+    // window, which keeps the game from then on.
+    const handedOver = {
+      ...createGameState(),
+      history: [
+        { number: 7, label: null, round: 1, timestamp: 1, effect: 'basic', reason: 'normal' },
+      ],
+    } as const;
+    const syncOf = (state: unknown) => ({
+      message: createMessage({ type: 'state-sync', payload: { state } as never }),
+      targetOrigin: ORIGIN,
+    });
+    t.link.open();
+    t.link.setStateSource(() => handedOver);
+
+    t.link.syncState();
+    expect(t.projection.posted.at(-1)).toEqual(syncOf(handedOver));
+    // A reloaded projection window gets the new owner's state too.
+    t.receive(hello);
+    expect(t.projection.posted.at(-1)).toEqual(syncOf(handedOver));
+    expect(t.projection.posted).not.toContainEqual(syncOf(t.state));
   });
 
   it('passes valid projection messages to listeners', () => {
@@ -206,7 +244,7 @@ describe('createOperatorLink', () => {
           t.tick();
         },
       ],
-      ['a hello from a reloaded page', () => t.receive(hello)],
+      ['a hello from a reloaded page whose bye was lost', () => t.receive(hello)],
     ])('reports an effect interrupted by %s as settled, once', (_name, interrupt) => {
       t.link.send(effectStart);
       interrupt();
@@ -214,6 +252,17 @@ describe('createOperatorLink', () => {
       t.receive(bye);
       t.receive(hello);
       expect(settledReports()).toHaveLength(1);
+    });
+
+    it('does not report an effect sent while not connected as settled on the next hello', () => {
+      t.receive(bye);
+      // The page is reloading: the effect is lost before it starts, and the round still runs.
+      t.link.send(effectStart);
+      t.receive(hello);
+      expect(settledReports()).toEqual([]);
+      // Nothing stays pending for it either: only an effect sent again can be interrupted.
+      t.receive(bye);
+      expect(settledReports()).toEqual([]);
     });
 
     it('reports nothing extra after the effect settled normally', () => {

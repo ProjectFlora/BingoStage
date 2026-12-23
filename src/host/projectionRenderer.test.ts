@@ -143,7 +143,7 @@ describe('createProjectionRenderer', () => {
     expect(t.last().recent).toEqual([{ number: 9, label: 'B', latest: true }]);
   });
 
-  it('counts the effect draw at once, whether or not the state already records it', () => {
+  it('hides the effect draw until the stop request, whether or not the state records it', () => {
     const before = gameWith([[5, 'B']]);
     const after = gameWith([[47, 'G']], before);
 
@@ -157,7 +157,14 @@ describe('createProjectionRenderer', () => {
         t.renderer.render(sync(after));
         t.renderer.render(effectStart(2, 47, 'G'));
       }
+      expect(t.last().current).toBeNull();
+      expect(t.last().message).toBe(en.projectionDrawing);
+      expect(t.last().status).toBe('Round 1 · 74 left');
+      expect(t.last().recent).toEqual([{ number: 5, label: 'B', latest: true }]);
+
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 2 } });
       expect(t.last().current).toEqual({ number: 47, label: 'G' });
+      expect(t.last().message).toBe('');
       expect(t.last().status).toBe('Round 2 · 73 left');
       expect(t.last().recent).toEqual([
         { number: 47, label: 'G', latest: true },
@@ -166,13 +173,14 @@ describe('createProjectionRenderer', () => {
     }
   });
 
-  it('lands an effect on its number and keeps it through a state sync until it settles', () => {
+  it('shows a running draw through a state sync until it settles', () => {
     const t = setup();
     t.renderer.render(effectStart(1, 7, 'B'));
-    expect(t.last().current).toEqual({ number: 7, label: 'B' });
+    expect(t.last().current).toBeNull();
+    expect(t.last().message).toBe(en.projectionDrawing);
 
     t.renderer.render(sync(createGameState()));
-    expect(t.last().current).toEqual({ number: 7, label: 'B' });
+    expect(t.last().message).toBe(en.projectionDrawing);
 
     const shown = t.screens.length;
     t.renderer.render({ type: 'effect-stop-request', payload: { round: 2 } });
@@ -211,7 +219,8 @@ describe('createProjectionRenderer', () => {
   it('shows an effect that arrives before any state, without a status', () => {
     const t = setup();
     t.renderer.render(effectStart(1, 12, 'B'));
-    expect(t.last().current).toEqual({ number: 12, label: 'B' });
+    expect(t.last().current).toBeNull();
+    expect(t.last().message).toBe(en.projectionDrawing);
     expect(t.last().status).toBe('');
   });
 
@@ -299,11 +308,11 @@ describe('createProjectionRenderer', () => {
       expect(states(t.last())).toEqual({ 7: 'drawn', 42: 'latest' });
     });
 
-    it('shows a running effect as latest, and keeps it after it stops', () => {
+    it('marks a running draw only once it stops', () => {
       const t = setup();
       t.renderer.render(sync(gameWith([[7, 'B']])));
       t.renderer.render(effectStart(2, 42, 'N'));
-      expect(states(t.last())).toEqual({ 7: 'drawn', 42: 'latest' });
+      expect(states(t.last())).toEqual({ 7: 'latest' });
 
       // The state recording the draw can arrive before the effect stops.
       t.renderer.render(
@@ -314,7 +323,7 @@ describe('createProjectionRenderer', () => {
           ]),
         ),
       );
-      expect(states(t.last())).toEqual({ 7: 'drawn', 42: 'latest' });
+      expect(states(t.last())).toEqual({ 7: 'latest' });
 
       t.renderer.render({ type: 'effect-stop-request', payload: { round: 2 } });
       expect(states(t.last())).toEqual({ 7: 'drawn', 42: 'latest' });

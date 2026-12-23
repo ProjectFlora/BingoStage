@@ -43,7 +43,7 @@ jobs:
       - name: Test with coverage
         run: npm run test:coverage -- --reporter=default --reporter=junit --outputFile.junit=coverage/junit.xml
 
-      - name: Upload core coverage to Codecov
+      - name: Upload application coverage to Codecov
         continue-on-error: true
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:

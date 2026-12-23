@@ -4,6 +4,18 @@
  * Any user-facing text comes from `src/i18n/`.
  */
 export {
+  createSimpleEffect,
+  SIMPLE_LAND_MS,
+  simpleEffect,
+  type SimpleEffectDeps,
+} from './simple/simpleEffect';
+export {
+  createLotteryDrumEffect,
+  LOTTERY_DRUM_STOP_MS,
+  lotteryDrumEffect,
+  type LotteryDrumEffectDeps,
+} from './lotteryDrum/lotteryDrumEffect';
+export {
   createTestDoubleEffect,
   type TestDoubleCall,
   type TestDoubleEffect,
@@ -18,3 +30,4 @@ export type {
   EffectSounds,
   SoundCue,
 } from './types';
+export { EFFECTS, findEffect } from './registry';

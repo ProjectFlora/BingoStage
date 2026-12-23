@@ -3,13 +3,19 @@
  * commands, and tracks whether it is connected.
  *
  * The operator window is the single source of truth. Whenever the projection window says `hello`
- * (on its first load and on every reload), the link answers with the current state.
+ * (on its first load and on every reload), the link answers with the current state. Listeners get
+ * the `hello` before that `state-sync`, so they can first send a draw that is still running (see
+ * `DrawController.resumeMessages`) and keep its number hidden.
  *
  * Recovery: when the projection window goes away (`bye` on close or reload, or a close found by
  * polling), the link becomes not connected. An effect that was running in it can no longer
  * settle, so the link reports it as settled itself: the draw is already in the state, and the
  * next projection window shows the settled number from its `state-sync` instead of replaying the
- * effect.
+ * effect. A `hello` while still connected (a reload whose `bye` was lost) is handled the same way.
+ *
+ * An effect sent while not connected (to a window that is still loading) is not interrupted: it
+ * was lost before it started, and the round is still running. The first `hello` of that window
+ * does not settle it; its listeners send the round again instead.
  */
 import type { GameState } from '../core';
 import {
@@ -70,9 +76,16 @@ export interface OperatorLink {
   send(message: ToProjectionMessage): boolean;
   /** Sends the current state. */
   syncState(): boolean;
+  /**
+   * Replaces where the link reads the game state from, for a link handed to a new owner (the
+   * single-screen mode hands its link to the operator window, which keeps its own state). Every
+   * later `state-sync`, including the answer to a `hello`, reads the new source.
+   */
+  setStateSource(getState: () => GameState): void;
   onStatusChange(listener: (status: ConnectionStatus) => void): () => void;
   /**
-   * Receives valid messages from the projection window, such as `effect-settled`. An effect that
+   * Receives valid messages from the projection window, such as `effect-settled`. A `hello` comes
+   * before the `state-sync` that answers it, so a listener can send to the new page first. An effect that
    * was interrupted because the projection window closed or reloaded is also reported here, once,
    * as `effect-settled` for its round.
    */
@@ -90,6 +103,7 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
   let pollId: unknown = null;
   // The round of the effect sent to the projection window that has not settled yet.
   let pendingRound: number | null = null;
+  let getState = options.getState;
 
   function setStatus(next: ConnectionStatus): void {
     if (next === status) {
@@ -146,7 +160,7 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
   }
 
   function syncState(): boolean {
-    return send({ type: 'state-sync', payload: { state: options.getState() } });
+    return send({ type: 'state-sync', payload: { state: getState() } });
   }
 
   const removeListener = options.addMessageListener((event) => {
@@ -164,11 +178,20 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
     const message = result.message;
     switch (message.type) {
       case 'hello':
-        // A new page: an effect sent to the previous one will never settle there.
-        settleInterrupted();
+        if (status === 'connected') {
+          // A reloaded page whose `bye` never arrived: an effect sent to the previous page will
+          // never settle there.
+          settleInterrupted();
+        } else {
+          // The first hello of a page that was still loading: an effect sent to it was lost, but
+          // the round is still running. Listeners send it again (see `DrawController.resumeMessages`),
+          // which makes it pending once more.
+          pendingRound = null;
+        }
         setStatus('connected');
+        emit(message);
         syncState();
-        break;
+        return;
       case 'bye':
         setStatus('not-connected');
         settleInterrupted();
@@ -202,6 +225,9 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
     },
     send,
     syncState,
+    setStateSource(source) {
+      getState = source;
+    },
     onStatusChange(listener) {
       statusListeners.add(listener);
       return () => statusListeners.delete(listener);

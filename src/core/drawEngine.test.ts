@@ -254,3 +254,29 @@ describe('fairness smoke test', () => {
     }
   });
 });
+
+describe('createDrawEngine for a resumed game', () => {
+  it('never draws the numbers drawn before', () => {
+    const before = [5, 1, 9];
+    const engine = createDrawEngine(seeded(3), { min: 1, max: 10 }, before);
+    expect(engine.drawn()).toEqual(before);
+    expect(engine.remaining()).toEqual([2, 3, 4, 6, 7, 8, 10]);
+    const rest = drawAll(engine);
+    expect([...rest].sort((a, b) => a - b)).toEqual([2, 3, 4, 6, 7, 8, 10]);
+    expect(engine.drawn()).toEqual([...before, ...rest]);
+    expect(engine.isFinished()).toBe(true);
+  });
+
+  it('is finished at once when every number was drawn before', () => {
+    const engine = createDrawEngine(seeded(1), { min: 1, max: 3 }, [3, 1, 2]);
+    expect(engine.isFinished()).toBe(true);
+    expect(engine.draw()).toBeNull();
+  });
+
+  it('rejects numbers outside the pool and repeated numbers', () => {
+    expect(() => createDrawEngine(seeded(1), { min: 1, max: 10 }, [11])).toThrow(RangeError);
+    expect(() => createDrawEngine(seeded(1), { min: 1, max: 10 }, [0])).toThrow(RangeError);
+    expect(() => createDrawEngine(seeded(1), { min: 1, max: 10 }, [1.5])).toThrow(RangeError);
+    expect(() => createDrawEngine(seeded(1), { min: 1, max: 10 }, [2, 2])).toThrow(RangeError);
+  });
+});
