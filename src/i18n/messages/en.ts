@@ -80,8 +80,6 @@ export interface Messages {
   drawStart: string;
   /** The draw button while spinning: asks the effect to stop. */
   drawStop: string;
-  /** The accessible name of the draw status line. */
-  drawStatusLabel: string;
   /** The draw status: waiting for the operator, spinning, or revealing the number. */
   drawPhase: Record<'waiting' | 'spinning' | 'revealing', string>;
   /** Shown in place of the status when every number has been drawn. */
@@ -204,7 +202,6 @@ export const en: Messages = {
   operatorSettings: 'Settings',
   drawStart: 'Draw',
   drawStop: 'Stop',
-  drawStatusLabel: 'Draw status',
   drawPhase: { waiting: 'Waiting', spinning: 'Spinning', revealing: 'Revealing' },
   drawFinished: 'Every number has been drawn',
   nextEffect: (round, effect) => `Next (round ${round}): ${effect}`,

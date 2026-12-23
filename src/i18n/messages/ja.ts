@@ -56,7 +56,6 @@ export const ja: Messages = {
   operatorSettings: '設定',
   drawStart: '抽選',
   drawStop: 'ストップ',
-  drawStatusLabel: '抽選の状態',
   drawPhase: { waiting: '待機中', spinning: '回転中', revealing: '発表中' },
   drawFinished: 'すべての番号を抽選しました',
   nextEffect: (round, effect) => `次（第${round}回）: ${effect}`,

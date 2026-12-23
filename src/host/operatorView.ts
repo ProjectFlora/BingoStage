@@ -231,7 +231,6 @@ export function mountOperatorView(
   const drawButton = button(messages.drawStart, 'operator-draw');
   const drawStatus = element('p', 'operator-draw-status');
   drawStatus.setAttribute('role', 'status');
-  drawStatus.setAttribute('aria-label', messages.drawStatusLabel);
   const nextEffect = element('p', 'operator-next-effect');
 
   const reachButton = button(messages.reachReserve, 'operator-reach');
