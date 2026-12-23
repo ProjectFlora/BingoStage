@@ -1,0 +1,259 @@
+/*
+ * The Lottery drum (garagara) effect. It sizes itself from its container, so it fits any slot the
+ * host gives it. Only `transform` and `opacity` are animated. The phase durations and delays read
+ * the custom properties `lotteryDrumEffect.ts` sets on the root from its exported constants; the
+ * fallbacks here match those constants. The spin period (1600ms) matches LOTTERY_DRUM_SPIN_MS.
+ */
+.lottery-drum {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  /* The landing starts larger than the slot; keep it inside the container. */
+  overflow: hidden;
+  color: var(--text, #ffffff);
+}
+
+/* The stage, the ball, and the result stack in the same cell; the result is last, on top. */
+.lottery-drum > * {
+  grid-area: 1 / 1;
+}
+
+.lottery-drum [hidden] {
+  display: none;
+}
+
+/*
+ * The stage fades out while the result lands, so the number reads cleanly. The ball is a separate
+ * element and stays.
+ */
+.lottery-drum--stopping .lottery-drum-stage {
+  animation: lottery-drum-stage-fade 600ms ease var(--lottery-drum-result-delay-ms, 1200ms) both;
+}
+
+@keyframes lottery-drum-stage-fade {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+.lottery-drum-stage {
+  display: grid;
+  place-items: center;
+}
+
+/* The octagonal drum: eight facets, clipped to an octagon, spinning for the whole suspense. */
+.lottery-drum-shell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64cqmin;
+  height: 64cqmin;
+  clip-path: polygon(
+    29.3% 0,
+    70.7% 0,
+    100% 29.3%,
+    100% 70.7%,
+    70.7% 100%,
+    29.3% 100%,
+    0 70.7%,
+    0 29.3%
+  );
+  background:
+    radial-gradient(circle at 50% 38%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 55%),
+    conic-gradient(
+      #39404f 0deg 45deg,
+      #2b3140 45deg 90deg,
+      #39404f 90deg 135deg,
+      #2b3140 135deg 180deg,
+      #39404f 180deg 225deg,
+      #2b3140 225deg 270deg,
+      #39404f 270deg 315deg,
+      #2b3140 315deg 360deg
+    );
+  animation: lottery-drum-spin 1600ms linear infinite;
+}
+
+@keyframes lottery-drum-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/*
+ * On the stop, the infinite spin is replaced by a deceleration that continues from the exact
+ * angle the effect computed for the moment of the stop (`--lottery-drum-angle`), so there is no
+ * jump at the switch.
+ */
+.lottery-drum--stopping .lottery-drum-shell {
+  animation: lottery-drum-slow-down var(--lottery-drum-slow-ms, 900ms)
+    cubic-bezier(0.15, 0.6, 0.2, 1) forwards;
+}
+
+@keyframes lottery-drum-slow-down {
+  from {
+    transform: rotate(var(--lottery-drum-angle, 0deg));
+  }
+
+  to {
+    transform: rotate(calc(var(--lottery-drum-angle, 0deg) + 540deg));
+  }
+}
+
+/* The beads inside the drum jiggle while it spins, and stand still once the stop is requested. */
+.lottery-drum-bead {
+  position: absolute;
+  width: 8cqmin;
+  height: 8cqmin;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff, #c9d3df 60%, #93a1b3);
+  animation: lottery-drum-bead-jiggle 900ms ease-in-out infinite;
+}
+
+.lottery-drum-bead:nth-child(1) {
+  top: 16%;
+  left: 20%;
+}
+
+.lottery-drum-bead:nth-child(2) {
+  top: 22%;
+  left: 58%;
+  animation-delay: 0.3s;
+}
+
+.lottery-drum-bead:nth-child(3) {
+  top: 56%;
+  left: 38%;
+  animation-delay: 0.6s;
+}
+
+@keyframes lottery-drum-bead-jiggle {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+
+  30% {
+    transform: translate(1.5cqmin, -2cqmin);
+  }
+
+  60% {
+    transform: translate(-1.5cqmin, 1.5cqmin);
+  }
+}
+
+.lottery-drum--stopping .lottery-drum-bead {
+  animation: none;
+}
+
+/*
+ * The escaping ball: it appears at the bottom of the drum, rolls out to the center, and grows
+ * until the result lands on top of it. Invisible until the stop sequence starts.
+ */
+.lottery-drum-ball {
+  width: 12cqmin;
+  height: 12cqmin;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff8e1, #ffd23f 55%, #d9a400);
+  opacity: 0;
+}
+
+.lottery-drum--stopping .lottery-drum-ball {
+  animation: lottery-drum-ball-out var(--lottery-drum-ball-ms, 800ms)
+    cubic-bezier(0.35, 0.8, 0.4, 1) var(--lottery-drum-ball-delay-ms, 400ms) both;
+}
+
+@keyframes lottery-drum-ball-out {
+  0% {
+    opacity: 0;
+    transform: translate(0, 26cqmin) scale(0.5);
+  }
+
+  20% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(3.6);
+  }
+}
+
+.lottery-drum-result {
+  display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4cqmin;
+}
+
+.lottery-drum-result--landing {
+  animation: lottery-drum-land var(--lottery-drum-result-ms, 600ms) cubic-bezier(0.2, 0.8, 0.3, 1)
+    var(--lottery-drum-result-delay-ms, 1200ms) both;
+}
+
+/* From about 1.8x down to 1x, with a slight overshoot below 1x before it settles, as in Simple. */
+@keyframes lottery-drum-land {
+  0% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+
+  70% {
+    opacity: 1;
+    transform: scale(0.94);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/*
+ * At most 60cqmin, and small enough that every digit fits the slot's width, as in Simple: with
+ * tabular figures a digit is at most about 0.62em wide, so `--lottery-drum-digits` digits fit in
+ * 148cqi / digits (92% of the width).
+ */
+.lottery-drum-number {
+  font-size: min(60cqmin, calc(148cqi / var(--lottery-drum-digits, 2)));
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  /* Digits have no descenders. With 1, a label wrapped above still fits: 34 + 4 + 60 <= 100cqmin. */
+  line-height: 1;
+}
+
+.lottery-drum-label {
+  padding: 0.08em 0.3em;
+  border-radius: 0.18em;
+  background: var(--accent, #ffd23f);
+  color: var(--on-accent, #111111);
+  font-size: 25cqmin;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+/* Reduced motion: a still drum, and the result appears at once. */
+.lottery-drum--reduced .lottery-drum-shell,
+.lottery-drum--reduced .lottery-drum-bead {
+  animation: none;
+}
+
+.lottery-drum--reduced .lottery-drum-stage {
+  opacity: 0.6;
+}
+
+.lottery-drum--reduced .lottery-drum-result--landing {
+  animation: none;
+}
