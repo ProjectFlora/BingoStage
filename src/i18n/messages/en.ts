@@ -34,6 +34,27 @@ export interface Messages {
   singleDraw: string;
   /** The single-screen toolbar's button that leaves single-screen mode for two windows. */
   singleBackToTwoScreens: string;
+  /** The startup screen's note that the app needs no network. */
+  startupOffline: string;
+  /**
+   * The startup screen's line of the saved game's progress: rounds drawn, the last drawn number
+   * (or none yet), and when the game was saved.
+   */
+  startupProgress: (rounds: number, lastNumber: number | null, savedAt: string) => string;
+  /** The startup screen's button that continues the saved game. */
+  startupResume: string;
+  /** The startup screen's button that discards the saved game and starts a new one. */
+  startupStartNew: string;
+  /** The startup screen's button that starts a new game when none is saved. */
+  startupStart: string;
+  /** The startup screen's button that starts in single-screen mode. */
+  startupStartSingle: string;
+  /** The startup screen's note about the projection window that opens next. */
+  startupProjectionHint: string;
+  /** Shown when the saved game could not be read and was discarded. */
+  startupResetNotice: string;
+  /** Shown beside the reset notice when a copy of the unreadable data was kept. */
+  startupResetBackedUp: string;
 }
 
 export const en: Messages = {
@@ -54,4 +75,17 @@ export const en: Messages = {
   singleWindowTitle: 'BingoStage – Single screen',
   singleDraw: 'Draw',
   singleBackToTwoScreens: 'Back to two screens',
+  startupOffline: 'Works offline',
+  startupProgress: (rounds, lastNumber, savedAt) =>
+    rounds === 0
+      ? `No numbers drawn yet · saved ${savedAt}`
+      : `Round ${rounds} · last number ${lastNumber} · saved ${savedAt}`,
+  startupResume: 'Resume',
+  startupStartNew: 'Start new',
+  startupStart: 'Start',
+  startupStartSingle: 'Start in single-screen mode',
+  startupProjectionHint:
+    'The projection window opens next. Move it to the projector and press F to make it fullscreen.',
+  startupResetNotice: 'The saved game could not be read and was discarded.',
+  startupResetBackedUp: 'A copy of the data was kept.',
 };
