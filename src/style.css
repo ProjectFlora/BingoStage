@@ -300,12 +300,15 @@ body {
   grid-auto-rows: minmax(0, 1fr);
 }
 
-/* The full-screen board: the main column gives way and each label becomes a row. */
+/*
+ * The full-screen board: the main column gives way and each label becomes a row. The single-screen
+ * window has no board, so it keeps the main column in every display mode.
+ */
 .projection[data-display-mode='board'] {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.projection[data-display-mode='board'] .projection-main {
+.projection:not(.single)[data-display-mode='board'] .projection-main {
   display: none;
 }
 
