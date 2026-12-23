@@ -4,76 +4,65 @@
  * second display fails.
  *
  * The window owns the game state itself, like the operator window, and drives the projection
- * renderer directly, so no second window and no window messaging are involved. "Back to two
+ * renderer directly with the same draw controller, so no second window and no window messaging
+ * are involved. The draw button starts a draw and stops it, and each draw plays its sounds and is
+ * saved. "Back to two
  * screens" opens the projection window through a new operator link and swaps this page to the
  * operator screen in place, keeping the same state.
  */
-import {
-  createCryptoRandomSource,
-  createDrawEngine,
-  createGameState,
-  recordDraw,
-  remainingCount,
-  setDisplayMode,
-  type DrawEngine,
-  type GameState,
-} from '../core';
+import { createGameState, type GameState } from '../core';
 import type { Messages } from '../i18n';
-import { createOperatorLink } from './operatorLink';
+import { createProjectionWindowLink, mountOperatorView } from './operatorView';
 import { createProjectionDom } from './projectionDom';
 import { createProjectionRenderer } from './projectionRenderer';
-import { type DisplayModeControl, mountOperatorScreen } from './operatorView';
+import {
+  applySoundSettings,
+  createSessionDrawController,
+  saveGame,
+  type SessionServices,
+} from './session';
 import { createAutoHide } from './toolbarAutoHide';
-import { PROJECTION_VIEW } from './views';
 
 /** How long the toolbar stays visible without input, in milliseconds. */
 export const TOOLBAR_HIDE_DELAY_MS = 3000;
 
-/** The result of one draw: the new state, and the drawn number, or `null` when none was drawn. */
-export interface DrawOutcome {
-  readonly state: GameState;
-  readonly number: number | null;
-}
-
-/**
- * Draws the next number with the engine and records it as the next round. There are no effect
- * animations yet, so the draw lands at once; when the pool is exhausted the state is untouched.
- */
-export function performDraw(state: GameState, engine: DrawEngine, now: () => number): DrawOutcome {
-  const number = engine.draw();
-  if (number === null) {
-    return { state, number: null };
-  }
-  return {
-    state: recordDraw(state, {
-      number,
-      label: engine.labelOf(number),
-      timestamp: now(),
-      effect: state.settings.fixedEffect,
-      reason: 'normal',
-    }),
-    number,
-  };
-}
-
-export function mountSingleView(root: HTMLElement, messages: Messages, state?: GameState): void {
+export function mountSingleView(
+  root: HTMLElement,
+  messages: Messages,
+  services: SessionServices,
+  state?: GameState,
+): void {
   document.title = messages.singleWindowTitle;
   root.classList.add('projection', 'single');
 
   // This window is the single source of truth for the game, like the operator window. The given
   // state is the one the startup screen chose; a new game otherwise.
   let gameState = state ?? createGameState();
-  const engine = createDrawEngine(createCryptoRandomSource(crypto), gameState.pool);
 
   const dom = createProjectionDom(root, messages);
+  // The renderer stands in for the projection window: it gets the same messages, and settles a
+  // draw as soon as it is asked to stop.
   const renderer = createProjectionRenderer({
     messages,
     show: dom.show,
     onDisplayMode: dom.setDisplayMode,
-    // No effect animations yet, so no effect ever needs settling.
-    settle: () => {},
+    settle: (round) => controller.settled(round),
   });
   const syncState = () => renderer.render({ type: 'state-sync', payload: { state: gameState } });
+  const controller = createSessionDrawController(services, {
+    getState: () => gameState,
+    setState: (next) => {
+      gameState = next;
+      // A failed save cannot be shown on the projected screen; the operator screen shows it.
+      saveGame(services, next);
+      syncState();
+    },
+    send: (message) => {
+      renderer.render(message);
+      return true;
+    },
+  });
+  applySoundSettings(services.sound, gameState.settings);
   syncState();
 
   const drawButton = document.createElement('button');
@@ -101,19 +90,15 @@ export function mountSingleView(root: HTMLElement, messages: Messages, state?: G
   root.append(blocked);
 
   const updateDrawButton = () => {
-    drawButton.disabled = remainingCount(gameState) === 0;
+    const phase = controller.phase;
+    drawButton.textContent = phase === 'waiting' ? messages.singleDraw : messages.drawStop;
+    drawButton.disabled = phase === 'revealing' || (phase === 'waiting' && !controller.canDraw);
+    backButton.disabled = phase !== 'waiting';
   };
+  controller.onChange(updateDrawButton);
   updateDrawButton();
 
-  const draw = () => {
-    const outcome = performDraw(gameState, engine, () => Date.now());
-    if (outcome.number === null) {
-      return;
-    }
-    gameState = outcome.state;
-    syncState();
-    updateDrawButton();
-  };
+  const draw = () => controller.press();
   drawButton.addEventListener('click', draw);
 
   const autoHide = createAutoHide({
@@ -165,19 +150,10 @@ export function mountSingleView(root: HTMLElement, messages: Messages, state?: G
   toolbar.addEventListener('focusout', onFocusOut);
 
   const backToTwoScreens = () => {
-    const link = createOperatorLink({
-      origin: window.location.origin,
-      projectionUrl: new URL(`?view=${PROJECTION_VIEW}`, window.location.href).href,
-      openWindow: (url, name) => window.open(url, name),
-      addMessageListener: (listener) => {
-        window.addEventListener('message', listener);
-        return () => window.removeEventListener('message', listener);
-      },
-      getState: () => gameState,
-      logger: console,
-      setInterval: (callback, ms) => window.setInterval(callback, ms),
-      clearInterval: (id) => window.clearInterval(id as number),
-    });
+    if (controller.phase !== 'waiting') {
+      return;
+    }
+    const link = createProjectionWindowLink(() => gameState);
     if (link.open() === 'blocked') {
       // The link listens for projection messages from construction; drop it so a blocked retry
       // does not leave a listener behind.
@@ -190,23 +166,13 @@ export function mountSingleView(root: HTMLElement, messages: Messages, state?: G
     window.removeEventListener('keydown', onKeyDown);
     toolbar.removeEventListener('focusout', onFocusOut);
     autoHide.dispose();
+    controller.dispose();
     dom.dispose();
-    // Drop the projection layout so the operator screen is not laid out as projection grid items,
-    // and give the tab back its operator title.
+    // Drop the projection layout so the operator screen is not laid out as projection grid items.
     root.classList.remove('projection', 'single');
     root.style.removeProperty('--digits');
     delete root.dataset.displayMode;
-    document.title = messages.appName;
-    // The display mode toggle of the operator screen: this window owns the game state, so it
-    // records the new mode itself and tells the projection window.
-    const display: DisplayModeControl = {
-      getDisplayMode: () => gameState.displayMode,
-      setDisplayMode: (mode) => {
-        gameState = setDisplayMode(gameState, mode);
-        link.send({ type: 'display-mode', payload: { mode } });
-      },
-    };
-    mountOperatorScreen(root, messages, link, display);
+    mountOperatorView(root, messages, services, gameState, link);
   };
   backButton.addEventListener('click', backToTwoScreens);
 }

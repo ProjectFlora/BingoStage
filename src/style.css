@@ -450,3 +450,191 @@ body {
   padding: 0.5rem 1.25rem;
   font-size: 1rem;
 }
+
+/*
+ * Operator screen (#13): the laptop screen. A header, then the preview and the draw control side
+ * by side, the settings, and the history. It wraps to one column on narrow windows.
+ */
+.operator {
+  box-sizing: border-box;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+.operator-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.operator-title {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.operator-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.operator-header-actions .connection-status {
+  margin: 0 0.5rem 0 0;
+}
+
+.operator button,
+.operator select,
+.operator input {
+  font: inherit;
+}
+
+.operator button {
+  padding: 0.4rem 0.9rem;
+}
+
+.operator-main {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem 1.5rem;
+  margin-top: 1rem;
+}
+
+/* The preview frame renders a 1280x720 projection and scales it into a 16:9 box. */
+.operator-preview {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 0.5rem;
+  background: #000;
+}
+
+.operator-preview-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1280px;
+  height: 720px;
+  border: 0;
+  transform: scale(var(--preview-scale, 0.3));
+  transform-origin: top left;
+  pointer-events: none;
+}
+
+.operator-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.operator .operator-draw {
+  min-width: 12rem;
+  padding: 1rem 2.5rem;
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.operator-draw[data-phase='spinning'] {
+  outline: 3px solid #d97706;
+}
+
+.operator-draw-status {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.operator-next-effect,
+.operator-reach-note {
+  margin: 0;
+}
+
+.operator-reach-row,
+.operator-game-actions,
+.operator-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.operator-reach[aria-pressed='true'] {
+  background: #d97706;
+  color: #fff;
+  font-weight: 700;
+}
+
+.operator-reach-note {
+  font-weight: 600;
+}
+
+.operator-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.operator-settings h2,
+.operator-history-section h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.15rem;
+}
+
+.operator-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.operator-field-label {
+  min-width: 12rem;
+}
+
+.operator-check .operator-field-label {
+  min-width: 0;
+  order: 1;
+}
+
+.operator-random-effects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.operator-history-section {
+  grid-column: 1 / -1;
+}
+
+.operator-history {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.operator-history th,
+.operator-history td {
+  padding: 0.3rem 0.6rem;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  text-align: left;
+}
+
+.operator-history tr[data-reason='milestone'] {
+  background: color-mix(in srgb, #2563eb 20%, transparent);
+}
+
+.operator-history tr[data-reason='reach'] {
+  background: color-mix(in srgb, #d97706 25%, transparent);
+}
+
+.operator-dialog-actions {
+  justify-content: flex-end;
+}
+
+.operator [hidden] {
+  display: none;
+}

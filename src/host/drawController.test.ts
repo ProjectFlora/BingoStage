@@ -120,6 +120,13 @@ describe('createDrawController', () => {
     expect(h.cues).toEqual(['loop:roll']);
   });
 
+  it('records the column label of the drawn number', () => {
+    const h = harness({ state: createGameState({ settings: { minSpinMs: 0 } }) });
+    h.controller.press();
+    // A source that always returns 0 draws the first remaining number: 1, in column B.
+    expect(h.state().history[0]).toMatchObject({ number: 1, label: 'B' });
+  });
+
   it('stops on the second press and ends the round when it settles', () => {
     const h = harness({ settings: { minSpinMs: 0 } });
     h.controller.press();
