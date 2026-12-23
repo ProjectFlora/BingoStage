@@ -77,7 +77,10 @@ export function createSimpleEffect(deps: SimpleEffectDeps = DEFAULT_DEPS): Effec
           // Show exactly the result the draw engine decided.
           label.textContent = result.label ?? '';
           label.hidden = result.label === null;
-          number.textContent = String(result.number);
+          const digits = String(result.number);
+          number.textContent = digits;
+          // The CSS sizes the number from its digit count, so a long number still fits the slot.
+          number.style.setProperty('--simple-digits', String(digits.length));
           dots.hidden = true;
           shown.hidden = false;
           if (reducedMotion) {

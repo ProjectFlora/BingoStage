@@ -85,10 +85,17 @@
   }
 }
 
+/*
+ * At most 60cqmin, and small enough that every digit fits the slot's width: with tabular figures a
+ * digit is at most about 0.62em wide, so `--simple-digits` digits fit in 148cqi / digits (92% of
+ * the width). A 4-digit number in a square slot is about 37cqi, not 60cqmin.
+ */
 .simple-number {
-  font-size: 60cqmin;
+  font-size: min(60cqmin, calc(148cqi / var(--simple-digits, 2)));
+  font-variant-numeric: tabular-nums;
   font-weight: 800;
-  line-height: 1.1;
+  /* Digits have no descenders. With 1, a label wrapped above still fits: 34 + 4 + 60 <= 100cqmin. */
+  line-height: 1;
 }
 
 .simple-label {

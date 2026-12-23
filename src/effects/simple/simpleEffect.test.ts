@@ -170,6 +170,20 @@ describe('simpleEffect', () => {
     expect(container.find('simple-label').textContent).toBe('');
   });
 
+  it('passes the digit count to the CSS, so long numbers are sized to fit the slot', () => {
+    for (const [value, digits] of [
+      [7, '1'],
+      [47, '2'],
+      [100, '3'],
+      [2000, '4'],
+    ] as const) {
+      const { container, effect } = setup(true);
+      effect.start();
+      stop(effect, { number: value, label: null, reason: 'normal' });
+      expect(container.find('simple-number').styles.get('--simple-digits')).toBe(digits);
+    }
+  });
+
   it('with reduced motion, keeps the dots still and shows the result at once', async () => {
     const { timers, container, effect } = setup(true);
     effect.start();
