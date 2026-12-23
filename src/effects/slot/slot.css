@@ -1,7 +1,7 @@
 /*
  * The Slot effect. It sizes itself from its container, like the Simple effect, so it fits any
- * slot the host gives it. Only `transform` and `opacity` are animated. The durations and delays
- * come from custom properties the effect sets from its constants; the fallbacks mirror them.
+ * slot the host gives it. Only `transform` and `opacity` are animated. The landing duration and
+ * easing come from custom properties the effect sets per strip; the fallbacks mirror them.
  */
 .slot {
   container-type: size;
@@ -53,13 +53,17 @@
 }
 
 /*
- * Landing: decelerate from the frozen scroll position into the digit's cell. The delay differs
- * per reel (the effect sets it per strip), so the tens reel stops first and the ones reel
- * follows. No overshoot: the window must rest exactly on its digit.
+ * Landing: decelerate from the frozen scroll position into the digit's cell. Both reels start
+ * decelerating together when the stop arrives; the ones reel's deceleration runs longer (the
+ * effect sets the duration per strip), so it stops after the tens reel. The easing is
+ * cubic-bezier(x1, 1, 1, 1) with x1 set per strip by the effect: the family's initial slope is
+ * 1 / x1 times the average speed (travel / duration), which the effect sets to exactly the
+ * suspense spin speed (one cell per SLOT_TICK_MS = 25 cells/s), so pressing Stop never speeds a
+ * reel up. Its speed then decreases monotonically to rest, and the progress never passes 1: no
+ * overshoot, the window rests exactly on its digit.
  */
 .slot-strip--landing {
-  transition: transform var(--slot-reel-ms, 700ms) cubic-bezier(0.2, 0.8, 0.3, 1)
-    var(--slot-reel-delay, 0ms);
+  transition: transform var(--slot-reel-ms, 1000ms) cubic-bezier(var(--slot-ease-x1, 0.5), 1, 1, 1);
 }
 
 .slot-result {

@@ -4,10 +4,10 @@ import type { EffectInstance, EffectResult } from '../types';
 import {
   createSlotEffect,
   SLOT_LAND_MS,
-  SLOT_ONES_DELAY_MS,
-  SLOT_REEL_LAND_MS,
+  SLOT_ONES_LAND_MS,
   SLOT_SPIN_CELLS,
   SLOT_STRIP_CELLS,
+  SLOT_TENS_LAND_MS,
   SLOT_TICK_MS,
   slotEffect,
 } from './slotEffect';
@@ -225,20 +225,23 @@ describe('slotEffect', () => {
     const onesTarget = offsetOf(ones.style.transform);
     expect(tensTarget % 10).toBe(4);
     expect(onesTarget % 10).toBe(7);
-    expect(tensTarget - tensAtStop).toBeGreaterThanOrEqual(20);
-    expect(onesTarget - onesAtStop).toBeGreaterThanOrEqual(20);
+    expect(tensTarget - tensAtStop).toBeGreaterThanOrEqual(10);
+    expect(onesTarget - onesAtStop).toBeGreaterThanOrEqual(10);
     expect(tensTarget).toBeLessThan(SLOT_STRIP_CELLS);
     expect(onesTarget).toBeLessThan(SLOT_STRIP_CELLS);
-    expect(tens.style.transform).toBe(transformAt(24));
-    expect(ones.style.transform).toBe(transformAt(37));
+    expect(tens.style.transform).toBe(transformAt(14));
+    expect(ones.style.transform).toBe(transformAt(27));
     expect(tens.className).toContain('slot-strip--landing');
     expect(ones.className).toContain('slot-strip--landing');
-    // The tens reel decelerates without delay; the ones reel follows, so it stops later.
-    expect(tens.styles.get('--slot-reel-delay')).toBe('0ms');
-    expect(ones.styles.get('--slot-reel-delay')).toBe(`${SLOT_ONES_DELAY_MS}ms`);
-    expect(container.find('slot').styles.get('--slot-reel-ms')).toBe(`${SLOT_REEL_LAND_MS}ms`);
+    // Both reels start decelerating together (no delay); the tens reel stops first because its
+    // deceleration is shorter, the ones reel follows with its longer one.
+    expect(tens.styles.get('--slot-reel-delay')).toBeUndefined();
+    expect(ones.styles.get('--slot-reel-delay')).toBeUndefined();
+    expect(tens.styles.get('--slot-reel-ms')).toBe(`${SLOT_TENS_LAND_MS}ms`);
+    expect(ones.styles.get('--slot-reel-ms')).toBe(`${SLOT_ONES_LAND_MS}ms`);
+    // The badge and the flash follow the ones reel, the last to land.
     expect(container.find('slot').styles.get('--slot-reveal-delay-ms')).toBe(
-      `${SLOT_REEL_LAND_MS + SLOT_ONES_DELAY_MS}ms`,
+      `${SLOT_ONES_LAND_MS}ms`,
     );
 
     // The result shows: the badge pops in, the number is announced, the stage flashes.
@@ -257,12 +260,74 @@ describe('slotEffect', () => {
     timers.advance(SLOT_LAND_MS - 1);
     await flush();
     expect(state.settled).toBe(false);
-    expect(tens.style.transform).toBe(transformAt(24));
+    expect(tens.style.transform).toBe(transformAt(14));
 
     timers.advance(1);
     await flush();
     expect(state.settled).toBe(true);
     expect(timers.pending).toBe(0);
+  });
+
+  it('starts each landing at the suspense spin speed and only slows down from there', () => {
+    // The suspense scrolls one cell per tick, 25 cells/s on average. Pressing Stop must not make
+    // the reels burst faster: each landing easing cubic-bezier(x1, 1, 1, 1) starts at an initial
+    // slope of 1 / x1 times the average speed (travel / duration), which has to equal the
+    // suspense speed exactly, and then decreases monotonically to rest.
+    const { timers, container, effect } = setup();
+    effect.start();
+    for (let i = 0; i < 3; i++) {
+      timers.advance(SLOT_TICK_MS);
+    }
+    const suspenseSpeed = 1000 / SLOT_TICK_MS;
+    expect(suspenseSpeed).toBe(25);
+
+    const tens = stripOf(container, 'slot-reel--tens');
+    const ones = stripOf(container, 'slot-reel--ones');
+    const tensAtStop = offsetOf(tens.style.transform);
+    const onesAtStop = offsetOf(ones.style.transform);
+    stop(effect, { number: 47, label: 'G', reason: 'normal' });
+
+    for (const [strip, atStop, durationMs] of [
+      [tens, tensAtStop, SLOT_TENS_LAND_MS],
+      [ones, onesAtStop, SLOT_ONES_LAND_MS],
+    ] as const) {
+      const travel = offsetOf(strip.style.transform) - atStop;
+      const x1 = Number.parseFloat(strip.styles.get('--slot-ease-x1') ?? '');
+      expect(x1).toBeGreaterThan(0);
+      expect(x1).toBeLessThan(1);
+      // The initial slope of cubic-bezier(x1, 1, 1, 1) is y1 / x1 with y1 = 1, so 1 / x1.
+      const initialSpeed = (1 / x1) * (travel / (durationMs / 1000));
+      expect(initialSpeed).toBeCloseTo(suspenseSpeed, 9);
+
+      // The family's speed at normalized progress u is (1 - u) / (x1 + (2 - 3 * x1) * u):
+      // strictly decreasing for any x1 in (0, 1), from 1 / x1 down to rest at u = 1, so the
+      // reel only slows down from the moment of the stop.
+      const speedAt = (u: number) => (1 - u) / (x1 + (2 - 3 * x1) * u);
+      let previous = speedAt(0);
+      for (let i = 1; i <= 100; i++) {
+        const current = speedAt(i / 100);
+        expect(current).toBeLessThan(previous);
+        previous = current;
+      }
+      expect(speedAt(1)).toBe(0);
+    }
+  });
+
+  it('starts both landings together and stops the tens reel before the ones reel', () => {
+    // The ones reel used to wait 200 ms before its landing started, which read as freezing and
+    // then spinning again. Both landings now start at the stop; the tens reel stops first
+    // because its deceleration is shorter, and the ones reel's longer deceleration stops later.
+    const { container, effect } = setup();
+    effect.start();
+    stop(effect, { number: 47, label: 'G', reason: 'normal' });
+
+    const tens = stripOf(container, 'slot-reel--tens');
+    const ones = stripOf(container, 'slot-reel--ones');
+    expect(tens.styles.get('--slot-reel-ms')).toBe(`${SLOT_TENS_LAND_MS}ms`);
+    expect(ones.styles.get('--slot-reel-ms')).toBe(`${SLOT_ONES_LAND_MS}ms`);
+    expect(SLOT_TENS_LAND_MS).toBeLessThan(SLOT_ONES_LAND_MS);
+    expect(tens.styles.get('--slot-reel-delay')).toBeUndefined();
+    expect(ones.styles.get('--slot-reel-delay')).toBeUndefined();
   });
 
   it('lands a single-digit number with a leading zero on the tens reel', () => {

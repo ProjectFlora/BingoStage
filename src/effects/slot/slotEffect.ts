@@ -1,14 +1,17 @@
 /**
  * The Slot effect: two digit reels scroll during the suspense, then decelerate to a stop one
- * after the other (the tens reel first, the ones reel slightly later), the label badge pops in,
- * and the stage flashes briefly. See `docs/effects.md` for the effect interface.
+ * after the other (both start decelerating together; the tens reel's shorter deceleration stops
+ * first and the ones reel's longer one stops later), the label badge pops in, and the stage
+ * flashes briefly. See `docs/effects.md` for the effect interface.
  *
  * - Suspense: each reel scrolls one digit cell per tick, wrapped by the periodic strip, so it can
  *   run indefinitely. The drum roll loops through the host's `loop` cue
  * - Stop: the effect knows each reel's exact offset, so it freezes the scroll there and lets a
  *   CSS `transform` transition decelerate into the target digit: seamless start, exact landing.
- *   The stop settles when the badge pop and the stage flash end, after {@link SLOT_LAND_MS}, on a
- *   timer rather than `animationend`, which never fires in a hidden tab
+ *   Each reel's easing starts at exactly the suspense spin speed and only decreases from there,
+ *   so pressing Stop never speeds the reels up (see {@link landingEaseX1}). The stop settles
+ *   when the badge pop and the stage flash end, after {@link SLOT_LAND_MS}, on a timer rather
+ *   than `animationend`, which never fires in a hidden tab
  * - Numbers above 99 cannot fit two reels, so they land on a plain number display at once instead
  *   of a wrong or partial number
  * - Reduced motion: two still, empty reel frames; the plain number at once
@@ -17,12 +20,18 @@
 import './slot.css';
 import type { EffectDefinition, EffectResult } from '../types';
 
-/** How long the whole stop takes until the effect has settled, in milliseconds. */
-export const SLOT_LAND_MS = 1200;
-/** How long one reel's deceleration takes, in milliseconds. */
-export const SLOT_REEL_LAND_MS = 700;
-/** How much later the ones reel starts decelerating, in milliseconds, so that it stops after the tens reel. */
-export const SLOT_ONES_DELAY_MS = 200;
+/**
+ * How long the whole stop takes until the effect has settled, in milliseconds: the ones reel
+ * lands after {@link SLOT_ONES_LAND_MS}, and the stage flash that follows it ends 300 ms later.
+ */
+export const SLOT_LAND_MS = 1500;
+/** How long the tens reel's deceleration takes, in milliseconds. */
+export const SLOT_TENS_LAND_MS = 1000;
+/**
+ * How long the ones reel's deceleration takes, in milliseconds. Both reels start decelerating
+ * together, so the longer ones deceleration is what makes the ones reel stop after the tens reel.
+ */
+export const SLOT_ONES_LAND_MS = 1200;
 /** How long the suspense scroll waits between two digit steps, in milliseconds. */
 export const SLOT_TICK_MS = 40;
 /** The digits of one reel strip: `0` to `9` repeated this many times, so the wrap is seamless. */
@@ -36,8 +45,24 @@ const SLOT_BADGE_MS = 250;
 const SLOT_FLASH_MS = 300;
 /** The ones reel starts a few cells ahead, so the two reels do not scroll in lockstep. */
 const ONES_START_OFFSET = 7;
-/** The cells a reel always travels while decelerating into its digit, so the stop reads as a spin-down. */
-const LANDING_MIN_TRAVEL = 20;
+/**
+ * The cells a reel always travels while decelerating into its digit, so the stop reads as a
+ * spin-down. With the 0 to 9 cells of forward run to the digit, a landing travels 10 to 19
+ * cells: enough runway to read as deceleration, short enough that the easing can start at the
+ * suspense speed (see {@link landingEaseX1}).
+ */
+const LANDING_MIN_TRAVEL = 10;
+
+/**
+ * The `x1` control point of the landing easing `cubic-bezier(x1, 1, 1, 1)` for a reel that
+ * travels `travel` cells over `durationMs`. The family's initial slope is `1 / x1` times the
+ * average speed, and its speed decreases monotonically to rest with no overshoot; setting
+ * `x1 = SLOT_TICK_MS * travel / durationMs` makes the initial speed exactly the suspense spin
+ * speed (one cell per tick), so pressing Stop never speeds the reel up.
+ */
+function landingEaseX1(travel: number, durationMs: number): number {
+  return (SLOT_TICK_MS * travel) / durationMs;
+}
 
 /** The timers the effect uses. Injected so tests control time; the globals by default. */
 export interface SlotEffectDeps {
@@ -148,11 +173,18 @@ export function createSlotEffect(deps: SlotEffectDeps = DEFAULT_DEPS): EffectDef
         resolve?.();
       };
 
-      /** Freezes one reel's scroll and decelerates it into the cell of `digit`. */
-      const land = (strip: HTMLElement, offset: number, digit: number, delayMs: number) => {
-        strip.style.setProperty('--slot-reel-delay', `${delayMs}ms`);
+      /** Freezes one reel's scroll and decelerates it into the cell of `digit` over `durationMs`. */
+      const land = (strip: HTMLElement, offset: number, digit: number, durationMs: number) => {
+        const target = landingOffset(offset, digit);
+        // The duration and the easing are set per strip: the tens reel stops first because its
+        // deceleration is shorter, and each easing starts at the suspense spin speed.
+        strip.style.setProperty('--slot-reel-ms', `${durationMs}ms`);
+        strip.style.setProperty(
+          '--slot-ease-x1',
+          String(landingEaseX1(target - offset, durationMs)),
+        );
         strip.className = 'slot-strip slot-strip--landing';
-        strip.style.transform = cellTransform(landingOffset(offset, digit));
+        strip.style.transform = cellTransform(target);
       };
 
       /** Lands on the plain number display: for numbers the reels cannot show, and for reduced motion. */
@@ -186,15 +218,15 @@ export function createSlotEffect(deps: SlotEffectDeps = DEFAULT_DEPS): EffectDef
             return Promise.resolve();
           }
 
-          root.style.setProperty('--slot-reel-ms', `${SLOT_REEL_LAND_MS}ms`);
-          root.style.setProperty(
-            '--slot-reveal-delay-ms',
-            `${SLOT_REEL_LAND_MS + SLOT_ONES_DELAY_MS}ms`,
-          );
+          // The badge and the flash follow the ones reel: they start when it lands, after
+          // SLOT_ONES_LAND_MS, and the stop settles once the flash ends (SLOT_LAND_MS).
+          root.style.setProperty('--slot-reveal-delay-ms', `${SLOT_ONES_LAND_MS}ms`);
           root.style.setProperty('--slot-badge-ms', `${SLOT_BADGE_MS}ms`);
           root.style.setProperty('--slot-flash-ms', `${SLOT_FLASH_MS}ms`);
-          land(tensStrip, tensOffset, Math.floor(result.number / 10), 0);
-          land(onesStrip, onesOffset, result.number % 10, SLOT_ONES_DELAY_MS);
+          // Both reels start decelerating together; the tens reel's shorter deceleration stops
+          // first, the ones reel's longer one stops later.
+          land(tensStrip, tensOffset, Math.floor(result.number / 10), SLOT_TENS_LAND_MS);
+          land(onesStrip, onesOffset, result.number % 10, SLOT_ONES_LAND_MS);
           // The reels stay visible as the number, but stop announcing "Drawing…".
           reels.setAttribute('aria-hidden', 'true');
           shown.hidden = false;
