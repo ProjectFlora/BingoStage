@@ -11,8 +11,8 @@
  */
 import { type DisplayMode, type GameState, remainingCount } from '../core';
 import type { Messages } from '../i18n';
-import { buildNumberBoard, type NumberBoard } from './numberBoard';
 import type { EffectStage } from './effectStage';
+import { buildNumberBoard, type NumberBoard } from './numberBoard';
 import type { EffectStartPayload, ToProjectionMessage } from './protocol';
 
 /** How many of the last drawn numbers the projection screen lists. */

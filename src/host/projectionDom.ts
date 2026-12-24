@@ -1,8 +1,8 @@
 /**
  * The projection layout's DOM: the current number with its column badge (or the draw effect in its
- * place), the status line, the list of recent numbers, and the number board (#12) beside them. Built once by
- * {@link createProjectionDom} and updated with {@link ProjectionDom.show} for every screen the
- * renderer produces. The projection window and the single-screen mode both use it; the game state
+ * place), the status line, the list of recent numbers, and the number board (#12) beside them.
+ * Built once by {@link createProjectionDom} and updated with {@link ProjectionDom.show} for every
+ * screen the renderer produces. The projection window and the single-screen mode both use it; the game state
  * and the messages that drive the renderer live outside this module.
  */
 import type { DisplayMode } from '../core';
