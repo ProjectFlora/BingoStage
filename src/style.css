@@ -395,6 +395,27 @@ body {
   opacity: 0.6;
 }
 
+/*
+ * The reach reservation and the mute state in the toolbar (#10), shown while they are on and
+ * hidden otherwise (.projection [hidden]). The reach mark is a discreet dot without a label, so
+ * it does not spell out "reach" to the audience; the mute mark is a small text badge.
+ */
+.single-toolbar-mark {
+  align-self: center;
+}
+
+.single-toolbar-reach {
+  width: calc(var(--u) * 1.1);
+  height: calc(var(--u) * 1.1);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.single-toolbar-mute {
+  font-size: calc(var(--u) * 1.3);
+  color: var(--muted);
+}
+
 /* Why the switch to two screens did not happen; above the toolbar, so hiding it cannot hide this. */
 .single-blocked {
   position: fixed;

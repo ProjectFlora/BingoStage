@@ -8,8 +8,9 @@
  * are involved. The draw button starts a draw and stops it, and each draw plays its sounds and is
  * saved. The keyboard shortcuts (#10) draw, reserve reach, mute, and fullscreen this window; B
  * does nothing here, so it changes neither the screen nor the saved display mode (#76 owns the
- * board view in single-screen mode). "Back to two screens" opens the projection window through a
- * new operator link and swaps this page to the operator screen in place, keeping the same state.
+ * board view in single-screen mode). The toolbar shows the reach reservation and the mute state
+ * while they are on. "Back to two screens" opens the projection window through a new
+ * operator link and swaps this page to the operator screen in place, keeping the same state.
  */
 import { createGameState, type GameState, setReachReserved, updateSettings } from '../core';
 import type { Messages } from '../i18n';
@@ -52,12 +53,28 @@ export function mountSingleView(
     settle: (round) => controller.settled(round),
   });
   const syncState = () => renderer.render({ type: 'state-sync', payload: { state: gameState } });
-  /** Stores a new state: keeps the save and the projected screen in step with it. */
+  // The reach reservation and the mute state, checkable in the toolbar while they are on (#10).
+  // The reach mark is a discreet dot without a label, so it does not spell out "reach" to the
+  // audience; the mute mark is a small text badge.
+  const reachMark = document.createElement('span');
+  reachMark.className = 'single-toolbar-mark single-toolbar-reach';
+  reachMark.setAttribute('aria-hidden', 'true');
+  const muteMark = document.createElement('span');
+  muteMark.className = 'single-toolbar-mark single-toolbar-mute';
+  muteMark.textContent = messages.singleMuted;
+  muteMark.hidden = true;
+  /** Shows the reach reservation and the mute state in the toolbar (#10). */
+  const updateStatus = () => {
+    reachMark.hidden = !gameState.reachReserved;
+    muteMark.hidden = !gameState.settings.muted;
+  };
+  /** Stores a new state: keeps the save, the projected screen, and the toolbar in step with it. */
   const applyState = (next: GameState) => {
     gameState = next;
     // A failed save cannot be shown on the projected screen; the operator screen shows it.
     saveGame(services, next);
     syncState();
+    updateStatus();
   };
   const controller = createSessionDrawController(services, {
     getState: () => gameState,
@@ -69,6 +86,7 @@ export function mountSingleView(
   });
   applySoundSettings(services.sound, gameState.settings);
   syncState();
+  updateStatus();
 
   const drawButton = document.createElement('button');
   drawButton.type = 'button';
@@ -82,7 +100,7 @@ export function mountSingleView(
 
   const toolbar = document.createElement('div');
   toolbar.className = 'single-toolbar';
-  toolbar.append(drawButton, backButton);
+  toolbar.append(drawButton, backButton, reachMark, muteMark);
   root.append(toolbar);
 
   // Shown when the browser blocks the projection window; outside the toolbar, so hiding the
