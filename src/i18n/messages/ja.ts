@@ -55,6 +55,8 @@ export const ja: Messages = {
   operatorPreview: 'プロジェクションのプレビュー',
   operatorSingleScreen: 'シングル画面モード',
   operatorSettings: '設定',
+  shortcutsHelp:
+    'ショートカット: Space 抽選／ストップ · R リーチ予約 · B 番号ボード · M ミュート · F 全画面表示（プロジェクション画面）',
   drawStart: '抽選',
   drawStop: 'ストップ',
   drawPhase: { waiting: '待機中', spinning: '回転中', revealing: '発表中' },

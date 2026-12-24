@@ -635,6 +635,13 @@ body {
   justify-content: flex-end;
 }
 
+/* The footer lists the keyboard shortcuts (#10), muted like the other secondary notes. */
+.operator-footer {
+  margin-top: 1rem;
+  font-size: 0.875rem;
+  color: color-mix(in srgb, currentColor 65%, transparent);
+}
+
 .operator [hidden] {
   display: none;
 }

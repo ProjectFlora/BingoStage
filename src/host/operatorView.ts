@@ -8,6 +8,7 @@
  * - The reach reservation, the projection's display mode, "Start new game", and "Undo" (disabled)
  * - Effect and sound settings, applied to the state at once and used by the next round
  * - The history table, newest first
+ * - The footer, listing the keyboard shortcuts (#10)
  *
  * Every state change is saved through the game store, and the sounds of each draw play here (see
  * `drawController.ts`).
@@ -44,6 +45,7 @@ import {
   saveGame,
   type SessionServices,
 } from './session';
+import { shortcutFromEvent } from './shortcuts';
 import { mountSingleView } from './singleView';
 import { PREVIEW_VIEW, PROJECTION_VIEW } from './views';
 
@@ -332,7 +334,9 @@ export function mountOperatorView(
 
   const main = element('main', 'operator-main');
   main.append(preview, control, settings, history);
-  root.replaceChildren(header, blocked, saveNotice, main, dialog);
+  // The footer lists the keyboard shortcuts (#10).
+  const footer = element('footer', 'operator-footer', messages.shortcutsHelp);
+  root.replaceChildren(header, blocked, saveNotice, main, footer, dialog);
 
   // ---- State ----
   let lastMilestoneInterval: MilestoneInterval =
@@ -513,11 +517,13 @@ export function mountOperatorView(
     reachButton.focus();
   });
 
-  displayButton.addEventListener('click', () => {
+  /** Toggles the projection between the effect view and the board view. */
+  const toggleDisplayMode = () => {
     const mode: DisplayMode = gameState.displayMode === 'board' ? 'effect' : 'board';
     commit(setDisplayMode(gameState, mode), false);
     send({ type: 'display-mode', payload: { mode } });
-  });
+  };
+  displayButton.addEventListener('click', toggleDisplayMode);
 
   effectModeSelect.addEventListener('change', () => {
     changeSettings({ effectMode: effectModeSelect.value as GameSettings['effectMode'] });
@@ -565,6 +571,39 @@ export function mountOperatorView(
     commit(next, true);
   });
 
+  // ---- Keyboard shortcuts (#10) ----
+  const onKeyDown = (event: KeyboardEvent) => {
+    // The new-game confirmation is modal: its buttons take the keys until it closes.
+    if (dialog.open) {
+      return;
+    }
+    const action = shortcutFromEvent(event);
+    if (action === null) {
+      return;
+    }
+    switch (action) {
+      case 'draw':
+        // Space would scroll the page; the draw shortcut draws instead.
+        event.preventDefault();
+        controller.press();
+        break;
+      case 'reach':
+        setReach(!gameState.reachReserved);
+        break;
+      case 'display':
+        toggleDisplayMode();
+        break;
+      case 'mute':
+        changeSettings({ muted: !gameState.settings.muted });
+        break;
+      case 'fullscreen':
+        // Fullscreen needs a gesture in the window that becomes fullscreen, and this window is
+        // not it: the projection window handles F itself (see projectionView.ts).
+        break;
+    }
+  };
+  window.addEventListener('keydown', onKeyDown);
+
   singleButton.addEventListener('click', () => {
     if (controller.phase !== 'waiting') {
       return;
@@ -573,6 +612,7 @@ export function mountOperatorView(
     link.dispose();
     previewLink.dispose();
     previewResize.disconnect();
+    window.removeEventListener('keydown', onKeyDown);
     root.classList.remove('operator');
     root.replaceChildren();
     mountSingleView(root, messages, services, gameState);

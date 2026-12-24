@@ -78,6 +78,8 @@ export interface Messages {
   operatorSingleScreen: string;
   /** The operator screen's button that shows or hides the settings. */
   operatorSettings: string;
+  /** The operator screen footer's line listing the keyboard shortcuts. */
+  shortcutsHelp: string;
   /** The draw button while waiting: starts the draw. */
   drawStart: string;
   /** The draw button while spinning: asks the effect to stop. */
@@ -203,6 +205,8 @@ export const en: Messages = {
   operatorPreview: 'Projection preview',
   operatorSingleScreen: 'Single-screen mode',
   operatorSettings: 'Settings',
+  shortcutsHelp:
+    'Shortcuts: Space draw or stop · R reserve reach · B number board · M mute · F fullscreen (projection window)',
   drawStart: 'Draw',
   drawStop: 'Stop',
   drawPhase: { waiting: 'Waiting', spinning: 'Spinning', revealing: 'Revealing' },
