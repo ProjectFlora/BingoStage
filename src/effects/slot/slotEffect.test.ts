@@ -146,14 +146,22 @@ const stripOf = (container: FakeElement, reelClass: string): FakeElement =>
   container.find(reelClass).find('slot-strip');
 
 describe('slotEffect', () => {
-  it('is the DOM effect with id "slot", a drum-roll loop, a stop clack, and a reveal chime', () => {
+  it('is the DOM effect with id "slot", a drum-roll loop, a clack per reel, and a reveal chime', () => {
     expect(slotEffect.id).toBe('slot');
     expect(slotEffect.rendering).toBe('dom');
     expect(slotEffect.sounds).toEqual({
       loop: 'drum-roll',
-      stop: 'stop',
+      stop: [
+        { sound: 'stop', atMs: SLOT_TENS_LAND_MS },
+        { sound: 'stop', atMs: SLOT_ONES_LAND_MS },
+      ],
       reveal: 'chime',
     });
+  });
+
+  it('times the clacks in reel order, both before the stop settles', () => {
+    expect(SLOT_TENS_LAND_MS).toBeLessThan(SLOT_ONES_LAND_MS);
+    expect(SLOT_ONES_LAND_MS).toBeLessThan(SLOT_LAND_MS);
   });
 
   it('adds nothing to the container before start()', () => {
