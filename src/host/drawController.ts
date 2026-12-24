@@ -273,7 +273,8 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
         return;
       }
       // The report may arrive late (a busy event loop here): count from when the projection side
-      // asked the effect to land. A clock that looks behind counts as no delay.
+      // asked the effect to land, and skip the sounds whose time has passed. A clock that looks
+      // behind counts as no delay.
       startStopSounds(at === undefined ? 0 : Math.max(0, deps.now() - at));
     },
     settled(settledRound) {

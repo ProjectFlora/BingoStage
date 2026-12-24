@@ -57,7 +57,9 @@ landing; the effect must then stop at once without throwing.
   the effect to land: it reports that moment to the operator window, which
   plays each sound at its time from it. Both windows share the computer's
   clock, so neither a stop request handled late there nor a report that
-  arrives late here moves the sounds off the motion. Time them from the
+  arrives late here moves the sounds off the motion. A sound whose time has
+  already passed when a late report arrives is skipped, since it would no
+  longer match the motion. Time them from the
   effect's own timing constants, so the sound follows the motion. Slot
   clacks once as each reel stops:
 

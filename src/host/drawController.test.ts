@@ -465,15 +465,29 @@ describe('createDrawController timed stop sounds', () => {
     expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1', 'play:clack-2', 'play:chime']);
   });
 
-  it('plays the sounds already due at once when the report arrives after them', () => {
+  it('skips the sounds already due when the report arrives after them', () => {
     const h = harness({ settings: { minSpinMs: 0 }, sounds });
     h.controller.press();
     h.controller.press();
     h.advance(1_100);
     h.controller.stopping(1, 1_000);
-    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1']);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll']);
     h.advance(100);
-    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1', 'play:clack-2']);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-2']);
+  });
+
+  it('plays only the reveal for a result shown at once whose reports are read late', () => {
+    const h = harness({ settings: { minSpinMs: 0 }, sounds });
+    h.controller.press();
+    h.controller.press();
+    // The projection side shows the result at once (reduced motion, or a number the effect cannot
+    // animate) and sends `effect-stopping` then `effect-settled` at 1,000, but this window only
+    // reads them 1,300 ms later, past both sound times.
+    h.advance(1_300);
+    h.controller.stopping(1, 1_000);
+    h.controller.settled(1);
+    h.advance(10_000);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:chime']);
   });
 
   it('counts a reported time ahead of this clock as no delay', () => {

@@ -68,24 +68,45 @@ describe('scheduleSounds', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('counts the time from a start that was elapsedMs ago, playing what is already due at once', () => {
+  it('counts the time from a start that was elapsedMs ago, skipping what is already due', () => {
     const { played, deps } = setup();
     scheduleSounds(
       [
+        { sound: 'immediate', atMs: 0 },
         { sound: 'past', atMs: 300 },
+        { sound: 'due-now', atMs: 400 },
         { sound: 'early', atMs: 1000 },
         { sound: 'late', atMs: 1200 },
       ],
       deps,
       400,
     );
-    expect(played).toEqual([{ id: 'past', at: 0 }]);
+    expect(played).toEqual([]);
     vi.advanceTimersByTime(599);
-    expect(played).toHaveLength(1);
+    expect(played).toEqual([]);
     vi.advanceTimersByTime(1);
-    expect(played.at(-1)).toEqual({ id: 'early', at: 600 });
+    expect(played).toEqual([{ id: 'early', at: 600 }]);
     vi.advanceTimersByTime(200);
-    expect(played.at(-1)).toEqual({ id: 'late', at: 800 });
+    expect(played).toEqual([
+      { id: 'early', at: 600 },
+      { id: 'late', at: 800 },
+    ]);
+  });
+
+  it('schedules nothing when every timed sound is already due', () => {
+    const { played, deps } = setup();
+    const cancel = scheduleSounds(
+      [
+        { sound: 'early', atMs: 1000 },
+        { sound: 'late', atMs: 1200 },
+      ],
+      deps,
+      1_300,
+    );
+    expect(cancel).toBe(NOTHING_SCHEDULED);
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(10_000);
+    expect(played).toEqual([]);
   });
 
   it('plays a plain sound id at once whatever elapsedMs is', () => {
