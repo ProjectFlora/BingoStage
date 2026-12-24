@@ -147,10 +147,13 @@ describe('parseMessage to the operator window', () => {
 
   it('accepts effect-stopping and drops its payload fields', () => {
     expect(
-      parseMessage(envelope('effect-stopping', { round: 4, extra: true }), 'to-operator'),
+      parseMessage(
+        envelope('effect-stopping', { round: 4, at: 1_500, extra: true }),
+        'to-operator',
+      ),
     ).toEqual({
       ok: true,
-      message: { type: 'effect-stopping', payload: { round: 4 } },
+      message: { type: 'effect-stopping', payload: { round: 4, at: 1_500 } },
     });
   });
 
@@ -174,8 +177,15 @@ describe('parseMessage to the operator window', () => {
   it.each([
     ['effect-settled without a round', envelope('effect-settled', {})],
     ['effect-settled with a negative round', envelope('effect-settled', { round: -1 })],
-    ['effect-stopping without a round', envelope('effect-stopping', {})],
-    ['effect-stopping with a fractional round', envelope('effect-stopping', { round: 1.5 })],
+    ['effect-stopping without a round', envelope('effect-stopping', { at: 0 })],
+    ['effect-stopping with a fractional round', envelope('effect-stopping', { round: 1.5, at: 0 })],
+    ['effect-stopping without a time', envelope('effect-stopping', { round: 1 })],
+    ['effect-stopping with a text time', envelope('effect-stopping', { round: 1, at: '5' })],
+    ['effect-stopping with a negative time', envelope('effect-stopping', { round: 1, at: -1 })],
+    [
+      'effect-stopping with an infinite time',
+      envelope('effect-stopping', { round: 1, at: Infinity }),
+    ],
     ['a projection-bound type', envelope('state-sync', { state })],
     ['a shortcut with an unknown action', envelope('shortcut', { action: 'wave' })],
     [

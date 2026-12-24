@@ -6,10 +6,11 @@
  *   is recorded in the state at once (so a close during the spin keeps it). The projection side
  *   gets `effect-start`, and the effect's `loop` cue starts
  * - Second press: once the minimum spin time has elapsed since the start, the projection side gets
- *   `effect-stop-request`, and the loop stops
- * - `effect-stopping` for the round (the projection side has asked its effect to land) plays the
- *   `stop` cue, timed sounds from then on. Timing them from the projection side's report, not from
- *   the send, keeps them on the landing however late the stop request is handled there. Without a
+ *   `effect-stop-request`, the loop stops, and a single `stop` sound plays at once
+ * - `effect-stopping` for the round (the projection side has asked its effect to land, at a time it
+ *   reports) starts a timed `stop` cue, each sound at its time from that moment. Timing them from
+ *   the projection side's own stop time, not from the send or the receipt, keeps them on the
+ *   landing however late the stop request is handled there or the report arrives here. Without a
  *   projection side to send the stop to, the cue starts at once and the round ends with it
  * - `effect-settled` for the round plays the `reveal` cue and ends the round. Timed `stop` sounds
  *   that have not started are dropped then, and on reset and dispose
@@ -74,10 +75,11 @@ export interface DrawController {
    */
   press(): void;
   /**
-   * The projection side reports that it has asked the effect of `round` to land: the `stop` cue
-   * starts now. Ignored unless that round is revealing, and after the first report for it.
+   * The projection side reports that it has asked the effect of `round` to land, at `at` (the same
+   * clock as `now`; the current time if left out): a timed `stop` cue plays from that moment.
+   * Ignored unless that round is revealing, and after the first report for it.
    */
-  stopping(round: number): void;
+  stopping(round: number, at?: number): void;
   /** The projection side reports that the effect of `round` has settled. */
   settled(round: number): void;
   /**
@@ -124,18 +126,22 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
     stopLoop = null;
   };
 
-  /** Starts the `stop` cue of the current round, once. */
-  const startStopSounds = () => {
+  /** Starts the `stop` cue of the current round, once, as if it had started `elapsedMs` ago. */
+  const startStopSounds = (elapsedMs = 0) => {
     if (stopSoundsStarted) {
       return;
     }
     stopSoundsStarted = true;
     if (sounds.stop !== undefined) {
-      cancelStopSounds = scheduleSounds(sounds.stop, {
-        play: (id) => deps.sounds.play(id),
-        setTimeout: deps.setTimeout,
-        clearTimeout: deps.clearTimeout,
-      });
+      cancelStopSounds = scheduleSounds(
+        sounds.stop,
+        {
+          play: (id) => deps.sounds.play(id),
+          setTimeout: deps.setTimeout,
+          clearTimeout: deps.clearTimeout,
+        },
+        elapsedMs,
+      );
     }
   };
 
@@ -223,10 +229,15 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
     }
     const current = round;
     endLoop();
+    // A single stop sound marks the operator's stop and plays at once. A timed cue follows the
+    // landing, so it waits for the projection side's `effect-stopping`.
+    if (typeof sounds.stop === 'string') {
+      startStopSounds();
+    }
     phase = 'revealing';
     notify();
-    // The `stop` cue waits for the projection side's `effect-stopping`. Without a projection side
-    // to settle it, the round would never end: end it here, with the sounds that play at once.
+    // Without a projection side to settle it, the round would never end: end it here, with the
+    // sounds that play at once.
     if (!deps.send({ type: 'effect-stop-request', payload: { round: current } })) {
       if (phase === 'revealing' && round === current) {
         startStopSounds();
@@ -257,11 +268,13 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
         stop();
       }
     },
-    stopping(stoppingRound) {
+    stopping(stoppingRound, at) {
       if (phase !== 'revealing' || stoppingRound !== round) {
         return;
       }
-      startStopSounds();
+      // The report may arrive late (a busy event loop here): count from when the projection side
+      // asked the effect to land. A clock that looks behind counts as no delay.
+      startStopSounds(at === undefined ? 0 : Math.max(0, deps.now() - at));
     },
     settled(settledRound) {
       if (phase === 'waiting' || settledRound !== round) {

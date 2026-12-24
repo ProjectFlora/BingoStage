@@ -1,7 +1,8 @@
 /**
  * The projection window's side of the link: says `hello` to the operator window, passes every
- * valid message on to the renderer, reports when an effect starts landing and when it has settled, forwards a shortcut key
- * the organizer pressed here (#10), and says `bye` when the window closes or reloads.
+ * valid message on to the renderer, reports when an effect starts landing and when it has settled,
+ * forwards a shortcut key the organizer pressed here (#10), and says `bye` when the window closes
+ * or reloads.
  *
  * The projection window keeps no game state of its own; it renders only what it receives, and a
  * forwarded shortcut is only a request the operator window validates and applies.
@@ -30,12 +31,20 @@ export interface ProjectionLinkOptions {
   readonly logger: Logger;
   /** Receives every valid message from the operator window. */
   readonly onMessage: (message: ToProjectionMessage) => void;
+  /**
+   * The current time in milliseconds since the Unix epoch, the clock the operator window also
+   * uses. Defaults to `Date.now`.
+   */
+  readonly now?: () => number;
 }
 
 export interface ProjectionLink {
   /** Whether an operator window is there to talk to. */
   readonly hasOperator: boolean;
-  /** Tells the operator window this window has asked the effect of `round` to land. */
+  /**
+   * Tells the operator window this window has asked the effect of `round` to land, and when, so
+   * that it times the `stop` sounds from then however late the report arrives.
+   */
   stopping(round: number): void;
   /** Tells the operator window the effect of `round` has landed on its number. */
   settle(round: number): void;
@@ -53,7 +62,7 @@ export interface ProjectionLink {
 }
 
 export function createProjectionLink(options: ProjectionLinkOptions): ProjectionLink {
-  const { origin, opener, logger } = options;
+  const { origin, opener, logger, now = Date.now } = options;
   const targetOrigin = targetOriginFor(origin);
 
   function post(message: Parameters<typeof createMessage>[0]): void {
@@ -91,7 +100,7 @@ export function createProjectionLink(options: ProjectionLinkOptions): Projection
   return {
     hasOperator: opener !== null,
     stopping(round) {
-      post({ type: 'effect-stopping', payload: { round } });
+      post({ type: 'effect-stopping', payload: { round, at: now() } });
     },
     settle(round) {
       post({ type: 'effect-settled', payload: { round } });

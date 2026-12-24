@@ -55,11 +55,11 @@ describe('createProjectionLink', () => {
     });
   });
 
-  it('reports an effect that starts landing', () => {
-    const t = setup();
+  it('reports an effect that starts landing, with the time it starts', () => {
+    const t = setup({ now: () => 12_345 });
     t.link.stopping(3);
     expect(t.posted.at(-1)).toEqual({
-      message: createMessage({ type: 'effect-stopping', payload: { round: 3 } }),
+      message: createMessage({ type: 'effect-stopping', payload: { round: 3, at: 12_345 } }),
       targetOrigin: ORIGIN,
     });
   });

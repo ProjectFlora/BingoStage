@@ -68,6 +68,32 @@ describe('scheduleSounds', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('counts the time from a start that was elapsedMs ago, playing what is already due at once', () => {
+    const { played, deps } = setup();
+    scheduleSounds(
+      [
+        { sound: 'past', atMs: 300 },
+        { sound: 'early', atMs: 1000 },
+        { sound: 'late', atMs: 1200 },
+      ],
+      deps,
+      400,
+    );
+    expect(played).toEqual([{ id: 'past', at: 0 }]);
+    vi.advanceTimersByTime(599);
+    expect(played).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(played.at(-1)).toEqual({ id: 'early', at: 600 });
+    vi.advanceTimersByTime(200);
+    expect(played.at(-1)).toEqual({ id: 'late', at: 800 });
+  });
+
+  it('plays a plain sound id at once whatever elapsedMs is', () => {
+    const { played, deps } = setup();
+    scheduleSounds('hit', deps, 5_000);
+    expect(played).toEqual([{ id: 'hit', at: 0 }]);
+  });
+
   it('plays nothing for an empty list', () => {
     const { played, deps } = setup();
     expect(scheduleSounds([], deps)).toBe(NOTHING_SCHEDULED);

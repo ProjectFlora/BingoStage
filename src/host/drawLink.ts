@@ -1,10 +1,9 @@
 /**
  * Connects the draw flow of the operator window to its projection links.
  *
- * - `effect-stopping` from the projection window starts the `stop` cue, and `effect-settled` ends
- *   the round. Both follow the same `settles` rule, so the cue follows the display that lands it.
- *    The operator window's preview
- *   follows along and settles a round only when it alone received the stop (no projection window
+ * - `effect-stopping` from the projection window starts the timed `stop` cue from the time it
+ *   reports, and `effect-settled` ends the round. Both follow the same `settles` rule, so the cue
+ *   follows the display that lands it. The operator window's preview follows along and settles a round only when it alone received the stop (no projection window
  *   is connected), so its link is bound with `settles: sender.previewSettles`, and the projection
  *   window's with `settles: sender.projectionSettles` (see `createDrawSender`). A projection window
  *   that connects while the preview lands such a round gets it replayed, but it must not end it:
@@ -44,7 +43,7 @@ export function bindDrawToLink(
     switch (message.type) {
       case 'effect-stopping':
         if (decide(settles)) {
-          controller.stopping(message.payload.round);
+          controller.stopping(message.payload.round, message.payload.at);
         }
         break;
       case 'effect-settled':

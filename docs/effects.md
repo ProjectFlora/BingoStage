@@ -45,19 +45,21 @@ landing; the effect must then stop at once without throwing.
   | Cue | Played |
   | --- | --- |
   | `loop` | On repeat from `start()` until the stop reaches the effect (for example a drum roll) |
-  | `stop` | When the stop reaches the effect: at once, or as timed sounds (below) |
+  | `stop` | One sound when the operator stops the draw, or timed sounds from the moment the stop reaches the effect (below) |
   | `reveal` | Once, when the effect has settled |
 
   Leave a cue out to play nothing for it.
 
-  `stop` is either one sound id, played at once, or a list of
-  `{ sound, atMs }` entries for a landing with several beats, where `atMs`
-  counts from the moment the stop reaches the effect. With a projection
-  window, that is the moment the projection window asks the effect to land:
-  it reports it to the operator window, which plays the sounds from then on,
-  so a stop request handled late there does not put the sounds ahead of the
-  motion. Time them from the effect's own timing constants, so the sound
-  follows the motion. Slot clacks once as each reel stops:
+  `stop` is either one sound id, played at once when the operator stops the
+  draw, or a list of `{ sound, atMs }` entries for a landing with several
+  beats, where `atMs` counts from the moment the stop reaches the effect.
+  With a projection window, that is the moment the projection window asks
+  the effect to land: it reports that moment to the operator window, which
+  plays each sound at its time from it. Both windows share the computer's
+  clock, so neither a stop request handled late there nor a report that
+  arrives late here moves the sounds off the motion. Time them from the
+  effect's own timing constants, so the sound follows the motion. Slot
+  clacks once as each reel stops:
 
   ```ts
   stop: [

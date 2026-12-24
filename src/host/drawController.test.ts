@@ -136,8 +136,8 @@ describe('createDrawController', () => {
 
     expect(h.controller.phase).toBe('revealing');
     expect(h.sent.at(-1)).toEqual({ type: 'effect-stop-request', payload: { round: 1 } });
-    // The stop cue waits for the projection side to start landing the effect.
-    expect(h.cues).toEqual(['loop:roll', 'end:roll']);
+    // A single stop sound plays at the stop, without waiting for the projection side.
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:hit']);
 
     h.controller.stopping(1);
     expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:hit']);
@@ -443,6 +443,68 @@ describe('createDrawController timed stop sounds', () => {
     expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1']);
     h.advance(200);
     expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1', 'play:clack-2']);
+  });
+
+  it('subtracts the time a late report spent on the way, so an on-time settle keeps both sounds', () => {
+    const h = harness({ settings: { minSpinMs: 0 }, sounds });
+    h.controller.press();
+    h.controller.press();
+    // The projection side starts landing at 1,000 (its own clock, which this window shares), but
+    // the report arrives 400 ms later.
+    h.advance(400);
+    h.controller.stopping(1, 1_000);
+    h.advance(599);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll']);
+    h.advance(1);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1']);
+    h.advance(200);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1', 'play:clack-2']);
+    // The effect settles on time, 1,500 ms after it started landing.
+    h.advance(300);
+    h.controller.settled(1);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1', 'play:clack-2', 'play:chime']);
+  });
+
+  it('plays the sounds already due at once when the report arrives after them', () => {
+    const h = harness({ settings: { minSpinMs: 0 }, sounds });
+    h.controller.press();
+    h.controller.press();
+    h.advance(1_100);
+    h.controller.stopping(1, 1_000);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1']);
+    h.advance(100);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1', 'play:clack-2']);
+  });
+
+  it('counts a reported time ahead of this clock as no delay', () => {
+    const h = harness({ settings: { minSpinMs: 0 }, sounds });
+    h.controller.press();
+    h.controller.press();
+    h.controller.stopping(1, 5_000);
+    h.advance(999);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll']);
+    h.advance(1);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1']);
+  });
+
+  it('plays a single stop sound at the stop, before a slow projection side starts landing', () => {
+    const h = harness({ settings: { minSpinMs: 0 } });
+    h.controller.press();
+    h.controller.press();
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:hit']);
+    h.advance(250);
+    h.controller.stopping(1, 1_250);
+    h.controller.settled(1);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:hit', 'play:chime']);
+  });
+
+  it('plays a single stop sound when the minimum spin time ends', () => {
+    const h = harness({ settings: { minSpinMs: 500 } });
+    h.controller.press();
+    h.controller.press();
+    expect(h.cues).toEqual(['loop:roll']);
+    h.advance(500);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:hit']);
   });
 
   it('plays no sound before the projection side starts landing', () => {

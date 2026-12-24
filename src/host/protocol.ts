@@ -9,9 +9,9 @@
  * The operator window is the single source of truth. It sends the game state and the draw
  * commands; the projection window only says it is ready (`hello`), that it has asked an effect to
  * land (`effect-stopping`, so the operator window times the `stop` sounds from the real landing),
- * that an effect has landed (`effect-settled`), that it is going away (`bye`, on close or reload), and forwards a shortcut
- * key the organizer pressed in it (`shortcut`, #10), which the operator window validates and
- * applies.
+ * that an effect has landed (`effect-settled`), that it is going away (`bye`, on close or reload),
+ * and forwards a shortcut key the organizer pressed in it (`shortcut`, #10), which the operator
+ * window validates and applies.
  */
 import {
   type DisplayMode,
@@ -45,7 +45,15 @@ export type ForwardedShortcutAction = Exclude<ShortcutAction, 'fullscreen'>;
 /** Messages the projection window sends to the operator window. */
 export type ToOperatorMessage =
   | { readonly type: 'hello'; readonly payload: Record<string, never> }
-  | { readonly type: 'effect-stopping'; readonly payload: { readonly round: number } }
+  | {
+      readonly type: 'effect-stopping';
+      /**
+       * `at`: when the projection window asked the effect to land, in milliseconds since the Unix
+       * epoch. Both windows run on the same computer and share its clock, so the operator window
+       * can subtract the time the report spent on the way.
+       */
+      readonly payload: { readonly round: number; readonly at: number };
+    }
   | { readonly type: 'effect-settled'; readonly payload: { readonly round: number } }
   | { readonly type: 'shortcut'; readonly payload: { readonly action: ForwardedShortcutAction } }
   | { readonly type: 'bye'; readonly payload: Record<string, never> };
@@ -170,7 +178,16 @@ function parseToOperator(
     case 'hello':
     case 'bye':
       return { ok: true, message: { type, payload: {} } };
-    case 'effect-stopping':
+    case 'effect-stopping': {
+      const result = parseRoundPayload(type, payload);
+      if (!result.ok) {
+        return result;
+      }
+      if (typeof payload.at !== 'number' || !Number.isFinite(payload.at) || payload.at < 0) {
+        return reject('effect-stopping: at must be a non-negative finite number');
+      }
+      return { ok: true, message: { type, payload: { ...result.message, at: payload.at } } };
+    }
     case 'effect-settled': {
       const result = parseRoundPayload(type, payload);
       return result.ok ? { ok: true, message: { type, payload: result.message } } : result;
