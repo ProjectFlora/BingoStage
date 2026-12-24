@@ -6,8 +6,9 @@
  *   is recorded in the state at once (so a close during the spin keeps it). The projection side
  *   gets `effect-start`, and the effect's `loop` cue starts
  * - Second press: once the minimum spin time has elapsed since the start, the projection side gets
- *   `effect-stop-request`; the loop stops and the `stop` cue plays
- * - `effect-settled` for the round plays the `reveal` cue and ends the round
+ *   `effect-stop-request`; the loop stops and the `stop` cue plays (timed sounds from then on)
+ * - `effect-settled` for the round plays the `reveal` cue and ends the round. Timed `stop` sounds
+ *   that have not started are dropped then, and on reset and dispose
  *
  * This window plays the sounds: the sound manager lives here and is unlocked by the startup
  * gesture, while the projection window never gets a gesture of its own. The clock, the timers, the
@@ -27,6 +28,7 @@ import {
 import type { EffectSounds } from '../effects';
 import type { EffectSoundPlayer } from './effectRunner';
 import type { EffectStartPayload, ToProjectionMessage } from './protocol';
+import { type CancelSounds, NOTHING_SCHEDULED, scheduleSounds } from './soundSchedule';
 
 /** Where the current round is. */
 export type DrawPhase = 'waiting' | 'spinning' | 'revealing';
@@ -98,6 +100,7 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
   let minSpinMs = 0;
   let stopTimer: unknown = null;
   let stopLoop: (() => void) | null = null;
+  let cancelStopSounds: CancelSounds = NOTHING_SCHEDULED;
 
   const notify = () => {
     for (const listener of listeners) {
@@ -108,6 +111,12 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
   const endLoop = () => {
     stopLoop?.();
     stopLoop = null;
+  };
+
+  /** Drops the timed `stop` sounds that have not started. */
+  const endStopSounds = () => {
+    cancelStopSounds();
+    cancelStopSounds = NOTHING_SCHEDULED;
   };
 
   const clearStopTimer = () => {
@@ -126,6 +135,7 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
   const finish = (reveal: boolean) => {
     clearStopTimer();
     endLoop();
+    endStopSounds();
     if (reveal && sounds.reveal !== undefined) {
       deps.sounds.play(sounds.reveal);
     }
@@ -187,7 +197,11 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
     const current = round;
     endLoop();
     if (sounds.stop !== undefined) {
-      deps.sounds.play(sounds.stop);
+      cancelStopSounds = scheduleSounds(sounds.stop, {
+        play: (id) => deps.sounds.play(id),
+        setTimeout: deps.setTimeout,
+        clearTimeout: deps.clearTimeout,
+      });
     }
     phase = 'revealing';
     notify();
@@ -258,6 +272,7 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
     dispose() {
       clearStopTimer();
       endLoop();
+      endStopSounds();
       listeners.clear();
     },
   };

@@ -373,6 +373,94 @@ describe('createDrawController', () => {
   });
 });
 
+describe('createDrawController timed stop sounds', () => {
+  const sounds: EffectSounds = {
+    loop: 'roll',
+    stop: [
+      { sound: 'clack-1', atMs: 1_000 },
+      { sound: 'clack-2', atMs: 1_200 },
+    ],
+    reveal: 'chime',
+  };
+
+  /** A round that has just sent its stop request. */
+  const stopped = (options: { sendOk?: boolean } = {}) => {
+    const h = harness({ settings: { minSpinMs: 0 }, sounds });
+    h.setSendResult(options.sendOk ?? true);
+    h.controller.press();
+    h.controller.press();
+    return h;
+  };
+
+  it('plays each sound at its time after the stop request, then the reveal', () => {
+    const h = stopped();
+    expect(h.cues).toEqual(['loop:roll', 'end:roll']);
+    h.advance(999);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll']);
+    h.advance(1);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1']);
+    h.advance(200);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1', 'play:clack-2']);
+    h.controller.settled(1);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1', 'play:clack-2', 'play:chime']);
+  });
+
+  it('times the sounds from the stop request, after the minimum spin time', () => {
+    const h = harness({ settings: { minSpinMs: 500 }, sounds });
+    h.controller.press();
+    h.controller.press();
+    h.advance(500);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll']);
+    h.advance(1_000);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1']);
+  });
+
+  it('drops the sounds that have not started when the round settles', () => {
+    const h = stopped();
+    h.advance(1_000);
+    h.controller.settled(1);
+    h.advance(10_000);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1', 'play:chime']);
+  });
+
+  it('plays no sound after a result that settles at once', () => {
+    const h = stopped();
+    h.controller.settled(1);
+    h.advance(10_000);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:chime']);
+  });
+
+  it('plays no sound after a stop that cannot be sent', () => {
+    const h = stopped({ sendOk: false });
+    expect(h.controller.phase).toBe('waiting');
+    h.advance(10_000);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:chime']);
+  });
+
+  it('drops the sounds on reset', () => {
+    const h = stopped();
+    h.controller.reset();
+    h.advance(10_000);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll']);
+  });
+
+  it('drops the sounds on dispose', () => {
+    const h = stopped();
+    h.advance(1_000);
+    h.controller.dispose();
+    h.advance(10_000);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1']);
+  });
+
+  it('does not carry sounds of one round into the next', () => {
+    const h = stopped();
+    h.controller.settled(1);
+    h.controller.press();
+    h.advance(10_000);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:chime', 'loop:roll']);
+  });
+});
+
 describe('createDrawController ordering', () => {
   it('sends effect-start before it stores the new state', () => {
     const order: string[] = [];

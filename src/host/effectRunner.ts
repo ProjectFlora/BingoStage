@@ -3,11 +3,13 @@
  * the host owns, so that every effect gets them the same way:
  * - The minimum spin time: a stop requested earlier waits until it has elapsed since `start()`
  * - Sound: the runner plays the cues the effect declares, through the sound player
- *   (`loop` from start until the stop is forwarded, `stop` then, and `reveal` once settled)
+ *   (`loop` from start until the stop is forwarded, `stop` then, and `reveal` once settled).
+ *   Timed `stop` sounds that have not started are dropped when the effect settles or is disposed
  *
  * The clock, the timers, and the sound player are injected, so the runner is tested without a DOM.
  */
 import type { EffectContext, EffectDefinition, EffectResult } from '../effects';
+import { type CancelSounds, NOTHING_SCHEDULED, scheduleSounds } from './soundSchedule';
 import { LOG_PREFIX, type Logger } from './windowMessaging';
 
 /** The part of the sound manager the runner uses. */
@@ -75,6 +77,7 @@ export function createEffectRunner(deps: EffectRunnerDeps): EffectRunner {
       let timer: unknown = null;
       let stopPromise: Promise<StopOutcome> | null = null;
       let finish: ((outcome: StopOutcome) => void) | null = null;
+      let cancelStopSounds: CancelSounds = NOTHING_SCHEDULED;
 
       const endLoop = () => {
         stopLoop?.();
@@ -82,6 +85,8 @@ export function createEffectRunner(deps: EffectRunnerDeps): EffectRunner {
       };
 
       const settle = (outcome: StopOutcome) => {
+        cancelStopSounds();
+        cancelStopSounds = NOTHING_SCHEDULED;
         const resolve = finish;
         finish = null;
         resolve?.(outcome);
@@ -91,7 +96,11 @@ export function createEffectRunner(deps: EffectRunnerDeps): EffectRunner {
         timer = null;
         endLoop();
         if (sounds.stop !== undefined) {
-          deps.sounds.play(sounds.stop);
+          cancelStopSounds = scheduleSounds(sounds.stop, {
+            play: (id) => deps.sounds.play(id),
+            setTimeout: deps.setTimeout,
+            clearTimeout: deps.clearTimeout,
+          });
         }
         const landed = (failed: boolean, error?: unknown) => {
           if (disposed) {
