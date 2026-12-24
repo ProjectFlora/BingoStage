@@ -28,3 +28,11 @@ describe('findEffect', () => {
     expect(findEffect('no-such-effect')).toBeUndefined();
   });
 });
+
+describe('EFFECTS', () => {
+  it('registers the finished effects once each', () => {
+    const ids = EFFECTS.map((effect) => effect.id);
+    expect(ids).toEqual(['simple', 'lottery-drum', 'slot']);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
