@@ -1,0 +1,207 @@
+/*
+ * The Number shuffle effect. It sizes itself from its container, so it fits any slot the host
+ * gives it. Only `transform` and `opacity` are animated.
+ */
+.shuffle {
+  container-type: size;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  /* The result scales up over the stage; keep everything inside the container. */
+  overflow: hidden;
+  color: var(--text, #ffffff);
+}
+
+.shuffle [hidden] {
+  display: none;
+}
+
+/* The waiting stage: the centered block of blinking numbers, or the dots fallback. */
+.shuffle-stage {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+/*
+ * The remaining numbers as a centered, wrapping grid of fixed square cells, so the block fills
+ * the stage and stays centered whether few or many numbers remain. The effect writes each cell's
+ * blink duration and delay; the name, easing, and iteration count stay here.
+ */
+.shuffle-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 1.4cqmin;
+  width: 100%;
+  height: 100%;
+}
+
+.shuffle-cell {
+  display: flex;
+  width: 9cqmin;
+  height: 9cqmin;
+  align-items: center;
+  justify-content: center;
+  border-radius: 1.2cqmin;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 4.2cqmin;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1;
+  animation: shuffle-blink 1s ease-in-out infinite;
+}
+
+/* The blink: each number's light fades on its own timing. */
+@keyframes shuffle-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.15;
+  }
+}
+
+/* The dots fallback for when the host gave no numbers: three pulsing dots, like Simple. */
+.shuffle-dots {
+  display: flex;
+  gap: 6cqmin;
+}
+
+.shuffle-dot {
+  width: 6cqmin;
+  height: 6cqmin;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.3;
+  animation: shuffle-dot-pulse 1.2s ease-in-out infinite;
+}
+
+.shuffle-dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.shuffle-dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes shuffle-dot-pulse {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+    transform: scale(1);
+  }
+
+  30% {
+    opacity: 1;
+    transform: scale(1.35);
+  }
+}
+
+/* The result: the label badge and the number, centered over the dimmed stage. */
+.shuffle-result {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4cqmin;
+}
+
+/*
+ * The stop: the stage dims, the blinking stops, and the result scales up from small to full size
+ * with a slight overshoot. The effect hands the landing duration to the CSS as
+ * `--shuffle-land-ms`, so both read one source.
+ */
+.shuffle--stopping .shuffle-stage {
+  opacity: 0.12;
+  transition: opacity 350ms ease-out;
+}
+
+.shuffle--instant .shuffle-stage {
+  opacity: 0.12;
+}
+
+.shuffle--stopping .shuffle-cell,
+.shuffle--stopping .shuffle-dot {
+  animation: none;
+}
+
+.shuffle--stopping .shuffle-result {
+  animation: shuffle-reveal var(--shuffle-land-ms, 800ms) ease-out both;
+}
+
+/* Up from about 0.35x to 1x, with a slight overshoot before it settles. */
+@keyframes shuffle-reveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+
+  70% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/*
+ * Sized from the digit count like Simple's number: a digit is at most about 0.62em wide, so
+ * `--shuffle-digits` digits fit in 148cqi / digits.
+ */
+.shuffle-number {
+  font-size: min(60cqmin, calc(148cqi / var(--shuffle-digits, 2)));
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  /* Digits have no descenders. With 1, a label wrapped above still fits. */
+  line-height: 1;
+}
+
+.shuffle-label {
+  padding: 0.08em 0.3em;
+  border-radius: 0.18em;
+  background: var(--accent, #ffd23f);
+  color: var(--on-accent, #111111);
+  font-size: 25cqmin;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * The screen-reader mirror: the stage is a `role="img"`, so its subtree is not announced. This
+ * element carries the aria-live region and stays off screen (the Slot's pattern).
+ */
+.shuffle-shown {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  border: 0;
+  clip-path: inset(50%);
+}
+
+/* Reduced motion: the grid and the dots stand still, and the result shows at once. */
+.shuffle--reduced .shuffle-cell,
+.shuffle--reduced .shuffle-dot {
+  animation: none;
+}
+
+.shuffle--reduced .shuffle-dot {
+  opacity: 0.6;
+}
