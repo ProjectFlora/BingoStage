@@ -388,6 +388,80 @@ def generate_whoosh() -> list[float]:
     return samples
 
 
+def generate_pop() -> list[float]:
+    """A balloon pop for the Kusudama stop cue (#24): a short bright click plus a fast rising blip.
+
+    The blip's decay runs through the end of the file, like the stop cue's
+    sweep, so the file ends with signal and the whole-file RMS stays
+    measurable.
+    """
+    rng = random.Random(2905)
+    seconds = 0.3
+    count = duration_samples(seconds)
+    click_count = duration_samples(0.006)
+    click = band_limited_noise(click_count, rng, low_hz=7000.0, high_hz=800.0)
+    start_hz = 180.0
+    end_hz = 900.0
+    rise_seconds = 0.06
+    decay = 0.07
+    samples = []
+    phase = 0.0
+    for i in range(count):
+        t = i / SAMPLE_RATE
+        value = 0.0
+        if i < click_count:
+            value += click[i] * (1.0 - i / click_count) * 0.9
+        frequency = start_hz + (end_hz - start_hz) * min(1.0, t / rise_seconds)
+        phase += 2.0 * math.pi * frequency / SAMPLE_RATE
+        value += math.sin(phase) * math.exp(-t / decay)
+        samples.append(value)
+    return samples
+
+
+def generate_applause() -> list[float]:
+    """Applause for the Kusudama reveal cue (#24): a swell of many short noise bursts.
+
+    Each clap is a few tens of milliseconds of band-passed noise with a fast
+    attack and an exponential decay. Onsets cluster toward the middle of the
+    file under a swell envelope that rises over the first 0.4 s. A quiet
+    noise bed runs under the whole file, so the file starts and ends with
+    signal (the edge-silence criterion) and the whole-file RMS stays
+    measurable.
+    """
+    rng = random.Random(2906)
+    seconds = 2.4
+    count = duration_samples(seconds)
+    bed = band_limited_noise(count, rng, low_hz=4000.0, high_hz=800.0)
+    samples = [0.05 * value for value in bed]
+
+    clap_length = duration_samples(0.045)
+    attack = duration_samples(0.002)
+    clap_decay = 0.008
+    t = 0.02
+    while t < seconds - 0.12:
+        # Density envelope: 1.0 at the middle of the file, 0.35 at the edges.
+        center = t / seconds
+        density = 1.0 - 0.65 * abs(2.0 * center - 1.0)
+        if rng.random() < density:
+            clap = band_limited_noise(clap_length, rng, low_hz=5000.0, high_hz=1200.0)
+            amplitude = rng.uniform(0.5, 1.0)
+            # Swell: rises over the first 0.4 s, then sustains.
+            swell = min(1.0, 0.45 + 0.55 * (t / 0.4))
+            start = int(t * SAMPLE_RATE)
+            for j in range(clap_length):
+                index = start + j
+                if index >= count:
+                    break
+                if j < attack:
+                    envelope = j / attack
+                else:
+                    envelope = math.exp(-(j - attack) / SAMPLE_RATE / clap_decay)
+                samples[index] += amplitude * swell * clap[j] * envelope
+        # The next onset comes sooner where the density is higher.
+        t += rng.uniform(0.004, 0.012) / max(density, 0.3)
+    return samples
+
+
 def loop_boundary_ok(samples: list[float]) -> bool:
     """The wrap-around step must not exceed the largest interior step."""
     boundary_step = abs(samples[0] - samples[-1])
@@ -434,6 +508,8 @@ def main() -> int:
         ("flip.wav", generate_flip(), False),
         ("murmur.wav", generate_murmur(), True),
         ("whoosh.wav", generate_whoosh(), False),
+        ("pop.wav", generate_pop(), False),
+        ("applause.wav", generate_applause(), False),
     ]
     all_ok = True
     print(f"{'file':<16} {'seconds':>8} {'peak dBFS':>10} {'RMS dBFS':>9}  status")

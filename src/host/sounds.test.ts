@@ -104,6 +104,8 @@ const FILE_NAMES = [
   'flip.wav',
   'murmur.wav',
   'whoosh.wav',
+  'pop.wav',
+  'applause.wav',
 ] as const;
 
 /** The files the host repeats as a loop cue: their boundary cannot click. */
@@ -112,11 +114,13 @@ const LOOP_FILE_NAMES = ['drum-roll.wav', 'heartbeat.wav', 'murmur.wav'] as cons
 describe('BUNDLED_SOUNDS', () => {
   it('registers the bundled sounds with URLs', () => {
     expect(Object.keys(BUNDLED_SOUNDS).sort()).toEqual([
+      'applause',
       'chime',
       'drum-roll',
       'flip',
       'heartbeat',
       'murmur',
+      'pop',
       'stop',
       'whoosh',
     ]);

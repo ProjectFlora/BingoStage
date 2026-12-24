@@ -1,0 +1,278 @@
+/*
+ * The Kusudama (paper ball ornament) effect. It sizes itself from its container, so it fits any
+ * slot the host gives it. Only `transform` and `opacity` are animated. The phase durations read
+ * the custom properties `kusudamaEffect.ts` sets on the root from its exported constants; the
+ * fallbacks here match those constants. The swing period (1600ms) and the growth timeline (four
+ * periods, 6400ms) match KUSUDAMA_GROW_MS, and the capped animation ends each period where the
+ * growth animation does, so switching classes mid-swing does not jump.
+ */
+.kusudama {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  /* The flying halves and the confetti stay inside the slot. */
+  overflow: hidden;
+  color: var(--text, #ffffff);
+}
+
+/* The stage, the confetti canvas, and the banner stack in the same cell. */
+.kusudama > * {
+  grid-area: 1 / 1;
+}
+
+.kusudama [hidden] {
+  display: none;
+}
+
+/* The stage fills the slot; the swing hangs from its top center. */
+.kusudama-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/*
+ * The swing: the string and the ball rotate around the anchor at the top. The growth phase runs
+ * once (the effect switches the class to the capped animation on a timer): four periods with
+ * amplitudes 5°, 8°, 11°, 14°, each period 0° → +A → 0° → −A → 0° in four quarter-periods.
+ */
+.kusudama-swing {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 0;
+  animation: kusudama-swing-grow 6400ms ease-in-out both;
+}
+
+/* The capped swing: the same period and phase as the last growth period, at the cap amplitude. */
+.kusudama-swing--capped {
+  animation: kusudama-swing-capped 1600ms ease-in-out infinite;
+}
+
+@keyframes kusudama-swing-grow {
+  0% {
+    transform: rotate(0deg);
+  }
+  6.25% {
+    transform: rotate(5deg);
+  }
+  12.5% {
+    transform: rotate(0deg);
+  }
+  18.75% {
+    transform: rotate(-5deg);
+  }
+  25% {
+    transform: rotate(0deg);
+  }
+  31.25% {
+    transform: rotate(8deg);
+  }
+  37.5% {
+    transform: rotate(0deg);
+  }
+  43.75% {
+    transform: rotate(-8deg);
+  }
+  50% {
+    transform: rotate(0deg);
+  }
+  56.25% {
+    transform: rotate(11deg);
+  }
+  62.5% {
+    transform: rotate(0deg);
+  }
+  68.75% {
+    transform: rotate(-11deg);
+  }
+  75% {
+    transform: rotate(0deg);
+  }
+  81.25% {
+    transform: rotate(14deg);
+  }
+  87.5% {
+    transform: rotate(0deg);
+  }
+  93.75% {
+    transform: rotate(-14deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes kusudama-swing-capped {
+  0% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(14deg);
+  }
+  50% {
+    transform: rotate(0deg);
+  }
+  75% {
+    transform: rotate(-14deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+/* The paper cord the ball hangs from. */
+.kusudama-string {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 0.4cqmin);
+  width: 0.8cqmin;
+  height: 28cqmin;
+  background: #d9c8a9;
+  border-radius: 0.4cqmin;
+}
+
+/* The ball: a circle of paper segments, built from two clipped halves. */
+.kusudama-ball {
+  position: absolute;
+  top: 26cqmin;
+  left: calc(50% - 17cqmin);
+  width: 34cqmin;
+  height: 34cqmin;
+}
+
+.kusudama-half {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  /* The festive paper segments of a kusudama. */
+  background: repeating-conic-gradient(
+    from 15deg,
+    #e63946 0deg 30deg,
+    #ffd166 30deg 60deg,
+    #f77f00 60deg 90deg,
+    #fdf0d5 90deg 120deg
+  );
+  box-shadow: inset 0 0 6cqmin rgb(0 0 0 / 0.25);
+}
+
+/* Each half shows one side of the ball; on the stop they fly apart and fade. */
+.kusudama-half--left {
+  clip-path: inset(0 50% 0 0);
+}
+
+.kusudama-half--right {
+  clip-path: inset(0 0 0 50%);
+}
+
+.kusudama--stopping .kusudama-half--left {
+  animation: kusudama-half-left var(--kusudama-split-ms, 700ms) ease-out both;
+}
+
+.kusudama--stopping .kusudama-half--right {
+  animation: kusudama-half-right var(--kusudama-split-ms, 700ms) ease-out both;
+}
+
+@keyframes kusudama-half-left {
+  from {
+    transform: none;
+    opacity: 1;
+  }
+  to {
+    transform: translate(-10cqmin, 16cqmin) rotate(-50deg);
+    opacity: 0;
+  }
+}
+
+@keyframes kusudama-half-right {
+  from {
+    transform: none;
+    opacity: 1;
+  }
+  to {
+    transform: translate(10cqmin, 16cqmin) rotate(50deg);
+    opacity: 0;
+  }
+}
+
+/* The confetti canvas: the effect sizes its backing store and draws in CSS pixels. */
+.kusudama-confetti {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/*
+ * The banner: the sheet slides down inside the clipped wrapper, so it unrolls downward with the
+ * rod leading. The wrapper's bottom padding keeps the seated rod inside the clip. The sheet is
+ * only animated on the stop; without that class (reduced motion, or before it) it just sits there.
+ */
+.kusudama-banner {
+  place-self: center;
+  overflow: hidden;
+  padding-bottom: 3cqmin;
+}
+
+.kusudama--stopping .kusudama-banner-sheet {
+  animation: kusudama-banner-unroll var(--kusudama-banner-ms, 550ms) ease-out
+    var(--kusudama-banner-delay-ms, 450ms) both;
+}
+
+@keyframes kusudama-banner-unroll {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.kusudama-banner-sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5cqmin;
+  padding: 3cqmin 5cqmin 2cqmin;
+  background: #fff8e7;
+  border: 0.6cqmin solid #b08d57;
+  border-radius: 1.5cqmin;
+  color: #5b3a1f;
+}
+
+.kusudama-label {
+  padding: 0.5cqmin 2cqmin;
+  background: #e63946;
+  border-radius: 1cqmin;
+  color: #fff8e7;
+  font-size: 7cqmin;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/*
+ * At most 16cqmin, and small enough that every digit fits: with tabular figures a digit is at
+ * most about 0.62em wide, so `--kusudama-digits` digits fit in 150cqi / digits.
+ */
+.kusudama-number {
+  font-size: min(16cqmin, calc(150cqi / var(--kusudama-digits, 2)));
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The wooden rod the banner unrolls from, at the sheet's leading (bottom) edge. */
+.kusudama-banner-rod {
+  align-self: stretch;
+  height: 1.6cqmin;
+  background: #b08d57;
+  border-radius: 0.8cqmin;
+}
+
+/*
+ * Reduced motion: no swing, no split, no unroll. The effect shows a still ball and the result at
+ * once (it never adds the stopping class in this mode).
+ */
+.kusudama--reduced * {
+  animation: none !important;
+}

@@ -32,6 +32,13 @@ export {
   type ShuffleEffectDeps,
 } from './shuffle/shuffleEffect';
 export {
+  createKusudamaEffect,
+  KUSUDAMA_STOP_MS,
+  KUSUDAMA_GROW_MS,
+  kusudamaEffect,
+  type KusudamaEffectDeps,
+} from './kusudama/kusudamaEffect';
+export {
   createTestDoubleEffect,
   type TestDoubleCall,
   type TestDoubleEffect,
