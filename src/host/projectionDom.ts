@@ -105,7 +105,9 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
   const current = element('div', 'projection-current', badge, number, message);
   current.setAttribute('aria-hidden', 'true');
   // Screen readers hear the screen from this one region instead of from `current`, which is hidden
-  // while the draw effect is shown in its place, or from the effect.
+  // while the draw effect is shown in its place, or from the effect. It sits beside the main column
+  // and the board, not inside either: the full-screen board hides the main column, and the region
+  // must still announce each draw there.
   const announcement = element('p', 'visually-hidden');
   announcement.setAttribute('aria-live', 'polite');
 
@@ -127,16 +129,7 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
 
   const displayMode = element('p', 'projection-display-mode');
 
-  const main = element(
-    'main',
-    'projection-main',
-    announcement,
-    current,
-    effect,
-    status,
-    recent,
-    displayMode,
-  );
+  const main = element('main', 'projection-main', current, effect, status, recent, displayMode);
   // The number board: compact beside the main column, or full screen in the `board` display mode.
   const boardHeading = element('h2', 'visually-hidden');
   boardHeading.id = 'projection-board-heading';
@@ -144,7 +137,7 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
   const boardGrid = element('div', 'projection-board-grid');
   const board = element('section', 'projection-board', boardHeading, boardGrid);
   board.setAttribute('aria-labelledby', boardHeading.id);
-  root.replaceChildren(main, board);
+  root.replaceChildren(announcement, main, board);
 
   // Long column labels can make the content larger than the column. Scale it down until it fits
   // (the stylesheet multiplies every size in the column by --fit) instead of clipping it.
