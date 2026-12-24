@@ -20,10 +20,10 @@ function view(queue: (() => void)[], getState: () => GameState) {
   const screens: ProjectionScreen[] = [];
   let loaded = false;
 
-  const window: ProjectionWindowHandle = {
+  const handle = {
     closed: false,
     focus: vi.fn(),
-    postMessage: (data) => {
+    postMessage: (data: unknown) => {
       if (!loaded) {
         return;
       }
@@ -35,6 +35,7 @@ function view(queue: (() => void)[], getState: () => GameState) {
       });
     },
   };
+  const window: ProjectionWindowHandle = handle;
   const postToOperator = (data: unknown) => {
     queue.push(() => operatorListener?.({ data, origin: ORIGIN, source: window }));
   };
@@ -67,7 +68,13 @@ function view(queue: (() => void)[], getState: () => GameState) {
     loaded = true;
     postToOperator(createMessage({ type: 'hello', payload: {} }));
   };
-  return { link, load, screen: () => screens.at(-1) };
+  /** The view's window is closed without a `bye`; its link notices on its next send. */
+  const close = () => {
+    handle.closed = true;
+  };
+  /** The view's page goes away and says bye. */
+  const bye = () => postToOperator(createMessage({ type: 'bye', payload: {} }));
+  return { link, load, close, bye, screen: () => screens.at(-1) };
 }
 
 /**
@@ -76,9 +83,11 @@ function view(queue: (() => void)[], getState: () => GameState) {
  */
 function setup() {
   let state: GameState = createGameState({ pool: { min: 1, max: 3 }, settings: { minSpinMs: 0 } });
-  const queue: (() => void)[] = [];
-  const projection = view(queue, () => state);
-  const preview = view(queue, () => state);
+  // Each view has its own queue, so that one can be held while the other is delivered.
+  const projectionQueue: (() => void)[] = [];
+  const previewQueue: (() => void)[] = [];
+  const projection = view(projectionQueue, () => state);
+  const preview = view(previewQueue, () => state);
   const link = projection.link;
   const played: string[] = [];
   const sender = createDrawSender(link, preview.link);
@@ -98,12 +107,18 @@ function setup() {
     soundsFor: () => ({ reveal: 'reveal' }),
     send: sender.send,
   });
-  bindDrawToLink(controller, link);
+  bindDrawToLink(controller, link, { settles: sender.projectionSettles });
   bindDrawToLink(controller, preview.link, { settles: sender.previewSettles });
 
-  const flush = () => {
+  const drain = (queue: (() => void)[]) => {
     while (queue.length > 0) {
       queue.shift()?.();
+    }
+  };
+  const flush = () => {
+    while (projectionQueue.length > 0 || previewQueue.length > 0) {
+      drain(projectionQueue);
+      drain(previewQueue);
     }
   };
   /** The projection window loads and says hello. */
@@ -122,6 +137,11 @@ function setup() {
     previewLink: preview.link,
     played,
     flush,
+    /** Delivers only what is queued between the operator window and the projection window. */
+    flushProjection: () => drain(projectionQueue),
+    /** Delivers the next queued message between the operator and the projection window. */
+    stepProjection: () => projectionQueue.shift()?.(),
+    projection,
     connect,
     connectPreview,
     screen: projection.screen,
@@ -314,6 +334,70 @@ describe('bindDrawToLink', () => {
     expect(t.controller.phase).toBe('spinning');
   });
 
+  it('keeps a preview-settled round when the projection window connects and leaves', () => {
+    const t = setup();
+    t.connectPreview();
+    t.controller.press();
+    t.flush();
+    // Only the preview receives the stop; its landing is held.
+    t.controller.press();
+    expect(t.controller.phase).toBe('revealing');
+
+    // The projection window connects: its hello replays the start and the stop of the round.
+    t.projection.load();
+    t.stepProjection();
+    expect(t.link.status).toBe('connected');
+    // It goes away before landing, so its link reports the round as settled.
+    t.projection.bye();
+    t.flushProjection();
+    expect(t.link.status).toBe('not-connected');
+    // The preview is still landing: no reveal cue, and the next draw is not available yet.
+    expect(t.controller.phase).toBe('revealing');
+    expect(t.played).toEqual([]);
+    t.controller.press();
+    expect(t.state().history).toHaveLength(1);
+
+    // Only the preview's landing ends the round.
+    t.flush();
+    expect(t.controller.phase).toBe('waiting');
+    expect(t.played).toEqual(['reveal']);
+    t.controller.press();
+    expect(t.state().history).toHaveLength(2);
+  });
+
+  it('keeps a stop for the preview when the projection window is found closed while sending it', () => {
+    const t = setup();
+    t.connectPreview();
+    t.connect();
+    t.controller.press();
+    t.flush();
+    // The window closes without a bye; the link notices when the stop is sent to it, and reports
+    // its interrupted round as settled at once.
+    t.projection.close();
+    t.controller.press();
+    expect(t.link.status).toBe('not-connected');
+    expect(t.controller.phase).toBe('revealing');
+    expect(t.played).toEqual([]);
+
+    t.flush();
+    expect(t.controller.phase).toBe('waiting');
+    expect(t.played).toEqual(['reveal']);
+  });
+
+  it('lets the projection window end a spin it interrupts while the preview is connected', () => {
+    const t = setup();
+    const interrupted = vi.spyOn(t.controller, 'settled');
+    t.connectPreview();
+    t.connect();
+    t.controller.press();
+    t.flush();
+    t.projection.bye();
+    t.flush();
+    expect(interrupted).toHaveBeenCalledTimes(1);
+    expect(t.controller.phase).toBe('waiting');
+    expect(t.played).toEqual([]);
+  });
+
   it('settles at once when neither display is connected', () => {
     const t = setup();
     t.controller.press();
@@ -343,6 +427,7 @@ describe('createDrawSender', () => {
     expect(projection.send).toHaveBeenCalledWith(message);
     // The connected projection window settles the round, not the preview.
     expect(sender.previewSettles()).toBe(false);
+    expect(sender.projectionSettles()).toBe(true);
   });
 
   it('reports a projection window that has not said hello as not reached', () => {
@@ -363,6 +448,22 @@ describe('createDrawSender', () => {
     const sender = createDrawSender(projection, preview);
     expect(sender.send(message)).toBe(true);
     expect(sender.previewSettles()).toBe(true);
+    expect(sender.projectionSettles()).toBe(false);
+  });
+
+  it('decides the settler before the projection window reports a closed window', () => {
+    const { projection, preview } = links('connected', false, 'connected');
+    const sender = createDrawSender(projection, preview);
+    const seen: boolean[] = [];
+    // A closed window is noticed in `send`, which reports its interrupted round at once.
+    projection.send.mockImplementation(() => {
+      projection.status = 'not-connected';
+      seen.push(sender.projectionSettles());
+      return false;
+    });
+    expect(sender.send(message)).toBe(true);
+    expect(seen).toEqual([false]);
+    expect(sender.previewSettles()).toBe(true);
   });
 
   it('gives settling back to the projection window on the next round', () => {
@@ -373,6 +474,7 @@ describe('createDrawSender', () => {
     projection.send.mockReturnValue(true);
     sender.send(start);
     expect(sender.previewSettles()).toBe(false);
+    expect(sender.projectionSettles()).toBe(true);
     expect(sender.send({ type: 'effect-stop-request', payload: { round: 2 } })).toBe(true);
     expect(sender.previewSettles()).toBe(false);
   });

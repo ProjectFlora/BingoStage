@@ -3,8 +3,11 @@
  *
  * - `effect-settled` from the projection window ends the round. The operator window's preview
  *   follows along and settles a round only when it alone received the stop (no projection window
- *   is connected), so its link is bound with `settles: sender.previewSettles` (see
- *   `createDrawSender`)
+ *   is connected), so its link is bound with `settles: sender.previewSettles`, and the projection
+ *   window's with `settles: sender.projectionSettles` (see `createDrawSender`). A projection window
+ *   that connects while the preview lands such a round gets it replayed, but it must not end it:
+ *   if it then closes or reloads, its link reports the round as settled while the preview is
+ *   still landing
  * - `hello` from a projection view that has just connected (the projection window or the preview)
  *   gets the running round first, before the link answers it with the state. A view that loads
  *   mid-spin never got the `effect-start`; without it, the state sync would show the number early
@@ -60,6 +63,11 @@ export interface DrawSender {
    * wait for its landing.
    */
   readonly previewSettles: () => boolean;
+  /**
+   * Whether the projection window may settle the current round: always, except a round whose stop
+   * only the preview received. It keeps ending a round that it interrupts while spinning.
+   */
+  readonly projectionSettles: () => boolean;
 }
 
 /**
@@ -85,15 +93,24 @@ export function createDrawSender(
         previewSettles = false;
       }
       const previewReached = preview.send(message) && preview.status === 'connected';
+      const isStop = message.type === 'effect-stop-request';
+      // The preview settles a stop it received unless the projection window turns out to be
+      // connected. Decide it before sending to the projection window: a closed window is noticed
+      // in its `send`, which reports its interrupted round as settled at once, and that must not
+      // end a round the preview is about to land.
+      if (isStop) {
+        previewSettles = previewReached;
+      }
       // `send` first, since it notices a closed window and updates the status.
       if (projection.send(message) && projection.status === 'connected') {
+        if (isStop) {
+          previewSettles = false;
+        }
         return true;
-      }
-      if (message.type === 'effect-stop-request' && previewReached) {
-        previewSettles = true;
       }
       return previewReached;
     },
     previewSettles: () => previewSettles,
+    projectionSettles: () => !previewSettles,
   };
 }

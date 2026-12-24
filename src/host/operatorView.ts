@@ -493,7 +493,8 @@ export function mountOperatorView(
   };
   showStatus(link.status);
   link.onStatusChange(showStatus);
-  bindDrawToLink(controller, link);
+  // The projection window settles a round, except one whose stop only the preview received.
+  bindDrawToLink(controller, link, { settles: drawSender.projectionSettles });
   // A preview that loads mid-spin needs the running round too. It settles a round only when it
   // alone received the stop.
   bindDrawToLink(controller, previewLink, { settles: drawSender.previewSettles });
