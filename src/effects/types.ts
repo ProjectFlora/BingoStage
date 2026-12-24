@@ -32,6 +32,13 @@ export interface EffectContext {
    * then shows a still waiting state, skips all motion, and shows the result at once on stop.
    */
   readonly reducedMotion: boolean;
+  /**
+   * The numbers still in the pool, in ascending order, or `undefined` when the host does not
+   * provide them. An effect that shows the remaining numbers (Number shuffle, for example) builds
+   * its display from this; with the field absent it must fall back to a still waiting state rather
+   * than show numbers the host did not confirm as undrawn.
+   */
+  readonly remaining?: readonly number[];
 }
 
 /**

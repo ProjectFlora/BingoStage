@@ -49,6 +49,21 @@ describe('parseMessage to the projection window', () => {
     expect(parseMessage(envelope('effect-start', payload), 'to-projection').ok).toBe(true);
   });
 
+  it('accepts effect-start with the remaining pool numbers', () => {
+    const payload = {
+      round: 2,
+      number: 47,
+      label: 'G',
+      effect: 'shuffle',
+      reason: 'normal',
+      remaining: [12, 23, 47, 58],
+    };
+    expect(parseMessage(envelope('effect-start', payload), 'to-projection')).toEqual({
+      ok: true,
+      message: { type: 'effect-start', payload },
+    });
+  });
+
   it('accepts effect-stop-request and display-mode', () => {
     expect(parseMessage(envelope('effect-stop-request', { round: 3 }), 'to-projection')).toEqual({
       ok: true,
@@ -120,6 +135,28 @@ describe('parseMessage to the projection window', () => {
         label: null,
         effect: 'simple',
         reason: 'bonus',
+      }),
+    ],
+    [
+      'effect-start with a non-array remaining',
+      envelope('effect-start', {
+        round: 1,
+        number: 1,
+        label: null,
+        effect: 'shuffle',
+        reason: 'normal',
+        remaining: 5,
+      }),
+    ],
+    [
+      'effect-start with a fractional remaining number',
+      envelope('effect-start', {
+        round: 1,
+        number: 1,
+        label: null,
+        effect: 'shuffle',
+        reason: 'normal',
+        remaining: [1, 2.5],
       }),
     ],
     ['effect-stop-request with a string round', envelope('effect-stop-request', { round: '1' })],

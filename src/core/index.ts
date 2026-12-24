@@ -43,6 +43,7 @@ export {
   parseGameState,
   recordDraw,
   remainingCount,
+  remainingNumbers,
   setDisplayMode,
   setReachReserved,
   type StoredPool,

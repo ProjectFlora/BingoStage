@@ -39,6 +39,11 @@ landing; the effect must then stop at once without throwing.
   `start()`, skip all motion, and on `requestStop` show the result at once
   and resolve. The minimum spin time still applies: it paces the draw for
   the room, not the motion
+- **Remaining numbers.** An effect that shows the numbers still in the
+  pool reads them from `context.remaining`, in ascending order; the host
+  supplies them from the game state. When the field is absent, the effect
+  must fall back to a still waiting state and never show a number the host
+  did not confirm as undrawn
 - **Sound through the host.** Effects declare sound ids in `sounds` and
   never touch audio. The host plays them through the sound manager:
 

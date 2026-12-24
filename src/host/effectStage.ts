@@ -79,7 +79,14 @@ export function createEffectStage(deps: EffectStageDeps): EffectStage {
       try {
         const effect = runner.run(
           definition,
-          { container: deps.container, messages: deps.messages, reducedMotion: deps.reducedMotion },
+          {
+            container: deps.container,
+            messages: deps.messages,
+            reducedMotion: deps.reducedMotion,
+            // The pool the draw was made from, for effects that show it (Number shuffle). A draw
+            // without it leaves the field out, and the effect falls back to its waiting state.
+            ...(draw.remaining === undefined ? {} : { remaining: draw.remaining }),
+          },
           // The owning window has already waited for the minimum spin time before the stop.
           { minSpinMs: 0 },
         );

@@ -22,6 +22,7 @@ import {
   type RandomSource,
   recordDraw,
   remainingCount,
+  remainingNumbers,
   selectEffect,
 } from '../core';
 import type { EffectSounds } from '../effects';
@@ -161,12 +162,15 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
     round = record.round;
     startedAt = timestamp;
     minSpinMs = next.settings.minSpinMs;
+    // The numbers still in the pool, for effects that show it: this state does not record the draw
+    // yet, so the drawn number is still in the pool until the stop lands it.
     effect = {
       round: record.round,
       number: record.number,
       label: record.label,
       effect: record.effect,
       reason: record.reason,
+      remaining: remainingNumbers(state),
     };
     sounds = deps.soundsFor(record.effect);
     if (sounds.loop !== undefined) {
