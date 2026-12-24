@@ -1,11 +1,17 @@
 /**
  * The projection window's side of the link: says `hello` to the operator window, passes every
- * valid message on to the renderer, reports when an effect has settled, and says `bye` when the
- * window closes or reloads.
+ * valid message on to the renderer, reports when an effect has settled, forwards a shortcut key
+ * the organizer pressed here (#10), and says `bye` when the window closes or reloads.
  *
- * The projection window keeps no game state of its own; it renders only what it receives.
+ * The projection window keeps no game state of its own; it renders only what it receives, and a
+ * forwarded shortcut is only a request the operator window validates and applies.
  */
-import { createMessage, parseMessage, type ToProjectionMessage } from './protocol';
+import {
+  createMessage,
+  parseMessage,
+  type ForwardedShortcutAction,
+  type ToProjectionMessage,
+} from './protocol';
 import {
   type AddMessageListener,
   LOG_PREFIX,
@@ -31,6 +37,12 @@ export interface ProjectionLink {
   readonly hasOperator: boolean;
   /** Tells the operator window the effect of `round` has landed on its number. */
   settle(round: number): void;
+  /**
+   * Tells the operator window the organizer pressed a shortcut key in this window (#10). The
+   * operator window validates the action and applies it to the game; this window keeps no state
+   * of its own and never applies it here.
+   */
+  shortcut(action: ForwardedShortcutAction): void;
   /** Asks the operator window for the full state again, for example when the page is restored. */
   hello(): void;
   /** Tells the operator window this page is going away (closed or reloaded). */
@@ -78,6 +90,9 @@ export function createProjectionLink(options: ProjectionLinkOptions): Projection
     hasOperator: opener !== null,
     settle(round) {
       post({ type: 'effect-settled', payload: { round } });
+    },
+    shortcut(action) {
+      post({ type: 'shortcut', payload: { action } });
     },
     hello() {
       post({ type: 'hello', payload: {} });

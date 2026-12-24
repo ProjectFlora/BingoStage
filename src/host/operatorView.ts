@@ -8,6 +8,9 @@
  * - The reach reservation, the projection's display mode, "Start new game", and "Undo" (disabled)
  * - Effect and sound settings, applied to the state at once and used by the next round
  * - The history table, newest first
+ * - The footer, listing the keyboard shortcuts (#10)
+ * - The shortcut keys the projection window forwards (Space, R, B, M), validated and applied like
+ *   the keys of this window (#10): the operator window stays the single source of truth
  *
  * Every state change is saved through the game store, and the sounds of each draw play here (see
  * `drawController.ts`).
@@ -38,12 +41,14 @@ import {
   parseMinSpinSeconds,
 } from './operatorModel';
 import type { ProjectionWindowHandle } from './operatorLink';
+import { bindReachRow } from './reachRow';
 import {
   applySoundSettings,
   createSessionDrawController,
   saveGame,
   type SessionServices,
 } from './session';
+import { createShortcutHandlers, shortcutFromEvent } from './shortcuts';
 import { mountSingleView } from './singleView';
 import { PREVIEW_VIEW, PROJECTION_VIEW } from './views';
 
@@ -333,7 +338,9 @@ export function mountOperatorView(
 
   const main = element('main', 'operator-main');
   main.append(preview, control, settings, history);
-  root.replaceChildren(header, blocked, saveNotice, main, dialog);
+  // The footer lists the keyboard shortcuts (#10).
+  const footer = element('footer', 'operator-footer', messages.shortcutsHelp);
+  root.replaceChildren(header, blocked, saveNotice, main, footer, dialog);
 
   // ---- State ----
   let lastMilestoneInterval: MilestoneInterval =
@@ -472,9 +479,7 @@ export function mountOperatorView(
     nextEffect.textContent = nextEffectText(messages, gameState);
     nextEffect.hidden = !controller.canDraw;
 
-    reachButton.setAttribute('aria-pressed', String(gameState.reachReserved));
-    reachNote.hidden = !gameState.reachReserved;
-    reachCancel.hidden = !gameState.reachReserved;
+    refreshReachRow();
 
     displayButton.textContent =
       gameState.displayMode === 'board' ? messages.showEffect : messages.showBoard;
@@ -510,17 +515,19 @@ export function mountOperatorView(
   drawButton.addEventListener('click', () => controller.press());
 
   const setReach = (reserved: boolean) => commit(setReachReserved(gameState, reserved), true);
-  reachButton.addEventListener('click', () => setReach(!gameState.reachReserved));
-  reachCancel.addEventListener('click', () => {
-    setReach(false);
-    reachButton.focus();
-  });
+  // The row's own wiring, including which activations hand focus to the reserve button (reachRow.ts).
+  const refreshReachRow = bindReachRow(
+    { reserve: reachButton, note: reachNote, cancel: reachCancel },
+    { isReserved: () => gameState.reachReserved, setReserved: setReach },
+  );
 
-  displayButton.addEventListener('click', () => {
+  /** Toggles the projection between the effect view and the board view. */
+  const toggleDisplayMode = () => {
     const mode: DisplayMode = gameState.displayMode === 'board' ? 'effect' : 'board';
     commit(setDisplayMode(gameState, mode), false);
     send({ type: 'display-mode', payload: { mode } });
-  });
+  };
+  displayButton.addEventListener('click', toggleDisplayMode);
 
   effectModeSelect.addEventListener('change', () => {
     changeSettings({ effectMode: effectModeSelect.value as GameSettings['effectMode'] });
@@ -568,6 +575,54 @@ export function mountOperatorView(
     commit(next, true);
   });
 
+  // ---- Keyboard shortcuts (#10) ----
+  // One handler set serves the keys of this window and the shortcut keys the projection window
+  // forwards: the operator window stays the single source of truth and applies both the same way.
+  const handleShortcut = createShortcutHandlers({
+    draw: () => controller.press(),
+    reach: () => setReach(!gameState.reachReserved),
+    display: () => toggleDisplayMode(),
+    mute: () => changeSettings({ muted: !gameState.settings.muted }),
+    // No fullscreen handler: fullscreen needs a gesture in the window that becomes fullscreen,
+    // and this window is not it (the projection window handles F itself, see projectionView.ts).
+  });
+  const onKeyDown = (event: KeyboardEvent) => {
+    // The new-game confirmation is modal: its buttons take the keys until it closes.
+    if (dialog.open) {
+      return;
+    }
+    const action = shortcutFromEvent(event);
+    if (action === null) {
+      return;
+    }
+    if (action === 'draw') {
+      // Space would scroll the page; the draw shortcut draws instead.
+      event.preventDefault();
+    }
+    handleShortcut(action);
+  };
+  window.addEventListener('keydown', onKeyDown);
+
+  // The shortcut keys pressed in the projection window arrive as `shortcut` messages (#10). They
+  // are held back while the new-game confirmation is open, like the keys of this window. The link
+  // drops the listener when it is disposed (switching to single-screen mode).
+  link.onMessage((message) => {
+    if (message.type !== 'shortcut' || dialog.open) {
+      return;
+    }
+    handleShortcut(message.payload.action);
+  });
+
+  // A mouse click must not leave focus on a button: Space would press that button again instead
+  // of drawing (#10). Focus from Tab is untouched, so a button focused with Tab still activates
+  // with Space.
+  const onMouseDown = (event: MouseEvent) => {
+    if (event.target instanceof Element && event.target.closest('button')) {
+      event.preventDefault();
+    }
+  };
+  document.addEventListener('mousedown', onMouseDown);
+
   singleButton.addEventListener('click', () => {
     if (controller.phase !== 'waiting') {
       return;
@@ -576,6 +631,8 @@ export function mountOperatorView(
     link.dispose();
     previewLink.dispose();
     previewResize.disconnect();
+    window.removeEventListener('keydown', onKeyDown);
+    document.removeEventListener('mousedown', onMouseDown);
     root.classList.remove('operator');
     root.replaceChildren();
     mountSingleView(root, messages, services, gameState);

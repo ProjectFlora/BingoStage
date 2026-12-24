@@ -64,6 +64,15 @@ describe('createProjectionLink', () => {
     });
   });
 
+  it('forwards a shortcut key to the operator window', () => {
+    const t = setup();
+    t.link.shortcut('draw');
+    expect(t.posted.at(-1)).toEqual({
+      message: createMessage({ type: 'shortcut', payload: { action: 'draw' } }),
+      targetOrigin: ORIGIN,
+    });
+  });
+
   it('says bye when the window goes away', () => {
     const t = setup();
     t.link.goodbye();
@@ -115,6 +124,7 @@ describe('createProjectionLink', () => {
     expect(() => t.link.settle(1)).not.toThrow();
     expect(() => t.link.hello()).not.toThrow();
     expect(() => t.link.goodbye()).not.toThrow();
+    expect(() => t.link.shortcut('mute')).not.toThrow();
   });
 
   it('logs instead of throwing when the operator window cannot be reached', () => {

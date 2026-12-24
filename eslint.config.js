@@ -44,7 +44,8 @@ export default tseslint.config(
     },
   },
   {
-    files: ['*.{js,ts}'],
+    // Root config files and the build tooling in tools/ run in Node.js.
+    files: ['*.{js,ts}', 'tools/**/*.ts'],
     languageOptions: {
       globals: globals.node,
     },
