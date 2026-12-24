@@ -66,6 +66,7 @@ export function mountProjectionView(
       status: '',
       recent: [],
       displayMode: '',
+      effect: false,
       digits: 2,
       board: null,
     });

@@ -1,12 +1,18 @@
 /**
  * What the projection window shows for each message from the operator window. It turns the
  * messages into a {@link ProjectionScreen}, a plain view model that the projection view writes to
- * the DOM. It keeps no game state of its own beyond the last state it received, so it is tested
- * without a DOM.
+ * the DOM, and plays the draw effects on an {@link EffectStage}. It keeps no game state of its own
+ * beyond the last state it received, so it is tested without a DOM.
+ *
+ * A draw's number stays hidden until its effect has landed: `effect-stop-request` asks the effect
+ * to land, and the round settles (and its number appears) only once it has. An effect that cannot
+ * be played shows the number at once on the stop request instead. The landed effect stays on the
+ * screen until the next draw, a new game, or a restore of the page.
  */
 import { type DisplayMode, type GameState, remainingCount } from '../core';
 import type { Messages } from '../i18n';
 import { buildNumberBoard, type NumberBoard } from './numberBoard';
+import type { EffectStage } from './effectStage';
 import type { EffectStartPayload, ToProjectionMessage } from './protocol';
 
 /** How many of the last drawn numbers the projection screen lists. */
@@ -31,9 +37,14 @@ export interface ProjectionScreen {
   readonly current: ProjectionNumber | null;
   /**
    * Shown in place of the current number when there is none, such as the waiting message, or while
-   * a draw is running.
+   * a draw without an effect is running.
    */
   readonly message: string;
+  /**
+   * Whether the effect stage holds an effect, running or landed. The view then shows the stage in
+   * place of the current number and the message.
+   */
+  readonly effect: boolean;
   /** The round and remaining count, or an empty string before the first draw. */
   readonly status: string;
   /** The last drawn numbers, newest first, at most {@link RECENT_COUNT}. */
@@ -57,6 +68,8 @@ export interface ProjectionRendererDeps {
   readonly onDisplayMode?: (mode: DisplayMode) => void;
   /** Tells the operator window that the effect of a round has settled. */
   readonly settle: (round: number) => void;
+  /** Plays the draw effects. Without it, every draw shows its number at once on the stop request. */
+  readonly stage?: EffectStage;
 }
 
 export interface ProjectionRenderer {
@@ -69,6 +82,8 @@ export interface ProjectionRenderer {
    * away, so the next state sync must show its latest number.
    */
   reconnect(): void;
+  /** Removes the effect on the stage, when the view goes away. */
+  dispose(): void;
 }
 
 /** The digit count used before the pool is known: the standard 75-ball pool. */
@@ -77,10 +92,22 @@ const DEFAULT_DIGITS = 2;
 export function createProjectionRenderer(deps: ProjectionRendererDeps): ProjectionRenderer {
   const { messages } = deps;
 
-  // The last state from the operator window, and the effect that is running until it settles.
+  // The last state from the operator window, and the draw that is running until it settles.
   let state: GameState | null = null;
   let active: EffectStartPayload | null = null;
   let displayMode: DisplayMode | null = null;
+  // The draw whose effect is on the stage, running or landed, and the round asked to land.
+  let mounted: EffectStartPayload | null = null;
+  let stopping: number | null = null;
+
+  const clearStage = () => {
+    mounted = null;
+    stopping = null;
+    deps.stage?.clear();
+  };
+
+  const inHistory = (round: number) =>
+    state?.history.some((draw) => draw.round === round) ?? false;
 
   const setDisplayMode = (mode: DisplayMode) => {
     displayMode = mode;
@@ -108,10 +135,13 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
       current,
       message:
         active !== null
-          ? messages.projectionDrawing
+          ? mounted !== null
+            ? ''
+            : messages.projectionDrawing
           : current === null
             ? messages.projectionWaiting
             : '',
+      effect: mounted !== null,
       status,
       recent: draws
         .slice(-RECENT_COUNT)
@@ -135,21 +165,56 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
   return {
     render(message) {
       switch (message.type) {
-        case 'state-sync':
+        case 'state-sync': {
+          const previous = state;
           state = message.payload.state;
           setDisplayMode(state.displayMode);
+          // A game whose history shrank was replaced (a new game): a draw it no longer has ends
+          // here, since no stop request will come for it. A draw that is merely not recorded yet
+          // is kept: its `effect-start` comes before the state that records it.
+          if (previous !== null && state.history.length < previous.history.length) {
+            if (active !== null && !inHistory(active.round)) {
+              active = null;
+            }
+            if (mounted !== null && !inHistory(mounted.round)) {
+              clearStage();
+            }
+          }
           break;
+        }
         case 'effect-start':
-          // No effect animations yet: show that a draw is running until the stop request.
           active = message.payload;
+          stopping = null;
+          // Playing replaces the previous effect; without an effect, the screen says a draw is
+          // running until the stop request.
+          mounted = deps.stage?.play(message.payload) === true ? message.payload : null;
           break;
-        case 'effect-stop-request':
-          if (message.payload.round !== active?.round) {
+        case 'effect-stop-request': {
+          const { round } = message.payload;
+          if (round !== active?.round) {
             return;
           }
-          active = null;
-          deps.settle(message.payload.round);
-          break;
+          if (mounted?.round !== round) {
+            active = null;
+            deps.settle(round);
+            break;
+          }
+          if (stopping === round || deps.stage === undefined) {
+            return;
+          }
+          stopping = round;
+          void deps.stage.stop().then((outcome) => {
+            // A removed effect, or a newer draw, has moved on without this round.
+            if (outcome !== 'settled' || active?.round !== round || stopping !== round) {
+              return;
+            }
+            active = null;
+            stopping = null;
+            deps.settle(round);
+            update();
+          });
+          return;
+        }
         case 'display-mode':
           setDisplayMode(message.payload.mode);
           break;
@@ -161,6 +226,10 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
     },
     reconnect() {
       active = null;
+      clearStage();
+    },
+    dispose() {
+      clearStage();
     },
   };
 }

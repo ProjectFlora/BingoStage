@@ -3,9 +3,57 @@ import { createGameState, type GameState, recordDraw, setDisplayMode } from '../
 import { en } from '../i18n/messages/en';
 import { ja } from '../i18n/messages/ja';
 import type { Messages } from '../i18n';
+import type { StopOutcome } from './effectRunner';
+import type { EffectStage } from './effectStage';
 import { createProjectionRenderer, type ProjectionScreen } from './projectionRenderer';
+import type { EffectStartPayload } from './protocol';
 
-function setup(messages: Messages = en) {
+/** A stage that records what it plays and lands when the test says so. */
+function createFakeStage({ playable = true }: { playable?: boolean } = {}) {
+  const played: EffectStartPayload[] = [];
+  let pending: ((outcome: StopOutcome) => void) | null = null;
+  let clears = 0;
+  let stops = 0;
+  const end = (outcome: StopOutcome) => {
+    const resolve = pending;
+    pending = null;
+    resolve?.(outcome);
+  };
+  const stage: EffectStage = {
+    play(draw) {
+      end('disposed');
+      played.push(draw);
+      return playable;
+    },
+    stop() {
+      stops++;
+      return new Promise<StopOutcome>((resolve) => {
+        pending = resolve;
+      });
+    },
+    clear() {
+      clears++;
+      end('disposed');
+    },
+  };
+  return {
+    stage,
+    played,
+    get clears() {
+      return clears;
+    },
+    get stops() {
+      return stops;
+    },
+    /** The effect has landed on its number. */
+    land: () => end('settled'),
+  };
+}
+
+/** Lets promise callbacks run. */
+const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+function setup(messages: Messages = en, stage?: EffectStage) {
   const screens: ProjectionScreen[] = [];
   const onDisplayMode = vi.fn();
   const settle = vi.fn();
@@ -14,6 +62,7 @@ function setup(messages: Messages = en) {
     show: (screen) => screens.push(screen),
     onDisplayMode,
     settle,
+    ...(stage === undefined ? {} : { stage }),
   });
   const last = (): ProjectionScreen => {
     const screen = screens.at(-1);
@@ -52,6 +101,7 @@ describe('createProjectionRenderer', () => {
       status: '',
       recent: [],
       displayMode: '',
+      effect: false,
       digits: 2,
       board: null,
     });
@@ -336,6 +386,123 @@ describe('createProjectionRenderer', () => {
       );
       expect(t.last().board?.labeled).toBe(false);
       expect(states(t.last())).toEqual({ 9: 'latest' });
+    });
+  });
+
+  describe('effects', () => {
+    const cellState = (screen: ProjectionScreen, number: number) =>
+      screen.board?.columns.flatMap((column) => column.cells).find((cell) => cell.number === number)
+        ?.state;
+
+    it('plays the effect and hides its number until it has landed', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(gameWith([[7, 'B']])));
+      t.renderer.render(effectStart(2, 42, 'N'));
+      t.renderer.render(
+        sync(
+          gameWith([
+            [7, 'B'],
+            [42, 'N'],
+          ]),
+        ),
+      );
+      expect(fake.played).toEqual([effectStart(2, 42, 'N').payload]);
+      expect(t.last().effect).toBe(true);
+      expect(t.last().message).toBe('');
+      expect(t.last().current).toBeNull();
+
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 2 } });
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 2 } });
+      await flush();
+      expect(fake.stops).toBe(1);
+      expect(t.settle).not.toHaveBeenCalled();
+      expect(t.last().current).toBeNull();
+      expect(t.last().recent.map((item) => item.number)).toEqual([7]);
+      expect(cellState(t.last(), 42)).toBe('not-drawn');
+
+      fake.land();
+      await flush();
+      expect(t.settle.mock.calls).toEqual([[2]]);
+      expect(t.last().current).toEqual({ number: 42, label: 'N' });
+      expect(t.last().recent.map((item) => item.number)).toEqual([42, 7]);
+      expect(cellState(t.last(), 42)).toBe('latest');
+      // The landed effect stays on the screen until the next draw.
+      expect(t.last().effect).toBe(true);
+      expect(fake.clears).toBe(0);
+    });
+
+    it('shows the number at once for an effect that cannot be played', () => {
+      const fake = createFakeStage({ playable: false });
+      const t = setup(en, fake.stage);
+      t.renderer.render(effectStart(1, 7, 'B'));
+      t.renderer.render(sync(gameWith([[7, 'B']])));
+      expect(t.last().effect).toBe(false);
+      expect(t.last().message).toBe(en.projectionDrawing);
+
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 1 } });
+      expect(fake.stops).toBe(0);
+      expect(t.settle.mock.calls).toEqual([[1]]);
+      expect(t.last().current).toEqual({ number: 7, label: 'B' });
+    });
+
+    it('replaces the previous effect with the next draw, and ignores its late landing', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(effectStart(1, 7, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 1 } });
+      t.renderer.render(effectStart(2, 42, 'N'));
+      await flush();
+      expect(fake.played.map((draw) => draw.round)).toEqual([1, 2]);
+      expect(t.settle).not.toHaveBeenCalled();
+      expect(t.last().effect).toBe(true);
+    });
+
+    it('removes the effect when a new game replaces the state', () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(effectStart(1, 7, 'B'));
+      t.renderer.render(sync(gameWith([[7, 'B']])));
+      t.renderer.render(sync(createGameState()));
+      expect(fake.clears).toBe(1);
+      expect(t.last().effect).toBe(false);
+      expect(t.last().message).toBe(en.projectionWaiting);
+    });
+
+    it('keeps a landed effect through state syncs of the same game', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(effectStart(1, 7, 'B'));
+      t.renderer.render(sync(gameWith([[7, 'B']])));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 1 } });
+      fake.land();
+      await flush();
+      t.renderer.render(sync(setDisplayMode(gameWith([[7, 'B']]), 'board')));
+      expect(fake.clears).toBe(0);
+      expect(t.last().effect).toBe(true);
+    });
+
+    it('removes the effect on reconnect, and its stop then settles nothing', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(effectStart(1, 7, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 1 } });
+      t.renderer.reconnect();
+      await flush();
+      expect(fake.clears).toBe(1);
+      expect(t.settle).not.toHaveBeenCalled();
+
+      t.renderer.render(sync(gameWith([[7, 'B']])));
+      expect(t.last().effect).toBe(false);
+      expect(t.last().current).toEqual({ number: 7, label: 'B' });
+    });
+
+    it('removes the effect on dispose', () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(effectStart(1, 7, 'B'));
+      t.renderer.dispose();
+      expect(fake.clears).toBe(1);
     });
   });
 });
