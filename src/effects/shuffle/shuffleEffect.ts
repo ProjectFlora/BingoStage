@@ -96,8 +96,7 @@ export function createShuffleEffect(deps: ShuffleEffectDeps = DEFAULT_DEPS): Eff
           // always blinks the same way.
           const random = cellRandom(index);
           const duration =
-            SHUFFLE_BLINK_MIN_MS +
-            (random % (SHUFFLE_BLINK_MAX_MS - SHUFFLE_BLINK_MIN_MS));
+            SHUFFLE_BLINK_MIN_MS + (random % (SHUFFLE_BLINK_MAX_MS - SHUFFLE_BLINK_MIN_MS));
           const phase = (random >>> 10) % duration;
           cell.style.setProperty('animation-duration', `${duration}ms`);
           cell.style.setProperty('animation-delay', `${phase - duration}ms`);
