@@ -8,7 +8,7 @@
  * asked. It never blocks a draw: an effect that is not registered, or that fails to start, is not
  * played, and the caller shows the number at once instead.
  */
-import type { EffectDefinition } from '../effects';
+import { EFFECTS, type EffectDefinition } from '../effects';
 import type { Messages } from '../i18n';
 import {
   createEffectRunner,
@@ -100,4 +100,21 @@ export function createEffectStage(deps: EffectStageDeps): EffectStage {
     },
     clear,
   };
+}
+
+/**
+ * The stage of a projection view in this window: the registered effects, the browser's clock and
+ * timers, and the viewer's reduced-motion preference.
+ */
+export function createWindowEffectStage(container: HTMLElement, messages: Messages): EffectStage {
+  return createEffectStage({
+    effects: EFFECTS,
+    now: () => performance.now(),
+    setTimeout: (callback, ms) => window.setTimeout(callback, ms),
+    clearTimeout: (id) => window.clearTimeout(id as number),
+    container,
+    messages,
+    reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    logger: console,
+  });
 }

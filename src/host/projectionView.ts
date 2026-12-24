@@ -2,10 +2,13 @@
  * The projection window: the screen the audience sees. It renders only what the operator window
  * sends it and keeps no game state of its own. The layout lives in {@link createProjectionDom},
  * which the single-screen mode reuses; the number board sits on the right, and takes the whole
- * screen in the `board` display mode. The draw effects come later.
+ * screen in the `board` display mode. Each draw plays its effect in place of the current number
+ * (see {@link createWindowEffectStage}); in the `board` display mode the effect still runs, hidden,
+ * so the round settles with the same timing.
  */
 import type { Messages } from '../i18n';
 import { boardColorProperties } from './boardColors';
+import { createWindowEffectStage } from './effectStage';
 import { createProjectionDom } from './projectionDom';
 import { createProjectionLink } from './projectionLink';
 import { createProjectionRenderer } from './projectionRenderer';
@@ -33,6 +36,7 @@ export function mountProjectionView(
     show: dom.show,
     onDisplayMode: dom.setDisplayMode,
     settle: (round) => link.settle(round),
+    stage: createWindowEffectStage(dom.effectContainer, messages),
   });
 
   const link = createProjectionLink({

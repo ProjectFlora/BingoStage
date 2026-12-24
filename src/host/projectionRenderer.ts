@@ -106,8 +106,7 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
     deps.stage?.clear();
   };
 
-  const inHistory = (round: number) =>
-    state?.history.some((draw) => draw.round === round) ?? false;
+  const inHistory = (round: number) => state?.history.some((draw) => draw.round === round) ?? false;
 
   const setDisplayMode = (mode: DisplayMode) => {
     displayMode = mode;

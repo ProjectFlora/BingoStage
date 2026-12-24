@@ -1,6 +1,6 @@
 /**
- * The projection layout's DOM: the current number with its column badge, the status line, the list
- * of recent numbers, and the number board (#12) beside them. Built once by
+ * The projection layout's DOM: the current number with its column badge (or the draw effect in its
+ * place), the status line, the list of recent numbers, and the number board (#12) beside them. Built once by
  * {@link createProjectionDom} and updated with {@link ProjectionDom.show} for every screen the
  * renderer produces. The projection window and the single-screen mode both use it; the game state
  * and the messages that drive the renderer live outside this module.
@@ -87,6 +87,8 @@ function renderBoard(board: NumberBoard, messages: Messages): Node[] {
 }
 
 export interface ProjectionDom {
+  /** The element the draw effects render into. Shown while the screen has an effect. */
+  readonly effectContainer: HTMLElement;
   /** Writes one screen of the projection layout. */
   show(screen: ProjectionScreen): void;
   /** Marks the root with the display mode, for the stylesheet and tests. */
@@ -105,6 +107,10 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
   const current = element('div', 'projection-current', badgeName, badge, number, message);
   current.setAttribute('aria-live', 'polite');
 
+  // The draw effect, shown in place of the current number while the stage holds one.
+  const effect = element('div', 'projection-effect');
+  effect.hidden = true;
+
   const status = element('p', 'projection-status');
 
   const recentHeading = element('h2', 'projection-recent-heading');
@@ -116,7 +122,7 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
 
   const displayMode = element('p', 'projection-display-mode');
 
-  const main = element('main', 'projection-main', current, status, recent, displayMode);
+  const main = element('main', 'projection-main', current, effect, status, recent, displayMode);
   // The number board: compact beside the main column, or full screen in the `board` display mode.
   const boardHeading = element('h2', 'visually-hidden');
   boardHeading.id = 'projection-board-heading';
@@ -149,7 +155,10 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
   observer.observe(main);
 
   return {
+    effectContainer: effect,
     show(screen: ProjectionScreen) {
+      effect.hidden = !screen.effect;
+      current.hidden = screen.effect;
       root.style.setProperty('--digits', `${screen.digits}`);
       const label = screen.current?.label ?? null;
       badge.textContent = label ?? '';

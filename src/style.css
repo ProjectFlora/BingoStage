@@ -85,6 +85,16 @@ body {
   --number-size: calc(var(--u) * 36 / max(var(--digits, 2), 2));
 }
 
+/*
+ * The draw effect takes the place of the current number and the space the column has left. Effects
+ * size themselves from this box (container units), so it needs a definite size.
+ */
+.projection-effect {
+  flex: 1 1 0;
+  align-self: stretch;
+  min-height: calc(var(--frame-u) * 30);
+}
+
 .projection-number {
   font-size: var(--number-size);
   font-weight: 800;
