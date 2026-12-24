@@ -145,6 +145,15 @@ describe('parseMessage to the operator window', () => {
     });
   });
 
+  it('accepts effect-stopping and drops its payload fields', () => {
+    expect(
+      parseMessage(envelope('effect-stopping', { round: 4, extra: true }), 'to-operator'),
+    ).toEqual({
+      ok: true,
+      message: { type: 'effect-stopping', payload: { round: 4 } },
+    });
+  });
+
   it('accepts bye and drops its payload fields', () => {
     expect(parseMessage(envelope('bye', { extra: true }), 'to-operator')).toEqual({
       ok: true,
@@ -165,6 +174,8 @@ describe('parseMessage to the operator window', () => {
   it.each([
     ['effect-settled without a round', envelope('effect-settled', {})],
     ['effect-settled with a negative round', envelope('effect-settled', { round: -1 })],
+    ['effect-stopping without a round', envelope('effect-stopping', {})],
+    ['effect-stopping with a fractional round', envelope('effect-stopping', { round: 1.5 })],
     ['a projection-bound type', envelope('state-sync', { state })],
     ['a shortcut with an unknown action', envelope('shortcut', { action: 'wave' })],
     [

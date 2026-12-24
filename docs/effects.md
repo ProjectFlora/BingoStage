@@ -52,9 +52,12 @@ landing; the effect must then stop at once without throwing.
 
   `stop` is either one sound id, played at once, or a list of
   `{ sound, atMs }` entries for a landing with several beats, where `atMs`
-  counts from the moment the stop reaches the effect. Time them from the
-  effect's own timing constants, so the sound follows the motion. Slot
-  clacks once as each reel stops:
+  counts from the moment the stop reaches the effect. With a projection
+  window, that is the moment the projection window asks the effect to land:
+  it reports it to the operator window, which plays the sounds from then on,
+  so a stop request handled late there does not put the sounds ahead of the
+  motion. Time them from the effect's own timing constants, so the sound
+  follows the motion. Slot clacks once as each reel stops:
 
   ```ts
   stop: [

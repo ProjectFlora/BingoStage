@@ -7,8 +7,9 @@
  * comes back as a rejection with a reason for the log.
  *
  * The operator window is the single source of truth. It sends the game state and the draw
- * commands; the projection window only says it is ready (`hello`), that an effect has landed
- * (`effect-settled`), that it is going away (`bye`, on close or reload), and forwards a shortcut
+ * commands; the projection window only says it is ready (`hello`), that it has asked an effect to
+ * land (`effect-stopping`, so the operator window times the `stop` sounds from the real landing),
+ * that an effect has landed (`effect-settled`), that it is going away (`bye`, on close or reload), and forwards a shortcut
  * key the organizer pressed in it (`shortcut`, #10), which the operator window validates and
  * applies.
  */
@@ -44,6 +45,7 @@ export type ForwardedShortcutAction = Exclude<ShortcutAction, 'fullscreen'>;
 /** Messages the projection window sends to the operator window. */
 export type ToOperatorMessage =
   | { readonly type: 'hello'; readonly payload: Record<string, never> }
+  | { readonly type: 'effect-stopping'; readonly payload: { readonly round: number } }
   | { readonly type: 'effect-settled'; readonly payload: { readonly round: number } }
   | { readonly type: 'shortcut'; readonly payload: { readonly action: ForwardedShortcutAction } }
   | { readonly type: 'bye'; readonly payload: Record<string, never> };
@@ -168,6 +170,7 @@ function parseToOperator(
     case 'hello':
     case 'bye':
       return { ok: true, message: { type, payload: {} } };
+    case 'effect-stopping':
     case 'effect-settled': {
       const result = parseRoundPayload(type, payload);
       return result.ok ? { ok: true, message: { type, payload: result.message } } : result;

@@ -55,6 +55,15 @@ describe('createProjectionLink', () => {
     });
   });
 
+  it('reports an effect that starts landing', () => {
+    const t = setup();
+    t.link.stopping(3);
+    expect(t.posted.at(-1)).toEqual({
+      message: createMessage({ type: 'effect-stopping', payload: { round: 3 } }),
+      targetOrigin: ORIGIN,
+    });
+  });
+
   it('reports a settled effect', () => {
     const t = setup();
     t.link.settle(3);

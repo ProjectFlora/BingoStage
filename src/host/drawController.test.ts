@@ -136,6 +136,10 @@ describe('createDrawController', () => {
 
     expect(h.controller.phase).toBe('revealing');
     expect(h.sent.at(-1)).toEqual({ type: 'effect-stop-request', payload: { round: 1 } });
+    // The stop cue waits for the projection side to start landing the effect.
+    expect(h.cues).toEqual(['loop:roll', 'end:roll']);
+
+    h.controller.stopping(1);
     expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:hit']);
 
     h.controller.settled(1);
@@ -383,16 +387,17 @@ describe('createDrawController timed stop sounds', () => {
     reveal: 'chime',
   };
 
-  /** A round that has just sent its stop request. */
+  /** A round that has just sent its stop request, which the projection side starts landing. */
   const stopped = (options: { sendOk?: boolean } = {}) => {
     const h = harness({ settings: { minSpinMs: 0 }, sounds });
     h.setSendResult(options.sendOk ?? true);
     h.controller.press();
     h.controller.press();
+    h.controller.stopping(1);
     return h;
   };
 
-  it('plays each sound at its time after the stop request, then the reveal', () => {
+  it('plays each sound at its time after the projection side starts landing, then the reveal', () => {
     const h = stopped();
     expect(h.cues).toEqual(['loop:roll', 'end:roll']);
     h.advance(999);
@@ -406,13 +411,70 @@ describe('createDrawController timed stop sounds', () => {
   });
 
   it('times the sounds from the stop request, after the minimum spin time', () => {
-    const h = harness({ settings: { minSpinMs: 500 }, sounds });
+    const h = harness({
+      settings: { minSpinMs: 500 },
+      sounds,
+      // A projection side in the same window starts landing while it receives the stop.
+      onSend: (message) => {
+        if (message.type === 'effect-stop-request') {
+          h.controller.stopping(message.payload.round);
+        }
+      },
+    });
     h.controller.press();
     h.controller.press();
     h.advance(500);
     expect(h.cues).toEqual(['loop:roll', 'end:roll']);
     h.advance(1_000);
     expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1']);
+  });
+
+  it('times the sounds from a stop that the projection side handles late', () => {
+    const h = harness({ settings: { minSpinMs: 0 }, sounds });
+    h.controller.press();
+    h.controller.press();
+    // The projection window's event loop is busy: it starts landing 250 ms after the send.
+    h.advance(250);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll']);
+    h.controller.stopping(1);
+    h.advance(999);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll']);
+    h.advance(1);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1']);
+    h.advance(200);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1', 'play:clack-2']);
+  });
+
+  it('plays no sound before the projection side starts landing', () => {
+    const h = harness({ settings: { minSpinMs: 0 }, sounds });
+    h.controller.press();
+    h.controller.press();
+    h.advance(10_000);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll']);
+  });
+
+  it('starts the sounds only once for a round', () => {
+    const h = stopped();
+    h.advance(500);
+    // A second report, for example from a projection view that replayed the round.
+    h.controller.stopping(1);
+    h.advance(500);
+    h.advance(10_000);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1', 'play:clack-2']);
+  });
+
+  it('ignores a report for another round, while spinning, or after the round', () => {
+    const h = harness({ settings: { minSpinMs: 0 }, sounds });
+    h.controller.press();
+    h.controller.stopping(1);
+    h.controller.press();
+    h.controller.stopping(2);
+    h.advance(10_000);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll']);
+    h.controller.settled(1);
+    h.controller.stopping(1);
+    h.advance(10_000);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:chime']);
   });
 
   it('drops the sounds that have not started when the round settles', () => {
@@ -442,6 +504,15 @@ describe('createDrawController timed stop sounds', () => {
     h.controller.reset();
     h.advance(10_000);
     expect(h.cues).toEqual(['loop:roll', 'end:roll']);
+  });
+
+  it('plays a single stop sound at once when the stop cannot be sent', () => {
+    const h = harness({ settings: { minSpinMs: 0 } });
+    h.setSendResult(false);
+    h.controller.press();
+    h.controller.press();
+    expect(h.controller.phase).toBe('waiting');
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:hit', 'play:chime']);
   });
 
   it('drops the sounds on dispose', () => {

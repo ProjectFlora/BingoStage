@@ -39,6 +39,7 @@ export function mountProjectionView(
     messages,
     show: dom.show,
     onDisplayMode: dom.setDisplayMode,
+    stopping: (round) => link.stopping(round),
     settle: (round) => link.settle(round),
     stage: createWindowEffectStage(dom.effectContainer, messages),
   });

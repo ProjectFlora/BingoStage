@@ -6,7 +6,11 @@
  *   is recorded in the state at once (so a close during the spin keeps it). The projection side
  *   gets `effect-start`, and the effect's `loop` cue starts
  * - Second press: once the minimum spin time has elapsed since the start, the projection side gets
- *   `effect-stop-request`; the loop stops and the `stop` cue plays (timed sounds from then on)
+ *   `effect-stop-request`, and the loop stops
+ * - `effect-stopping` for the round (the projection side has asked its effect to land) plays the
+ *   `stop` cue, timed sounds from then on. Timing them from the projection side's report, not from
+ *   the send, keeps them on the landing however late the stop request is handled there. Without a
+ *   projection side to send the stop to, the cue starts at once and the round ends with it
  * - `effect-settled` for the round plays the `reveal` cue and ends the round. Timed `stop` sounds
  *   that have not started are dropped then, and on reset and dispose
  *
@@ -69,6 +73,11 @@ export interface DrawController {
    * while a stop is already waiting for the minimum spin time, and while revealing.
    */
   press(): void;
+  /**
+   * The projection side reports that it has asked the effect of `round` to land: the `stop` cue
+   * starts now. Ignored unless that round is revealing, and after the first report for it.
+   */
+  stopping(round: number): void;
   /** The projection side reports that the effect of `round` has settled. */
   settled(round: number): void;
   /**
@@ -101,6 +110,8 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
   let stopTimer: unknown = null;
   let stopLoop: (() => void) | null = null;
   let cancelStopSounds: CancelSounds = NOTHING_SCHEDULED;
+  // Whether the `stop` cue of the current round has started, so that it starts only once.
+  let stopSoundsStarted = false;
 
   const notify = () => {
     for (const listener of listeners) {
@@ -111,6 +122,21 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
   const endLoop = () => {
     stopLoop?.();
     stopLoop = null;
+  };
+
+  /** Starts the `stop` cue of the current round, once. */
+  const startStopSounds = () => {
+    if (stopSoundsStarted) {
+      return;
+    }
+    stopSoundsStarted = true;
+    if (sounds.stop !== undefined) {
+      cancelStopSounds = scheduleSounds(sounds.stop, {
+        play: (id) => deps.sounds.play(id),
+        setTimeout: deps.setTimeout,
+        clearTimeout: deps.clearTimeout,
+      });
+    }
   };
 
   /** Drops the timed `stop` sounds that have not started. */
@@ -179,6 +205,7 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
       reason: record.reason,
     };
     sounds = deps.soundsFor(record.effect);
+    stopSoundsStarted = false;
     if (sounds.loop !== undefined) {
       stopLoop = deps.sounds.loop(sounds.loop);
     }
@@ -196,18 +223,13 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
     }
     const current = round;
     endLoop();
-    if (sounds.stop !== undefined) {
-      cancelStopSounds = scheduleSounds(sounds.stop, {
-        play: (id) => deps.sounds.play(id),
-        setTimeout: deps.setTimeout,
-        clearTimeout: deps.clearTimeout,
-      });
-    }
     phase = 'revealing';
     notify();
-    // Without a projection side to settle it, the round would never end.
+    // The `stop` cue waits for the projection side's `effect-stopping`. Without a projection side
+    // to settle it, the round would never end: end it here, with the sounds that play at once.
     if (!deps.send({ type: 'effect-stop-request', payload: { round: current } })) {
       if (phase === 'revealing' && round === current) {
+        startStopSounds();
         finish(true);
       }
     }
@@ -234,6 +256,12 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
       } else {
         stop();
       }
+    },
+    stopping(stoppingRound) {
+      if (phase !== 'revealing' || stoppingRound !== round) {
+        return;
+      }
+      startStopSounds();
     },
     settled(settledRound) {
       if (phase === 'waiting' || settledRound !== round) {

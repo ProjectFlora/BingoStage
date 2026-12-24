@@ -1,6 +1,6 @@
 /**
  * The projection window's side of the link: says `hello` to the operator window, passes every
- * valid message on to the renderer, reports when an effect has settled, forwards a shortcut key
+ * valid message on to the renderer, reports when an effect starts landing and when it has settled, forwards a shortcut key
  * the organizer pressed here (#10), and says `bye` when the window closes or reloads.
  *
  * The projection window keeps no game state of its own; it renders only what it receives, and a
@@ -35,6 +35,8 @@ export interface ProjectionLinkOptions {
 export interface ProjectionLink {
   /** Whether an operator window is there to talk to. */
   readonly hasOperator: boolean;
+  /** Tells the operator window this window has asked the effect of `round` to land. */
+  stopping(round: number): void;
   /** Tells the operator window the effect of `round` has landed on its number. */
   settle(round: number): void;
   /**
@@ -88,6 +90,9 @@ export function createProjectionLink(options: ProjectionLinkOptions): Projection
 
   return {
     hasOperator: opener !== null,
+    stopping(round) {
+      post({ type: 'effect-stopping', payload: { round } });
+    },
     settle(round) {
       post({ type: 'effect-settled', payload: { round } });
     },
