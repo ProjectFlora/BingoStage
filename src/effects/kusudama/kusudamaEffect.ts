@@ -14,7 +14,8 @@
  * - Stop: the two halves fly apart and fade while the ball keeps swinging with
  *   the string (so there is no angle jump), the canvas confetti bursts from the
  *   ball, and the banner unrolls downward over them. The stop settles after
- *   {@link KUSUDAMA_STOP_MS}, on a timer
+ *   {@link KUSUDAMA_STOP_MS}, on a timer; settling hides the stage, so the
+ *   string of a capped swing cannot keep moving behind the settled banner
  * - Reduced motion: a still ball on its string, and the result at once
  * - Sound: drum roll while swinging, a pop on the stop, applause once the
  *   banner is readable
@@ -139,6 +140,10 @@ export function createKusudamaEffect(deps: KusudamaEffectDeps = DEFAULT_DEPS): E
       const settle = () => {
         timer = null;
         stopConfetti();
+        // The stop motion is over: the halves have faded and the banner is out.
+        // Hide the decorative stage, or the string of an infinite capped swing
+        // stays visible and keeps moving for the rest of the draw.
+        stage.hidden = true;
         const resolve = finish;
         finish = null;
         resolve?.();

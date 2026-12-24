@@ -251,6 +251,11 @@ describe('kusudamaEffect', () => {
   it('lands on exactly the result and settles when the stop motion ends', async () => {
     const { timers, container, effect } = setup();
     effect.start();
+    // Start from the capped phase, the state a long wait (6.4 s or more) leaves
+    // the swing in when the stop comes.
+    timers.advance(KUSUDAMA_GROW_MS);
+    expect(container.find('kusudama-swing').className).toContain('kusudama-swing--capped');
+    const stage = container.find('kusudama-stage');
     const state = stop(effect, G47);
 
     const banner = container.find('kusudama-banner');
@@ -263,14 +268,21 @@ describe('kusudamaEffect', () => {
     expect(root.styles.get('--kusudama-split-ms')).toBe(`${KUSUDAMA_SPLIT_MS}ms`);
     expect(root.styles.get('--kusudama-banner-delay-ms')).toBe(`${KUSUDAMA_BANNER_DELAY_MS}ms`);
     expect(root.styles.get('--kusudama-banner-ms')).toBe(`${KUSUDAMA_BANNER_MS}ms`);
+    // The stage stays visible during the stop motion: the halves fly apart from
+    // the still-swinging ball, with no angle jump.
+    expect(stage.hidden).toBe(false);
 
     timers.advance(KUSUDAMA_STOP_MS - 1);
     await flush();
     expect(state.settled).toBe(false);
+    expect(stage.hidden).toBe(false);
 
     timers.advance(1);
     await flush();
     expect(state.settled).toBe(true);
+    // Settling hides the stage, so the string cannot keep swinging behind the
+    // settled banner.
+    expect(stage.hidden).toBe(true);
     expect(container.find('kusudama-number').textContent).toBe('47');
   });
 
