@@ -156,11 +156,10 @@ describe('cardEffect', () => {
     expect(stage.find('card-flip-glow').attributes.get('aria-hidden')).toBe('true');
     expect(stage.findAll('card-flip-face')).toHaveLength(2);
     // The mirror region is rendered (the CSS clips it out of sight) and empty, so the result is
-    // written into an active live region on stop.
+    // written into an active live region once the card lands.
     const shown = container.find('card-flip-shown');
     expect(shown.hidden).toBe(false);
-    expect(shown.find('card-flip-label').textContent).toBe('');
-    expect(shown.find('card-flip-number').textContent).toBe('');
+    expect(shown.textContent).toBe('');
     // The suspense starts at intensity 0: the glow at its dimmest and no trembling yet.
     const root = container.find('card-flip');
     expect(root.styles.get('--card-flip-intensity')).toBe('0.000');
@@ -223,11 +222,9 @@ describe('cardEffect', () => {
     expect(container.find('card-flip-number').textContent).toBe('47');
     expect(container.find('card-flip-label').textContent).toBe('G');
     expect(container.find('card-flip-label').hidden).toBe(false);
-    // The mirror carries the same result for screen readers, and the stage stops announcing.
-    const numbers = container.findAll('card-flip-number');
-    expect(numbers).toHaveLength(2);
-    expect(numbers[1]?.textContent).toBe('47');
-    expect(container.find('card-flip-shown').hidden).toBe(false);
+    // The mirror stays empty while the card turns: the result is announced only once the card has
+    // landed. The stage stops announcing "Drawing…" at the stop.
+    expect(container.find('card-flip-shown').textContent).toBe('');
     expect(container.find('card-flip-stage').attributes.get('aria-hidden')).toBe('true');
     // The trembling is cleared, and the glow fades from the intensity the stop froze.
     expect(container.find('card-flip-card').style.transform).toBe('');
@@ -252,6 +249,8 @@ describe('cardEffect', () => {
     expect(state.settled).toBe(true);
     expect(timers.pending).toBe(0);
     expect(container.find('card-flip-number').textContent).toBe('47');
+    // The card has landed: the mirror now carries the complete result as a single update.
+    expect(container.find('card-flip-shown').textContent).toBe('G 47');
   });
 
   it('hides the label badge when the result has no label', () => {
@@ -262,9 +261,9 @@ describe('cardEffect', () => {
     expect(container.find('card-flip-number').textContent).toBe('100');
     expect(container.find('card-flip-label').hidden).toBe(true);
     expect(container.find('card-flip-label').textContent).toBe('');
-    const labels = container.findAll('card-flip-label');
-    expect(labels[1]?.textContent).toBe('');
     timers.advance(CARD_LAND_MS);
+    // The announcement carries the number alone when the result has no label.
+    expect(container.find('card-flip-shown').textContent).toBe('100');
   });
 
   it('passes the digit count to the CSS, so long numbers are sized to fit the card', () => {
@@ -301,6 +300,8 @@ describe('cardEffect', () => {
     expect(container.find('card-flip-number').textContent).toBe('47');
     expect(container.find('card-flip-stage').attributes.get('aria-hidden')).toBe('true');
     expect(container.find('card-flip-shown').hidden).toBe(false);
+    // The back is visible without turning, so the result is announced at once, as one update.
+    expect(container.find('card-flip-shown').textContent).toBe('G 47');
   });
 
   describe('dispose()', () => {
@@ -330,6 +331,22 @@ describe('cardEffect', () => {
       expect(container.children).toHaveLength(0);
       expect(timers.pending).toBe(0);
       expect(state.settled).toBe(true);
+    });
+
+    it('announces nothing when the stop is cancelled before the card lands', async () => {
+      const { timers, container, effect } = setup();
+      effect.start();
+      const shown = container.find('card-flip-shown');
+      stop(effect, G47);
+
+      effect.dispose();
+      await flush();
+
+      // The landing timer is cleared, so the mirror keeps its empty text: a cancelled flip does
+      // not announce a result nobody sees.
+      expect(shown.textContent).toBe('');
+      expect(timers.pending).toBe(0);
+      expect(container.children).toHaveLength(0);
     });
 
     it('empties the container after settling, and can be called twice', async () => {

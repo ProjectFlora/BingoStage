@@ -17,7 +17,10 @@
  *   into a screen-reader-only `aria-live` region, because the stage is a `role="img"` and its
  *   subtree is not announced. The mirror is rendered (visually clipped by its CSS) and empty from
  *   the start, so the result is written into a live region that is already active and gets
- *   announced; a region that is only unhidden after its text is written can be missed
+ *   announced; a region that is only unhidden after its text is written can be missed. The mirror
+ *   takes the complete result as one `textContent` update, so the label and the number are read as
+ *   one phrase, and it is written once the result is visible: at once in reduced motion, and when
+ *   the card lands otherwise, so the announcement never runs ahead of the flip
  * - Reduced motion: a still card face-down with a still glow; the back shows at once, without
  *   turning, and `requestStop` resolves at once
  * - Sound: a low heartbeat that speeds up while spinning, a flip on the stop, a chime once the
@@ -99,8 +102,18 @@ export function createCardEffect(deps: CardEffectDeps = DEFAULT_DEPS): EffectDef
       // accessibility tree and the change would go unannounced).
       const shown = element('div', 'card-flip-shown', root);
       shown.setAttribute('aria-live', 'polite');
-      const shownLabel = element('span', 'card-flip-label', shown);
-      const shownNumber = element('span', 'card-flip-number', shown);
+
+      /**
+       * Writes the complete result into the live region as one update, so a screen reader reads
+       * the label and the number together as a single phrase. Called once the result is visible:
+       * at once in reduced motion, and when the card lands in normal motion. A cancelled stop
+       * disposes before the landing timer fires, and the region keeps its empty text.
+       */
+      const announce = (result: EffectResult) => {
+        const parts = result.label === null ? [] : [result.label];
+        parts.push(String(result.number));
+        shown.textContent = parts.join(' ');
+      };
 
       let tickTimer: unknown = null;
       let settleTimer: unknown = null;
@@ -162,11 +175,6 @@ export function createCardEffect(deps: CardEffectDeps = DEFAULT_DEPS): EffectDef
           number.textContent = digits;
           // The CSS sizes the number from its digit count, so a long number still fits the card.
           number.style.setProperty('--card-flip-digits', String(digits.length));
-          // The complete result goes into the mirror region while it is active and empty, so the
-          // change is what gets announced. Both spans are written in one task, so a screen reader
-          // reads the label and the number together.
-          shownLabel.textContent = result.label ?? '';
-          shownNumber.textContent = digits;
           stopTicking();
           // Hand the phase timings to the CSS, so both read one source. The glow fades out from
           // the intensity it had at the stop: the tick is over, so the property keeps its last
@@ -179,19 +187,26 @@ export function createCardEffect(deps: CardEffectDeps = DEFAULT_DEPS): EffectDef
           card.style.transform = '';
 
           if (reducedMotion) {
-            // No turn: the back shows at once, still.
+            // No turn: the back shows at once, still, and the result can be announced at once.
             root.className = `${baseClassName} card-flip--instant`;
             stage.setAttribute('aria-hidden', 'true');
+            announce(result);
             return Promise.resolve();
           }
 
           root.className = `${baseClassName} card-flip--stopping`;
-          // The stage stops announcing "Drawing…"; the mirror, already active and empty, takes over.
+          // The stage stops announcing "Drawing…"; the mirror, active and empty, takes over when
+          // the card lands.
           stage.setAttribute('aria-hidden', 'true');
           return new Promise<void>((resolve) => {
             finish = resolve;
             // A timer, not `animationend`, which never fires in a hidden tab and would block the draw.
-            settleTimer = deps.setTimeout(settle, CARD_LAND_MS);
+            // The result is announced with the settle, once the card has landed: until then the
+            // back face is still turning and the number is not visible.
+            settleTimer = deps.setTimeout(() => {
+              announce(result);
+              settle();
+            }, CARD_LAND_MS);
           });
         },
         dispose() {
