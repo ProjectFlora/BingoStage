@@ -72,7 +72,7 @@ function view(queue: (() => void)[], getState: () => GameState) {
 
 /**
  * The operator side (draw controller and links) with a projection window and, like the operator
- * window, a preview whose link does not settle draws.
+ * window, a preview whose link settles a draw only when it alone received the stop.
  */
 function setup() {
   let state: GameState = createGameState({ pool: { min: 1, max: 3 }, settings: { minSpinMs: 0 } });
@@ -80,6 +80,8 @@ function setup() {
   const projection = view(queue, () => state);
   const preview = view(queue, () => state);
   const link = projection.link;
+  const played: string[] = [];
+  const sender = createDrawSender(link, preview.link);
 
   const controller = createDrawController({
     getState: () => state,
@@ -92,12 +94,12 @@ function setup() {
     now: () => 1_000,
     setTimeout: () => 1,
     clearTimeout: () => undefined,
-    sounds: { play: () => undefined, loop: () => () => undefined },
-    soundsFor: () => ({}),
-    send: createDrawSender(link, preview.link),
+    sounds: { play: (id) => played.push(id), loop: () => () => undefined },
+    soundsFor: () => ({ reveal: 'reveal' }),
+    send: sender.send,
   });
   bindDrawToLink(controller, link);
-  bindDrawToLink(controller, preview.link, { settles: false });
+  bindDrawToLink(controller, preview.link, { settles: sender.previewSettles });
 
   const flush = () => {
     while (queue.length > 0) {
@@ -117,6 +119,8 @@ function setup() {
   return {
     controller,
     link,
+    previewLink: preview.link,
+    played,
     flush,
     connect,
     connectPreview,
@@ -261,30 +265,115 @@ describe('bindDrawToLink', () => {
     t.flush();
     expect(t.controller.phase).toBe('waiting');
   });
+
+  it('waits for the preview to land when it is the only display', () => {
+    const t = setup();
+    t.connectPreview();
+    t.controller.press();
+    t.flush();
+    t.controller.press();
+    // The preview is still landing: no reveal cue, and the next draw is not available yet.
+    expect(t.controller.phase).toBe('revealing');
+    expect(t.played).toEqual([]);
+    t.controller.press();
+    expect(t.state().history).toHaveLength(1);
+
+    t.flush();
+    const drawn = t.state().history[0];
+    expect(t.previewScreen()?.current).toEqual({ number: drawn?.number, label: drawn?.label });
+    expect(t.controller.phase).toBe('waiting');
+    expect(t.played).toEqual(['reveal']);
+
+    t.controller.press();
+    expect(t.state().history).toHaveLength(2);
+  });
+
+  it('ends the round when the preview that settles it reloads before landing', () => {
+    const t = setup();
+    t.connectPreview();
+    t.controller.press();
+    t.flush();
+    t.controller.press();
+    expect(t.controller.phase).toBe('revealing');
+
+    // The preview reloads: its new page says hello before the old one could settle.
+    t.connectPreview();
+    expect(t.controller.phase).toBe('waiting');
+    t.controller.press();
+    expect(t.state().history).toHaveLength(2);
+  });
+
+  it('does not let the preview end a spin when it reloads', () => {
+    const t = setup();
+    t.connectPreview();
+    t.controller.press();
+    t.flush();
+
+    t.connectPreview();
+    // Before the stop, the preview does not settle: the round keeps spinning.
+    expect(t.controller.phase).toBe('spinning');
+  });
+
+  it('settles at once when neither display is connected', () => {
+    const t = setup();
+    t.controller.press();
+    t.controller.press();
+    expect(t.controller.phase).toBe('waiting');
+    expect(t.played).toEqual(['reveal']);
+  });
 });
 
 describe('createDrawSender', () => {
-  const links = (status: 'connected' | 'not-connected', sent: boolean) => ({
+  type Status = 'connected' | 'not-connected';
+  const links = (status: Status, sent: boolean, previewStatus: Status = 'not-connected') => ({
     projection: { status, send: vi.fn(() => sent) },
-    preview: { send: vi.fn(() => true) },
+    preview: { status: previewStatus, send: vi.fn(() => true) },
   });
+  const start = {
+    type: 'effect-start',
+    payload: { round: 1, number: 1, label: '1', effect: 'simple', reason: 'normal' },
+  } as const;
   const message = { type: 'effect-stop-request', payload: { round: 1 } } as const;
 
   it('sends to the preview and the projection window', () => {
-    const { projection, preview } = links('connected', true);
-    expect(createDrawSender(projection, preview)(message)).toBe(true);
+    const { projection, preview } = links('connected', true, 'connected');
+    const sender = createDrawSender(projection, preview);
+    expect(sender.send(message)).toBe(true);
     expect(preview.send).toHaveBeenCalledWith(message);
     expect(projection.send).toHaveBeenCalledWith(message);
+    // The connected projection window settles the round, not the preview.
+    expect(sender.previewSettles()).toBe(false);
   });
 
   it('reports a projection window that has not said hello as not reached', () => {
     const { projection, preview } = links('not-connected', true);
-    expect(createDrawSender(projection, preview)(message)).toBe(false);
+    const sender = createDrawSender(projection, preview);
+    expect(sender.send(message)).toBe(false);
     expect(preview.send).toHaveBeenCalledWith(message);
+    expect(sender.previewSettles()).toBe(false);
   });
 
   it('reports no projection window as not reached', () => {
     const { projection, preview } = links('connected', false);
-    expect(createDrawSender(projection, preview)(message)).toBe(false);
+    expect(createDrawSender(projection, preview).send(message)).toBe(false);
+  });
+
+  it('lets the connected preview settle a stop that no projection window receives', () => {
+    const { projection, preview } = links('not-connected', false, 'connected');
+    const sender = createDrawSender(projection, preview);
+    expect(sender.send(message)).toBe(true);
+    expect(sender.previewSettles()).toBe(true);
+  });
+
+  it('gives settling back to the projection window on the next round', () => {
+    const { projection, preview } = links('not-connected', false, 'connected');
+    const sender = createDrawSender(projection, preview);
+    sender.send(message);
+    projection.status = 'connected';
+    projection.send.mockReturnValue(true);
+    sender.send(start);
+    expect(sender.previewSettles()).toBe(false);
+    expect(sender.send({ type: 'effect-stop-request', payload: { round: 2 } })).toBe(true);
+    expect(sender.previewSettles()).toBe(false);
   });
 });

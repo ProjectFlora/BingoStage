@@ -190,8 +190,9 @@ export function mountOperatorView(
     (event) => event.source !== null && event.source === previewSource(),
   );
 
-  /** Sends to the projection window and the preview; reports whether the projection will act on it. */
-  const send = createDrawSender(link, previewLink);
+  /** Sends to the projection window and the preview; reports whether a display will settle it. */
+  const drawSender = createDrawSender(link, previewLink);
+  const { send } = drawSender;
   const syncState = () => {
     previewLink.syncState();
     link.syncState();
@@ -493,8 +494,9 @@ export function mountOperatorView(
   showStatus(link.status);
   link.onStatusChange(showStatus);
   bindDrawToLink(controller, link);
-  // A preview that loads mid-spin needs the running round too, but only the projection settles.
-  bindDrawToLink(controller, previewLink, { settles: false });
+  // A preview that loads mid-spin needs the running round too. It settles a round only when it
+  // alone received the stop.
+  bindDrawToLink(controller, previewLink, { settles: drawSender.previewSettles });
   controller.onChange(refresh);
 
   openButton.addEventListener('click', () => {
