@@ -171,7 +171,7 @@ describe('createEffectRunner', () => {
       expect(methods().filter((method) => method === 'requestStop')).toHaveLength(1);
     });
 
-    it('settles and logs a warning when the effect fails to stop', async () => {
+    it('ends as failed and logs a warning when the effect fails to stop', async () => {
       const { clock, sound, logger, running, track } = setup();
       const failing: EffectDefinition = {
         id: 'failing',
@@ -195,7 +195,7 @@ describe('createEffectRunner', () => {
           .requestStop(RESULT),
       );
       await flush();
-      expect(stop.outcome).toBe('settled');
+      expect(stop.outcome).toBe('failed');
       expect(logger.warn).toHaveBeenCalledOnce();
       expect(sound.events).not.toContain('play chime');
     });
@@ -227,23 +227,23 @@ describe('createEffectRunner', () => {
         return { clock, sound, logger, running };
       }
 
-      it('settles a stop forwarded at once, without throwing to the caller', async () => {
+      it('ends a stop forwarded at once as failed, without throwing to the caller', async () => {
         const { sound, logger, running } = runThrowing(0);
         let first: Promise<StopOutcome> | null = null;
         expect(() => {
           first = running.requestStop(RESULT);
         }).not.toThrow();
-        await expect(first).resolves.toBe('settled');
+        await expect(first).resolves.toBe('failed');
         expect(running.requestStop(RESULT)).toBe(first);
         expect(logger.warn).toHaveBeenCalledOnce();
         expect(sound.events).not.toContain('play chime');
       });
 
-      it('settles a stop forwarded by the timer after the minimum spin time', async () => {
+      it('ends a stop forwarded by the timer after the minimum spin time as failed', async () => {
         const { clock, sound, logger, running } = runThrowing(MIN_SPIN_MS);
         const stop = running.requestStop(RESULT);
         expect(() => clock.advance(MIN_SPIN_MS)).not.toThrow();
-        await expect(stop).resolves.toBe('settled');
+        await expect(stop).resolves.toBe('failed');
         expect(logger.warn).toHaveBeenCalledOnce();
         expect(sound.events).not.toContain('play chime');
       });

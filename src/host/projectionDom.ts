@@ -1,8 +1,8 @@
 /**
- * The projection layout's DOM: the current number with its column badge, the status line, the list
- * of recent numbers, and the number board (#12) beside them. Built once by
- * {@link createProjectionDom} and updated with {@link ProjectionDom.show} for every screen the
- * renderer produces. The projection window and the single-screen mode both use it; the game state
+ * The projection layout's DOM: the current number with its column badge (or the draw effect in its
+ * place), the status line, the list of recent numbers, and the number board (#12) beside them.
+ * Built once by {@link createProjectionDom} and updated with {@link ProjectionDom.show} for every
+ * screen the renderer produces. The projection window and the single-screen mode both use it; the game state
  * and the messages that drive the renderer live outside this module.
  */
 import type { DisplayMode } from '../core';
@@ -87,6 +87,8 @@ function renderBoard(board: NumberBoard, messages: Messages): Node[] {
 }
 
 export interface ProjectionDom {
+  /** The element the draw effects render into. Shown while the screen has an effect. */
+  readonly effectContainer: HTMLElement;
   /** Writes one screen of the projection layout. */
   show(screen: ProjectionScreen): void;
   /** Marks the root with the display mode, for the stylesheet and tests. */
@@ -98,12 +100,23 @@ export interface ProjectionDom {
 export function createProjectionDom(root: HTMLElement, messages: Messages): ProjectionDom {
   // The current number with its column badge, or the waiting message in its place.
   const badge = element('span', 'projection-badge');
-  badge.setAttribute('aria-hidden', 'true');
-  const badgeName = element('span', 'visually-hidden');
   const number = element('span', 'projection-number');
   const message = element('p', 'projection-message');
-  const current = element('div', 'projection-current', badgeName, badge, number, message);
-  current.setAttribute('aria-live', 'polite');
+  const current = element('div', 'projection-current', badge, number, message);
+  current.setAttribute('aria-hidden', 'true');
+  // Screen readers hear the screen from this one region instead of from `current`, which is hidden
+  // while the draw effect is shown in its place, or from the effect. It sits beside the main column
+  // and the board, not inside either: the full-screen board hides the main column, and the region
+  // must still announce each draw there.
+  const announcement = element('p', 'visually-hidden');
+  announcement.setAttribute('aria-live', 'polite');
+
+  // The draw effect, shown in place of the current number while the stage holds one.
+  const effect = element('div', 'projection-effect');
+  effect.hidden = true;
+  // The announcement region below tells screen readers what the effect shows, so the effect's own
+  // text would only repeat it.
+  effect.setAttribute('aria-hidden', 'true');
 
   const status = element('p', 'projection-status');
 
@@ -116,7 +129,7 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
 
   const displayMode = element('p', 'projection-display-mode');
 
-  const main = element('main', 'projection-main', current, status, recent, displayMode);
+  const main = element('main', 'projection-main', current, effect, status, recent, displayMode);
   // The number board: compact beside the main column, or full screen in the `board` display mode.
   const boardHeading = element('h2', 'visually-hidden');
   boardHeading.id = 'projection-board-heading';
@@ -124,7 +137,7 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
   const boardGrid = element('div', 'projection-board-grid');
   const board = element('section', 'projection-board', boardHeading, boardGrid);
   board.setAttribute('aria-labelledby', boardHeading.id);
-  root.replaceChildren(main, board);
+  root.replaceChildren(announcement, main, board);
 
   // Long column labels can make the content larger than the column. Scale it down until it fits
   // (the stylesheet multiplies every size in the column by --fit) instead of clipping it.
@@ -149,18 +162,24 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
   observer.observe(main);
 
   return {
+    effectContainer: effect,
     show(screen: ProjectionScreen) {
+      effect.hidden = !screen.effect;
+      current.hidden = screen.effect;
       root.style.setProperty('--digits', `${screen.digits}`);
       const label = screen.current?.label ?? null;
       badge.textContent = label ?? '';
       badge.hidden = label === null;
       // Labels have no length limit, so the stylesheet sizes the badge from its character count.
       current.style.setProperty('--label-chars', `${label === null ? 1 : [...label].length}`);
-      badgeName.textContent = label === null ? '' : messages.projectionColumnLabel(label);
       number.textContent = screen.current === null ? '' : `${screen.current.number}`;
       number.hidden = screen.current === null;
       message.textContent = screen.message;
       message.hidden = screen.message === '';
+      // Rewriting the same text could make a screen reader announce it again.
+      if (announcement.textContent !== screen.announcement) {
+        announcement.textContent = screen.announcement;
+      }
       status.textContent = screen.status;
       recent.hidden = screen.recent.length === 0;
       recentList.replaceChildren(

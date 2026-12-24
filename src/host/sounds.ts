@@ -14,6 +14,8 @@
 import drumRollUrl from '../../assets/sounds/drum-roll.wav?url';
 import chimeUrl from '../../assets/sounds/chime.wav?url';
 import stopUrl from '../../assets/sounds/stop.wav?url';
+import heartbeatUrl from '../../assets/sounds/heartbeat.wav?url';
+import flipUrl from '../../assets/sounds/flip.wav?url';
 
 /** Sound URLs by sound id. Only URLs of bundled assets belong here. */
 export type SoundRegistry = Readonly<Record<string, string>>;
@@ -23,9 +25,15 @@ export type SoundRegistry = Readonly<Record<string, string>>;
  * - `drum-roll`: the loop cue, a suspense roll while the draw spins
  * - `stop`: the stop cue, played once when the operator stops the draw
  * - `chime`: the reveal cue, played once when the result is fully visible
+ *
+ * Sounds an effect brings for itself (see the effect that added each):
+ * - `heartbeat`: the Card flip effect's loop cue, a low heartbeat that speeds up
+ * - `flip`: the Card flip effect's stop cue, a card swoosh ending in a snap
  */
 export const BUNDLED_SOUNDS: SoundRegistry = Object.freeze({
   'drum-roll': drumRollUrl,
   stop: stopUrl,
   chime: chimeUrl,
+  heartbeat: heartbeatUrl,
+  flip: flipUrl,
 });

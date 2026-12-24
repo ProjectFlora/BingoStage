@@ -1,14 +1,21 @@
 /**
  * The projection window: the screen the audience sees. It renders only what the operator window
- * sends it and keeps no game state of its own. The layout lives in {@link createProjectionDom},
- * which the single-screen mode reuses; the number board sits on the right, and takes the whole
- * screen in the `board` display mode. The draw effects come later.
+ * sends it and keeps no game state of its own. The one thing it initiates is a forwarded shortcut
+ * key (#10): with the window focused, Space, R, B, and M are posted to the operator window as
+ * `shortcut` messages, which it validates and applies, and F fullscreens this window itself. The
+ * layout lives in {@link createProjectionDom}, which the single-screen mode reuses; the number
+ * board sits on the right, and takes the whole screen in the `board` display mode. Each draw plays
+ * its effect in place of the current number (see {@link createWindowEffectStage}); in the `board`
+ * display mode the effect still runs, hidden, so the round settles with the same timing.
  */
 import type { Messages } from '../i18n';
 import { boardColorProperties } from './boardColors';
+import { createWindowEffectStage } from './effectStage';
+import { toggleFullscreen } from './fullscreen';
 import { createProjectionDom } from './projectionDom';
 import { createProjectionLink } from './projectionLink';
 import { createProjectionRenderer } from './projectionRenderer';
+import { shortcutFromEvent } from './shortcuts';
 
 /**
  * Mounts the projection view. `operator` is the window that drives it: the opener for the
@@ -33,6 +40,7 @@ export function mountProjectionView(
     show: dom.show,
     onDisplayMode: dom.setDisplayMode,
     settle: (round) => link.settle(round),
+    stage: createWindowEffectStage(dom.effectContainer, messages),
   });
 
   const link = createProjectionLink({
@@ -57,6 +65,24 @@ export function mountProjectionView(
     }
   });
 
+  // Shortcut keys (#10): F fullscreens this window, and fullscreen needs a gesture in the window
+  // that becomes fullscreen, so the projection window handles it itself, as the startup hint tells
+  // the operator to do. Space, R, B, and M are forwarded to the operator window, which stays the
+  // single source of truth: it validates the action and applies it to the game. The window lives
+  // as long as this page, so the listener needs no cleanup.
+  const onKeyDown = (event: KeyboardEvent) => {
+    const action = shortcutFromEvent(event);
+    if (action === null) {
+      return;
+    }
+    if (action === 'fullscreen') {
+      toggleFullscreen(document);
+      return;
+    }
+    link.shortcut(action);
+  };
+  window.addEventListener('keydown', onKeyDown);
+
   if (link.hasOperator) {
     renderer.showWaiting();
   } else {
@@ -66,6 +92,8 @@ export function mountProjectionView(
       status: '',
       recent: [],
       displayMode: '',
+      effect: false,
+      announcement: messages.projectionNoOperator,
       digits: 2,
       board: null,
     });

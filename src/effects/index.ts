@@ -17,6 +17,13 @@ export {
   type LotteryDrumEffectDeps,
 } from './lotteryDrum/lotteryDrumEffect';
 export {
+  createCardEffect,
+  CARD_LAND_MS,
+  CARD_RAMP_MS,
+  cardEffect,
+  type CardEffectDeps,
+} from './card/cardEffect';
+export {
   createTestDoubleEffect,
   type TestDoubleCall,
   type TestDoubleEffect,

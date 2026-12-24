@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the bundled sound assets for BingoStage (#29).
 
-All three sounds are synthesized here, in pure Python with a fixed random
+Every sound is synthesized here, in pure Python with a fixed random
 seed, so running this script twice produces byte-identical files. No external
 dependencies; the output is written to ``assets/sounds/`` next to the
 repository root.
@@ -11,9 +11,9 @@ loudness target is missed:
 
 - whole-file RMS level: -18 dBFS +/- 1.5 dB for every file
 - peak: <= -1 dBFS for every file
-- drum-roll loop boundary: the step from the last sample back to the first
-  must not exceed the largest step between interior samples, so the loop
-  cannot click
+- loop boundary (drum-roll, heartbeat): the step from the last sample back
+  to the first must not exceed the largest step between interior samples, so
+  the loop cannot click
 - no leading or trailing silence: a run of zero samples at the start or the
   end of a file may not exceed 5 ms, so every file starts and ends with
   signal and the whole-file RMS reflects the audible level
@@ -205,6 +205,103 @@ def generate_chime() -> list[float]:
     return samples
 
 
+def generate_heartbeat() -> list[float]:
+    """A low heartbeat loop that speeds up across the file (#20).
+
+    "Lub-dub" thump pairs (short low sine bursts with a fast attack and an
+    exponential decay) at a tempo that accelerates from 56 to 148 BPM over
+    the 10 s file. The host repeats the file as the loop cue, so a suspense
+    longer than one pass restarts the acceleration from slow; the first and
+    last beats stay away from the file edges so the loop boundary falls in
+    the gap between beats.
+
+    A quiet low noise bed runs under the whole file: it keeps the file free
+    of silent runs (the edge-silence and RMS criteria) and keeps the loop
+    boundary continuous. The thump attacks are the loudest steps in the
+    file, so the boundary step (bed only) stays below the largest interior
+    step and the loop cannot click.
+    """
+    rng = random.Random(2903)
+    seconds = 10.0
+    count = duration_samples(seconds)
+    bed = band_limited_noise(count, rng, low_hz=150.0, high_hz=35.0)
+    bed_level = 0.04
+    samples = [bed_level * value for value in bed]
+
+    start_bpm = 56.0
+    end_bpm = 148.0
+    lub_hz = 66.0
+    dub_hz = 58.0
+    attack_samples = duration_samples(0.003)
+
+    def thump(center: int, hz: float, amplitude: float, decay_s: float) -> None:
+        # Five decay constants cover the tail; the pitch drops slightly through
+        # the thump, as a real heart sound does.
+        length = duration_samples(decay_s * 5.0)
+        phase = 0.0
+        for j in range(length):
+            index = center + j
+            if index >= count:
+                break
+            t = j / SAMPLE_RATE
+            frequency = hz * (1.0 - 0.22 * min(1.0, t / 0.09))
+            phase += 2.0 * math.pi * frequency / SAMPLE_RATE
+            envelope = math.exp(-t / decay_s)
+            if j < attack_samples:
+                envelope *= j / attack_samples
+            samples[index] += amplitude * math.sin(phase) * envelope
+
+    # The first beat starts after the loop-edge gap; the loop stops early
+    # enough that the last thump's tail ends before the file does.
+    t = 0.18
+    while t < seconds - 0.6:
+        bpm = start_bpm + (end_bpm - start_bpm) * (t / seconds)
+        interval = 60.0 / bpm
+        thump(int(t * SAMPLE_RATE), lub_hz, 1.0, 0.055)
+        # The dub follows the lub at a third of the beat interval: softer,
+        # shorter, and lower-pitched than the lub.
+        thump(
+            int(t * SAMPLE_RATE) + int(0.34 * interval * SAMPLE_RATE),
+            dub_hz,
+            0.62,
+            0.04,
+        )
+        t += interval
+    return samples
+
+
+def generate_flip() -> list[float]:
+    """A card-flip cue (#20): a noise swoosh that swells, passes, and ends in a soft snap.
+
+    The swoosh starts at the file edge (one zero sample at most, within the
+    edge-silence criterion) and its decaying tail runs to the last sample, so
+    the file ends with signal. The snap is a short high noise clack near the
+    end, like the stop cue's clack.
+    """
+    rng = random.Random(2904)
+    seconds = 0.32
+    count = duration_samples(seconds)
+    swoosh = band_limited_noise(count, rng, low_hz=5500.0, high_hz=700.0)
+    clack_count = duration_samples(0.008)
+    clack = band_limited_noise(clack_count, rng, low_hz=6000.0, high_hz=500.0)
+    peak_at = 0.10
+    decay = 0.05
+    clack_start = int(0.75 * seconds * SAMPLE_RATE)
+    samples = []
+    for i in range(count):
+        t = i / SAMPLE_RATE
+        if t < peak_at:
+            envelope = (t / peak_at) ** 1.2
+        else:
+            envelope = math.exp(-(t - peak_at) / decay)
+        value = swoosh[i] * envelope * 0.9
+        clack_index = i - clack_start
+        if 0 <= clack_index < clack_count:
+            value += clack[clack_index] * (1.0 - clack_index / clack_count) * 0.55
+        samples.append(value)
+    return samples
+
+
 def loop_boundary_ok(samples: list[float]) -> bool:
     """The wrap-around step must not exceed the largest interior step."""
     boundary_step = abs(samples[0] - samples[-1])
@@ -247,6 +344,8 @@ def main() -> int:
         ("drum-roll.wav", generate_drum_roll(), True),
         ("stop.wav", generate_stop(), False),
         ("chime.wav", generate_chime(), False),
+        ("heartbeat.wav", generate_heartbeat(), True),
+        ("flip.wav", generate_flip(), False),
     ]
     all_ok = True
     print(f"{'file':<16} {'seconds':>8} {'peak dBFS':>10} {'RMS dBFS':>9}  status")

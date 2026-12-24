@@ -19,7 +19,7 @@ Design rules that are easy to break:
 - Cover `src/core/` with unit tests. Every change to it comes with tests
 - The draw engine decides the number. Effects only animate the result they are given and must land on exactly it
 - User-facing text in `host` and `effects` comes from the `src/i18n/` dictionary, never hard-coded. `core` returns data, not text
-- The operator window is the single source of truth. The projection window only renders what it receives
+- The operator window is the single source of truth. The projection window only renders what it receives; its one exception is forwarded shortcut keys: Space, R, B, and M are posted to the operator window as protocol messages, which it validates and applies, and it never changes game state itself
 - No external requests at runtime: no CDNs, web fonts, or analytics. Bundle every asset
 
 ## Working on issues
