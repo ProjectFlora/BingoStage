@@ -15,7 +15,9 @@
  *   timer rather than `animationend`, which never fires in a hidden tab
  * - The number and the label are written on the card back as the result decides them, and mirrored
  *   into a screen-reader-only `aria-live` region, because the stage is a `role="img"` and its
- *   subtree is not announced
+ *   subtree is not announced. The mirror is rendered (visually clipped by its CSS) and empty from
+ *   the start, so the result is written into a live region that is already active and gets
+ *   announced; a region that is only unhidden after its text is written can be missed
  * - Reduced motion: a still card face-down with a still glow; the back shows at once, without
  *   turning, and `requestStop` resolves at once
  * - Sound: a low heartbeat that speeds up while spinning, a flip on the stop, a chime once the
@@ -91,9 +93,11 @@ export function createCardEffect(deps: CardEffectDeps = DEFAULT_DEPS): EffectDef
       const label = element('span', 'card-flip-label', back);
       const number = element('span', 'card-flip-number', back);
 
-      // The screen-reader mirror of the result: the only place the number is announced from.
+      // The screen-reader mirror of the result: the only place the number is announced from. It
+      // stays rendered but empty until the result arrives, so the text changes inside an active
+      // live region (the CSS clips it to a visually hidden box; `hidden` would drop it from the
+      // accessibility tree and the change would go unannounced).
       const shown = element('div', 'card-flip-shown', root);
-      shown.hidden = true;
       shown.setAttribute('aria-live', 'polite');
       const shownLabel = element('span', 'card-flip-label', shown);
       const shownNumber = element('span', 'card-flip-number', shown);
@@ -158,6 +162,9 @@ export function createCardEffect(deps: CardEffectDeps = DEFAULT_DEPS): EffectDef
           number.textContent = digits;
           // The CSS sizes the number from its digit count, so a long number still fits the card.
           number.style.setProperty('--card-flip-digits', String(digits.length));
+          // The complete result goes into the mirror region while it is active and empty, so the
+          // change is what gets announced. Both spans are written in one task, so a screen reader
+          // reads the label and the number together.
           shownLabel.textContent = result.label ?? '';
           shownNumber.textContent = digits;
           stopTicking();
@@ -175,14 +182,12 @@ export function createCardEffect(deps: CardEffectDeps = DEFAULT_DEPS): EffectDef
             // No turn: the back shows at once, still.
             root.className = `${baseClassName} card-flip--instant`;
             stage.setAttribute('aria-hidden', 'true');
-            shown.hidden = false;
             return Promise.resolve();
           }
 
           root.className = `${baseClassName} card-flip--stopping`;
-          // The stage stops announcing "Drawing…"; the mirror takes over.
+          // The stage stops announcing "Drawing…"; the mirror, already active and empty, takes over.
           stage.setAttribute('aria-hidden', 'true');
-          shown.hidden = false;
           return new Promise<void>((resolve) => {
             finish = resolve;
             // A timer, not `animationend`, which never fires in a hidden tab and would block the draw.

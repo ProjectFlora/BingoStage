@@ -155,7 +155,12 @@ describe('cardEffect', () => {
     expect(stage.attributes.get('aria-label')).toBe(en.effectDrawing);
     expect(stage.find('card-flip-glow').attributes.get('aria-hidden')).toBe('true');
     expect(stage.findAll('card-flip-face')).toHaveLength(2);
-    expect(container.find('card-flip-shown').hidden).toBe(true);
+    // The mirror region is rendered (the CSS clips it out of sight) and empty, so the result is
+    // written into an active live region on stop.
+    const shown = container.find('card-flip-shown');
+    expect(shown.hidden).toBe(false);
+    expect(shown.find('card-flip-label').textContent).toBe('');
+    expect(shown.find('card-flip-number').textContent).toBe('');
     // The suspense starts at intensity 0: the glow at its dimmest and no trembling yet.
     const root = container.find('card-flip');
     expect(root.styles.get('--card-flip-intensity')).toBe('0.000');
