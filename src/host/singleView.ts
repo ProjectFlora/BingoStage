@@ -16,6 +16,7 @@ import { createGameState, type GameState, setReachReserved, updateSettings } fro
 import type { Messages } from '../i18n';
 import { toggleFullscreen } from './fullscreen';
 import { createProjectionWindowLink, mountOperatorView } from './operatorView';
+import { createWindowEffectStage } from './effectStage';
 import { createProjectionDom } from './projectionDom';
 import { createProjectionRenderer } from './projectionRenderer';
 import {
@@ -44,13 +45,14 @@ export function mountSingleView(
   let gameState = state ?? createGameState();
 
   const dom = createProjectionDom(root, messages);
-  // The renderer stands in for the projection window: it gets the same messages, and settles a
-  // draw as soon as it is asked to stop.
+  // The renderer stands in for the projection window: it gets the same messages, plays the effect,
+  // and settles a draw once the effect has landed.
   const renderer = createProjectionRenderer({
     messages,
     show: dom.show,
     onDisplayMode: dom.setDisplayMode,
     settle: (round) => controller.settled(round),
+    stage: createWindowEffectStage(dom.effectContainer, messages),
   });
   const syncState = () => renderer.render({ type: 'state-sync', payload: { state: gameState } });
   // The reach reservation and the mute state, checkable in the toolbar while they are on (#10).
@@ -209,6 +211,7 @@ export function mountSingleView(
     toolbar.removeEventListener('focusout', onFocusOut);
     autoHide.dispose();
     controller.dispose();
+    renderer.dispose();
     dom.dispose();
     // Drop the projection layout so the operator screen is not laid out as projection grid items.
     root.classList.remove('projection', 'single');

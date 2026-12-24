@@ -4,11 +4,13 @@
  * key (#10): with the window focused, Space, R, B, and M are posted to the operator window as
  * `shortcut` messages, which it validates and applies, and F fullscreens this window itself. The
  * layout lives in {@link createProjectionDom}, which the single-screen mode reuses; the number
- * board sits on the right, and takes the whole screen in the `board` display mode. The draw
- * effects come later.
+ * board sits on the right, and takes the whole screen in the `board` display mode. Each draw plays
+ * its effect in place of the current number (see {@link createWindowEffectStage}); in the `board`
+ * display mode the effect still runs, hidden, so the round settles with the same timing.
  */
 import type { Messages } from '../i18n';
 import { boardColorProperties } from './boardColors';
+import { createWindowEffectStage } from './effectStage';
 import { toggleFullscreen } from './fullscreen';
 import { createProjectionDom } from './projectionDom';
 import { createProjectionLink } from './projectionLink';
@@ -38,6 +40,7 @@ export function mountProjectionView(
     show: dom.show,
     onDisplayMode: dom.setDisplayMode,
     settle: (round) => link.settle(round),
+    stage: createWindowEffectStage(dom.effectContainer, messages),
   });
 
   const link = createProjectionLink({
@@ -89,6 +92,8 @@ export function mountProjectionView(
       status: '',
       recent: [],
       displayMode: '',
+      effect: false,
+      announcement: messages.projectionNoOperator,
       digits: 2,
       board: null,
     });
