@@ -24,6 +24,13 @@ export {
   type CardEffectDeps,
 } from './card/cardEffect';
 export {
+  createKusudamaEffect,
+  KUSUDAMA_STOP_MS,
+  KUSUDAMA_GROW_MS,
+  kusudamaEffect,
+  type KusudamaEffectDeps,
+} from './kusudama/kusudamaEffect';
+export {
   createTestDoubleEffect,
   type TestDoubleCall,
   type TestDoubleEffect,

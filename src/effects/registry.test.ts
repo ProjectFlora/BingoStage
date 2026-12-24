@@ -32,7 +32,7 @@ describe('findEffect', () => {
 describe('EFFECTS', () => {
   it('registers the finished effects once each', () => {
     const ids = EFFECTS.map((effect) => effect.id);
-    expect(ids).toEqual(['simple', 'lottery-drum', 'slot']);
+    expect(ids).toEqual(['simple', 'lottery-drum', 'slot', 'kusudama']);
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
