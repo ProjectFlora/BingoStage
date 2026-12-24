@@ -50,6 +50,16 @@ describe('offlinePlugin', () => {
     expect(context.emitFile).not.toHaveBeenCalled();
   });
 
+  it('fails the build for a namespace URI used as an image source', () => {
+    const { run, context } = runGenerateBundle({
+      'index.html':
+        '<!doctype html><html><body><svg xmlns="http://www.w3.org/2000/svg"></svg>' +
+        '<img src="http://www.w3.org/2000/svg"></body></html>',
+    });
+    expect(run).toThrow('index.html: http://www.w3.org/2000/svg');
+    expect(context.emitFile).not.toHaveBeenCalled();
+  });
+
   it('emits the service worker when the output has no external references', () => {
     const { run, context } = runGenerateBundle({
       'index.html':

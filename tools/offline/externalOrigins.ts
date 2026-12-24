@@ -8,8 +8,10 @@
 /**
  * URLs that appear in the output but are never fetched: the XML namespace identifiers (for example
  * `http://www.w3.org/2000/svg` in `createElementNS`). A reference is allowed only when it equals one
- * of these exactly, so a real resource on the same host, such as `http://www.w3.org/x.css`, is
- * still reported. Keep this list short.
+ * of these exactly and stands where a namespace is expected (see `NAMESPACE_CONTEXT`), so a real
+ * resource on the same host, such as `http://www.w3.org/x.css`, and the same URI used as a
+ * resource, such as `<img src="http://www.w3.org/2000/svg">`, are still reported. Keep this list
+ * short.
  */
 export const ALLOWED_NON_FETCHED_URLS: ReadonlySet<string> = new Set([
   'http://www.w3.org/2000/svg',
@@ -36,12 +38,25 @@ export function isScannedFile(fileName: string): boolean {
 const URL_PATTERN =
   /\bhttps?:\/\/[^\s"'`()<>\\]+|(?<=["'`(]\s*|@import\s+|<[a-z][^<>]*\s[\w:.-]+\s*=\s*|srcset\s*=\s*["']?[^"'<>]*,\s*)\/\/(?:[a-z0-9]|\[[0-9a-f:.]*:[0-9a-f:.]*\])[^\s"'`()<>\\]*/gi;
 
+/**
+ * The text right before a URL that names an XML namespace rather than a resource: an `xmlns` or
+ * `xmlns:prefix` attribute value (also inside a JS string, with escaped quotes), the first
+ * argument of a DOM `...NS()` method such as `createElementNS("…", "svg")`, or a CSS
+ * `@namespace` rule. A namespace URI held in a variable is not recognized; pass it as a literal.
+ */
+const NAMESPACE_CONTEXT =
+  /(?:\bxmlns(?::[\w.-]+)?\s*=\s*\\?["'`]?|\b(?:create(?:Element|Attribute)|(?:get|set|remove|has)Attribute(?:Node)?|getElementsByTagName)NS\s*\(\s*["'`]|@namespace\s+(?:[\w-]+\s+)?(?:url\(\s*)?["']?)$/i;
+
+/** How far back from a URL `NAMESPACE_CONTEXT` looks. */
+const NAMESPACE_CONTEXT_LENGTH = 80;
+
 /** The external URLs in one file's content, in order of appearance, without the allowed ones. */
 export function findExternalReferences(content: string): string[] {
   const found: string[] = [];
   for (const match of content.matchAll(URL_PATTERN)) {
     const url = match[0];
-    if (!ALLOWED_NON_FETCHED_URLS.has(url)) {
+    const before = content.slice(Math.max(0, match.index - NAMESPACE_CONTEXT_LENGTH), match.index);
+    if (!ALLOWED_NON_FETCHED_URLS.has(url) || !NAMESPACE_CONTEXT.test(before)) {
       found.push(url);
     }
   }
@@ -61,8 +76,8 @@ export function formatExternalReferenceError(reports: readonly ExternalReference
   );
   return [
     'The build output references external origins. BingoStage must run offline, so bundle the',
-    'resource instead, or add a never-fetched URI to ALLOWED_NON_FETCHED_URLS in',
-    'tools/offline/externalOrigins.ts:',
+    'resource instead. An XML namespace URI is allowed only as an xmlns value, a DOM ...NS()',
+    'argument, or in @namespace; see ALLOWED_NON_FETCHED_URLS in tools/offline/externalOrigins.ts:',
     ...lines,
   ].join('\n');
 }

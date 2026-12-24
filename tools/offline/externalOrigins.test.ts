@@ -89,12 +89,43 @@ describe('findExternalReferences', () => {
     ).toEqual([]);
   });
 
-  it('ignores the other XML namespace identifiers', () => {
+  it('ignores the other XML namespace identifiers in namespace contexts', () => {
     expect(
       findExternalReferences(
-        '"http://www.w3.org/1999/xhtml";"http://www.w3.org/1999/xlink";"http://www.w3.org/1998/Math/MathML";"http://www.w3.org/XML/1998/namespace";"http://www.w3.org/2000/xmlns/"',
+        '<html xmlns="http://www.w3.org/1999/xhtml"><svg xmlns:xlink=\'http://www.w3.org/1999/xlink\'>' +
+          '<math xmlns=http://www.w3.org/1998/Math/MathML>' +
+          'e.setAttributeNS( "http://www.w3.org/XML/1998/namespace","xml:lang","ja");' +
+          'e.getAttributeNS(`http://www.w3.org/2000/xmlns/`,"a")',
       ),
     ).toEqual([]);
+  });
+
+  it('ignores namespace URIs in escaped xmlns values inside JS strings', () => {
+    expect(
+      findExternalReferences('el.innerHTML="<svg xmlns=\\"http://www.w3.org/2000/svg\\"></svg>"'),
+    ).toEqual([]);
+  });
+
+  it('ignores namespace URIs in CSS @namespace rules', () => {
+    expect(
+      findExternalReferences(
+        '@namespace svg url(http://www.w3.org/2000/svg);@namespace "http://www.w3.org/1999/xhtml";',
+      ),
+    ).toEqual([]);
+  });
+
+  it('finds namespace URIs used outside a namespace context', () => {
+    expect(
+      findExternalReferences(
+        '<img src="http://www.w3.org/2000/svg">fetch("http://www.w3.org/1999/xhtml");' +
+          'const n="http://www.w3.org/1999/xlink";url(http://www.w3.org/2000/svg)',
+      ),
+    ).toEqual([
+      'http://www.w3.org/2000/svg',
+      'http://www.w3.org/1999/xhtml',
+      'http://www.w3.org/1999/xlink',
+      'http://www.w3.org/2000/svg',
+    ]);
   });
 
   it('finds other URLs on the namespace host', () => {
