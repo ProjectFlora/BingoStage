@@ -9,6 +9,8 @@
  * - Effect and sound settings, applied to the state at once and used by the next round
  * - The history table, newest first
  * - The footer, listing the keyboard shortcuts (#10)
+ * - The shortcut keys the projection window forwards (Space, R, B, M), validated and applied like
+ *   the keys of this window (#10): the operator window stays the single source of truth
  *
  * Every state change is saved through the game store, and the sounds of each draw play here (see
  * `drawController.ts`).
@@ -572,15 +574,15 @@ export function mountOperatorView(
   });
 
   // ---- Keyboard shortcuts (#10) ----
-  // One handler set for the shortcut keys of this window. An action that is not registered does
-  // nothing: fullscreen is not registered because it needs a gesture in the window that becomes
-  // fullscreen, and this window is not it (the projection window handles F itself, see
-  // projectionView.ts).
+  // One handler set serves the keys of this window and the shortcut keys the projection window
+  // forwards: the operator window stays the single source of truth and applies both the same way.
   const handleShortcut = createShortcutHandlers({
     draw: () => controller.press(),
     reach: () => setReach(!gameState.reachReserved),
     display: () => toggleDisplayMode(),
     mute: () => changeSettings({ muted: !gameState.settings.muted }),
+    // No fullscreen handler: fullscreen needs a gesture in the window that becomes fullscreen,
+    // and this window is not it (the projection window handles F itself, see projectionView.ts).
   });
   const onKeyDown = (event: KeyboardEvent) => {
     // The new-game confirmation is modal: its buttons take the keys until it closes.
@@ -598,6 +600,16 @@ export function mountOperatorView(
     handleShortcut(action);
   };
   window.addEventListener('keydown', onKeyDown);
+
+  // The shortcut keys pressed in the projection window arrive as `shortcut` messages (#10). They
+  // are held back while the new-game confirmation is open, like the keys of this window. The link
+  // drops the listener when it is disposed (switching to single-screen mode).
+  link.onMessage((message) => {
+    if (message.type !== 'shortcut' || dialog.open) {
+      return;
+    }
+    handleShortcut(message.payload.action);
+  });
 
   // A mouse click must not leave focus on a button: Space would press that button again instead
   // of drawing (#10). Focus from Tab is untouched, so a button focused with Tab still activates

@@ -1,8 +1,11 @@
 /**
  * The projection window: the screen the audience sees. It renders only what the operator window
- * sends it and keeps no game state of its own. The layout lives in {@link createProjectionDom},
- * which the single-screen mode reuses; the number board sits on the right, and takes the whole
- * screen in the `board` display mode. The draw effects come later.
+ * sends it and keeps no game state of its own. The one thing it initiates is a forwarded shortcut
+ * key (#10): with the window focused, Space, R, B, and M are posted to the operator window as
+ * `shortcut` messages, which it validates and applies, and F fullscreens this window itself. The
+ * layout lives in {@link createProjectionDom}, which the single-screen mode reuses; the number
+ * board sits on the right, and takes the whole screen in the `board` display mode. The draw
+ * effects come later.
  */
 import type { Messages } from '../i18n';
 import { boardColorProperties } from './boardColors';
@@ -59,14 +62,21 @@ export function mountProjectionView(
     }
   });
 
-  // F toggles this window's fullscreen (#10): fullscreen needs a gesture in the window that
-  // becomes fullscreen, so the projection window handles the key itself, as the startup hint
-  // tells the operator to do. The window lives as long as this page, so the listener needs no
-  // cleanup.
+  // Shortcut keys (#10): F fullscreens this window, and fullscreen needs a gesture in the window
+  // that becomes fullscreen, so the projection window handles it itself, as the startup hint tells
+  // the operator to do. Space, R, B, and M are forwarded to the operator window, which stays the
+  // single source of truth: it validates the action and applies it to the game. The window lives
+  // as long as this page, so the listener needs no cleanup.
   const onKeyDown = (event: KeyboardEvent) => {
-    if (shortcutFromEvent(event) === 'fullscreen') {
-      toggleFullscreen(document);
+    const action = shortcutFromEvent(event);
+    if (action === null) {
+      return;
     }
+    if (action === 'fullscreen') {
+      toggleFullscreen(document);
+      return;
+    }
+    link.shortcut(action);
   };
   window.addEventListener('keydown', onKeyDown);
 
