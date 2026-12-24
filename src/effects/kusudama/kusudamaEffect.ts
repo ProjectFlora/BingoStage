@@ -34,9 +34,6 @@ export const KUSUDAMA_BANNER_MS = 550;
 /** How long the two halves take to fly apart, in milliseconds. */
 export const KUSUDAMA_SPLIT_MS = 700;
 
-/** The ball's center as a fraction of the container height, where the confetti bursts from. */
-const BALL_CENTER_Y = 0.42;
-
 /** The timers, frames, and randomness the effect uses. Injected so tests control time; globals by default. */
 export interface KusudamaEffectDeps {
   readonly setTimeout: (callback: () => void, ms: number) => unknown;
@@ -97,12 +94,6 @@ export function createKusudamaEffect(deps: KusudamaEffectDeps = DEFAULT_DEPS): E
       let growTimer: unknown = null;
       let timer: unknown = null;
       let finish: (() => void) | null = null;
-      const settle = () => {
-        timer = null;
-        const resolve = finish;
-        finish = null;
-        resolve?.();
-      };
 
       // The confetti state, live only between the stop and the end of the burst.
       const confetti = createConfettiSystem({ rng: deps.rng });
@@ -114,16 +105,43 @@ export function createKusudamaEffect(deps: KusudamaEffectDeps = DEFAULT_DEPS): E
 
       const frame = (time: number) => {
         frameId = null;
-        const dt = lastFrameAt === null ? 1 / 60 : Math.min(0.05, (time - lastFrameAt) / 1000);
-        lastFrameAt = time;
-        if (confettiCtx !== null) {
-          confetti.update(dt);
-          confettiCtx.clearRect(0, 0, confettiWidth, confettiHeight);
-          confetti.draw(confettiCtx);
+        if (confettiCtx === null) {
+          return;
         }
+        // The first frame paints the burst at its origin; later frames advance it.
+        const dt = lastFrameAt === null ? 0 : Math.min(0.05, (time - lastFrameAt) / 1000);
+        lastFrameAt = time;
+        confetti.update(dt);
+        confettiCtx.clearRect(0, 0, confettiWidth, confettiHeight);
+        confetti.draw(confettiCtx);
         if (!confetti.done) {
           frameId = deps.requestFrame(frame);
         }
+      };
+
+      /**
+       * Stops the confetti where it is: cancels the pending frame, clears the
+       * canvas, and empties the burst. Settling calls this, so a hidden tab
+       * cannot resume old confetti after the draw has settled.
+       */
+      const stopConfetti = () => {
+        if (frameId !== null) {
+          deps.cancelFrame(frameId);
+          frameId = null;
+        }
+        if (confettiCtx !== null) {
+          confettiCtx.clearRect(0, 0, confettiWidth, confettiHeight);
+          confettiCtx = null;
+        }
+        confetti.clear();
+      };
+
+      const settle = () => {
+        timer = null;
+        stopConfetti();
+        const resolve = finish;
+        finish = null;
+        resolve?.();
       };
 
       /** Sizes the canvas for the container and `devicePixelRatio`, then fires the burst. */
@@ -145,7 +163,15 @@ export function createKusudamaEffect(deps: KusudamaEffectDeps = DEFAULT_DEPS): E
         confettiWidth = width;
         confettiHeight = height;
         lastFrameAt = null;
-        confetti.burst(width / 2, height * BALL_CENTER_Y);
+        // The burst starts where the ball is rendered at the stop, relative to
+        // the canvas bounds. The ball swings, so its position is measured, not
+        // read from the slot geometry; the rects carry the swing's current angle.
+        const ballRect = ball.getBoundingClientRect();
+        const canvasRect = canvas.getBoundingClientRect();
+        confetti.burst(
+          ballRect.left + ballRect.width / 2 - canvasRect.left,
+          ballRect.top + ballRect.height / 2 - canvasRect.top,
+        );
         frameId = deps.requestFrame(frame);
       };
 
@@ -198,12 +224,8 @@ export function createKusudamaEffect(deps: KusudamaEffectDeps = DEFAULT_DEPS): E
           if (timer !== null) {
             deps.clearTimeout(timer);
           }
-          if (frameId !== null) {
-            deps.cancelFrame(frameId);
-          }
-          frameId = null;
-          confettiCtx = null;
           root.remove();
+          // settle() stops the confetti: no pending frame, canvas cleared.
           settle();
         },
       };

@@ -127,3 +127,22 @@ describe('draw', () => {
     expect(ctx.fillRects).toHaveLength(0);
   });
 });
+
+describe('clear', () => {
+  it('empties the system, so a later burst starts clean at its own point', () => {
+    const system = burst();
+    system.update(0.5);
+    system.clear();
+    expect(system.count).toBe(0);
+    expect(system.done).toBe(true);
+
+    system.burst(300, 400);
+    expect(system.count).toBe(CONFETTI_BURST_COUNT);
+    const ctx = new FakeContext();
+    system.draw(ctx as unknown as CanvasRenderingContext2D);
+    // No leftover particle from the cleared burst: every particle is at the new point.
+    for (const p of ctx.translations) {
+      expect(p).toEqual({ x: 300, y: 400 });
+    }
+  });
+});

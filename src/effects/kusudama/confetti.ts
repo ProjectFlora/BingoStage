@@ -51,6 +51,8 @@ export interface ConfettiSystem {
   readonly done: boolean;
   /** The number of live particles. */
   readonly count: number;
+  /** Removes every particle, so a later burst starts clean. */
+  clear(): void;
 }
 
 /** How many pieces one burst spawns. */
@@ -126,6 +128,9 @@ export function createConfettiSystem(deps: ConfettiDeps): ConfettiSystem {
     },
     get count() {
       return particles.length;
+    },
+    clear() {
+      particles.length = 0;
     },
   };
 }

@@ -31,6 +31,8 @@ class FakeElement {
   readonly style = { setProperty: (name: string, value: string) => this.styles.set(name, value) };
   /** The 2D context a canvas element hands out; the effect only draws through it. */
   readonly context = new FakeContext();
+  /** The layout rect the effect measures for the burst origin; the test sets it. */
+  rect = { left: 0, top: 0, width: 0, height: 0 };
 
   constructor(
     readonly ownerDocument: FakeDocument,
@@ -54,6 +56,10 @@ class FakeElement {
 
   getContext(kind: string): FakeContext | null {
     return this.tagName === 'canvas' && kind === '2d' ? this.context : null;
+  }
+
+  getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
+    return this.rect;
   }
 
   find(className: string): FakeElement {
@@ -293,7 +299,7 @@ describe('kusudamaEffect', () => {
   });
 
   it('fires the confetti burst on a canvas scaled by devicePixelRatio, and ends it', () => {
-    const { timers, frames, container, effect } = setup();
+    const { frames, container, effect } = setup();
     effect.start();
     stop(effect, G47);
 
@@ -312,8 +318,66 @@ describe('kusudamaEffect', () => {
     expect(frames.pending).toBe(0);
     expect(canvas.context.fillRects.length).toBeGreaterThan(0);
     expect(canvas.context.clearRects).toBeGreaterThan(0);
-    // The draw is independent of the settle timer.
+  });
+
+  it('starts the burst at the rendered ball center, not at a fixed fraction of the slot', () => {
+    const { frames, container, effect } = setup();
+    effect.start();
+    // A tall slot, 400×900 CSS px: cqmin is 4 px, so the ball (34cqmin wide,
+    // hanging from 26cqmin) has its center 172 px below the top, while 42% of
+    // the height would be 378 px.
+    container.clientWidth = 400;
+    container.clientHeight = 900;
+    const canvas = container.find('kusudama-confetti');
+    const ball = container.find('kusudama-ball');
+    canvas.rect = { left: 0, top: 0, width: 400, height: 900 };
+    ball.rect = { left: 132, top: 104, width: 136, height: 136 };
+
+    stop(effect, G47);
+    frames.run(0);
+
+    // The first frame paints every particle at the burst origin.
+    const [x, y] = canvas.context.translations;
+    expect(x).toBe(200);
+    expect(y).toBe(172);
+  });
+
+  it('starts the burst where the swing has carried the ball, off the centerline', () => {
+    const { frames, container, effect } = setup();
+    effect.start();
+    container.clientWidth = 400;
+    container.clientHeight = 900;
+    const canvas = container.find('kusudama-confetti');
+    const ball = container.find('kusudama-ball');
+    canvas.rect = { left: 0, top: 0, width: 400, height: 900 };
+    // The swing rotates the ball about the anchor at the top: at this angle the
+    // rendered center sits right of the slot centerline and slightly higher.
+    ball.rect = { left: 164, top: 100, width: 136, height: 136 };
+
+    stop(effect, G47);
+    frames.run(0);
+
+    const [x, y] = canvas.context.translations;
+    expect(x).toBe(232);
+    expect(y).toBe(168);
+  });
+
+  it('settling with an active burst cancels the frame and clears the canvas', () => {
+    const { timers, frames, container, effect } = setup();
+    effect.start();
+    stop(effect, G47);
+
+    // The burst is still live: one frame ran, the next is pending.
+    const canvas = container.find('kusudama-confetti');
+    frames.run(0);
+    expect(frames.pending).toBe(1);
+
+    const clearRects = canvas.context.clearRects;
     timers.advance(KUSUDAMA_STOP_MS);
+
+    // Settling stops the loop where it is: no pending frame, canvas cleared.
+    expect(frames.pending).toBe(0);
+    expect(canvas.context.clearRects).toBe(clearRects + 1);
   });
 
   it('cancels the growth when the stop comes early, and never switches to the capped swing', () => {
