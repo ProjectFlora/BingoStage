@@ -4,7 +4,9 @@
  * scales up in the center. See `docs/effects.md` for the effect interface.
  *
  * - Suspense: the grid is built from `context.remaining`, the numbers still in the pool, exactly as
- *   the host gives them. Each cell blinks through a CSS `opacity` keyframe animation whose duration
+ *   the host gives them, and sized from the pool count — a near-square grid of fractional tracks, so
+ *   a pool of any size keeps every remaining number on the stage and the cells shrink with it. Each
+ *   cell blinks through a CSS `opacity` keyframe animation whose duration
  *   and phase come from a deterministic integer hash of the cell index — a duration within
  *   [`SHUFFLE_BLINK_MIN_MS`, `SHUFFLE_BLINK_MAX_MS`) and a negative delay within its duration — so
  *   every cell starts mid-cycle and the cells blink independently, with no script running during
@@ -88,9 +90,21 @@ export function createShuffleEffect(deps: ShuffleEffectDeps = DEFAULT_DEPS): Eff
 
       const grid = element('div', 'shuffle-grid', stage);
       if (hasNumbers) {
-        (remaining as readonly number[]).forEach((number, index) => {
+        const numbers = remaining as readonly number[];
+        // Size the grid from the pool count: a near-square grid (ceil(sqrt(n)) columns and the
+        // rows they need) whose tracks are fractions of the stage (see shuffle.css), so every
+        // number stays on the stage — the cells shrink with the pool instead of rows overflowing
+        // it and being clipped.
+        const cols = Math.max(1, Math.ceil(Math.sqrt(numbers.length)));
+        const rows = Math.max(1, Math.ceil(numbers.length / cols));
+        grid.style.setProperty('--shuffle-cols', String(cols));
+        grid.style.setProperty('--shuffle-rows', String(rows));
+        let maxDigits = 1;
+        numbers.forEach((number, index) => {
           const cell = element('span', 'shuffle-cell', grid);
-          cell.textContent = String(number);
+          const digits = String(number);
+          cell.textContent = digits;
+          maxDigits = Math.max(maxDigits, digits.length);
           // The independent blink timing: a duration within the range and a negative phase within
           // it, so the cell starts mid-cycle. Both come from the index hash, so the same pool
           // always blinks the same way.
@@ -101,6 +115,8 @@ export function createShuffleEffect(deps: ShuffleEffectDeps = DEFAULT_DEPS): Eff
           cell.style.setProperty('animation-duration', `${duration}ms`);
           cell.style.setProperty('animation-delay', `${phase - duration}ms`);
         });
+        // The widest number of the pool: the CSS keeps each cell's text inside its cell.
+        grid.style.setProperty('--shuffle-cell-digits', String(maxDigits));
         const dots = element('div', 'shuffle-dots', stage);
         dots.hidden = true;
       } else {

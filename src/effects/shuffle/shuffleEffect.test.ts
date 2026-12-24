@@ -200,6 +200,55 @@ describe('shuffleEffect', () => {
     );
   });
 
+  it('sizes the grid from the pool count, so every number fits the stage', () => {
+    // The counts come from the pool alone: a near-square grid (ceil(sqrt(n)) columns, the rows
+    // they need). The CSS turns them into fractional tracks that fill the stage, so a large pool
+    // shrinks its cells instead of overflowing the stage with clipped rows.
+    for (const [count, cols, rows] of [
+      [1, 1, 1],
+      [10, 4, 3],
+      [75, 9, 9],
+      [2000, 45, 45],
+      [10_000, 100, 100],
+    ] as const) {
+      const { container, effect } = setup(
+        false,
+        Array.from({ length: count }, (_, i) => i + 1),
+      );
+      effect.start();
+      const grid = container.find('shuffle-grid');
+      expect(grid.styles.get('--shuffle-cols')).toBe(String(cols));
+      expect(grid.styles.get('--shuffle-rows')).toBe(String(rows));
+      // Every number has a cell, and the grid is no taller than it is wide.
+      expect(cols * rows).toBeGreaterThanOrEqual(count);
+      expect(rows).toBeLessThanOrEqual(cols);
+    }
+  });
+
+  it('hands the widest number of the pool to the CSS, so cell text stays inside the cell', () => {
+    const { container, effect } = setup(false, [1, 47, 2000, 10_000]);
+    effect.start();
+    expect(container.find('shuffle-grid').styles.get('--shuffle-cell-digits')).toBe('5');
+  });
+
+  it('keeps the grid fit in the shipped CSS', () => {
+    // The fake-DOM tests cannot measure a layout, so the fit mechanism is checked in the shipped
+    // stylesheet: the tracks are fractions of the stage that shrink below their content, the block
+    // is capped for small pools, and the gap and the cell font scale with the grid counts.
+    const css = readFileSync(fileURLToPath(new URL('./shuffle.css', import.meta.url)), 'utf8');
+    const gridRule = css.match(/\.shuffle-grid\s*\{[^}]*\}/);
+    expect(gridRule).not.toBeNull();
+    expect(gridRule?.[0]).toContain('minmax(0, 1fr)');
+    expect(gridRule?.[0]).toContain('var(--shuffle-cols');
+    expect(gridRule?.[0]).toContain('var(--shuffle-rows');
+    expect(gridRule?.[0]).toContain('min(100%');
+    const cellRule = css.match(/\.shuffle-cell\s*\{[^}]*\}/);
+    expect(cellRule).not.toBeNull();
+    expect(cellRule?.[0]).toContain('font-size');
+    expect(cellRule?.[0]).toContain('var(--shuffle-rows');
+    expect(cellRule?.[0]).toContain('var(--shuffle-cols');
+  });
+
   it('falls back to the still dots and no numbers when the host gave none', () => {
     // `null` leaves the field out of the context; an empty array provides it empty.
     for (const remaining of [null, [] as readonly number[]]) {
