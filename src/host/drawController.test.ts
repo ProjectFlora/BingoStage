@@ -116,10 +116,41 @@ describe('createDrawController', () => {
           label: null,
           effect: 'simple',
           reason: 'normal',
+          remaining: [1, 2, 3],
         },
       },
     ]);
     expect(h.cues).toEqual(['loop:roll']);
+  });
+
+  it('sends the numbers still in the pool with the effect start', () => {
+    // A pool of 1–5 with 2 and 4 already drawn. The next draw offers 1, 3, and 5, and the number
+    // it draws (1, from the always-zero source) is still in the pool until the stop lands it.
+    let state = createGameState({ pool: { min: 1, max: 5 }, settings: { minSpinMs: 0 } });
+    state = recordDraw(state, {
+      number: 2,
+      label: null,
+      timestamp: 500,
+      effect: 'simple',
+      reason: 'normal',
+    });
+    state = recordDraw(state, {
+      number: 4,
+      label: null,
+      timestamp: 600,
+      effect: 'simple',
+      reason: 'normal',
+    });
+    const h = harness({ state });
+    h.controller.press();
+
+    const start = h.sent[0];
+    expect(start?.type).toBe('effect-start');
+    if (start?.type !== 'effect-start') {
+      throw new Error('expected an effect-start message');
+    }
+    expect(start.payload.number).toBe(1);
+    expect(start.payload.remaining).toEqual([1, 3, 5]);
   });
 
   it('records the column label of the drawn number', () => {

@@ -7,6 +7,7 @@
 import type { EffectId } from '../core';
 import { lotteryDrumEffect } from './lotteryDrum/lotteryDrumEffect';
 import { simpleEffect } from './simple/simpleEffect';
+import { shuffleEffect } from './shuffle/shuffleEffect';
 import { slotEffect } from './slot/slotEffect';
 import type { EffectDefinition } from './types';
 
@@ -14,6 +15,7 @@ export const EFFECTS: readonly EffectDefinition[] = Object.freeze([
   simpleEffect,
   lotteryDrumEffect,
   slotEffect,
+  shuffleEffect,
 ]);
 
 /** The registered effect with the given id, or `undefined` if none is registered. */

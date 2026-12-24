@@ -55,6 +55,13 @@ export interface EffectStartPayload {
   readonly label: string | null;
   readonly effect: EffectId;
   readonly reason: DrawReason;
+  /**
+   * The numbers still in the pool when the draw started, in ascending order, the drawn number
+   * included: it stays in the pool until the stop lands it. Effects that show the pool (Number
+   * shuffle) build their display from it; the field is optional, and an effect without it falls
+   * back to its waiting state (see `EffectContext.remaining`).
+   */
+  readonly remaining?: readonly number[];
 }
 
 /** Which window receives the message. */
@@ -124,7 +131,7 @@ function parseToProjection(
       }
     }
     case 'effect-start': {
-      const { round, number, label, effect, reason } = payload;
+      const { round, number, label, effect, reason, remaining } = payload;
       if (!isRound(round)) {
         return reject('effect-start: round must be a positive integer');
       }
@@ -140,9 +147,26 @@ function parseToProjection(
       if (!DRAW_REASONS.includes(reason)) {
         return reject('effect-start: unknown reason');
       }
+      if (
+        remaining !== undefined &&
+        (!Array.isArray(remaining) ||
+          !remaining.every((item) => typeof item === 'number' && Number.isSafeInteger(item)))
+      ) {
+        return reject('effect-start: remaining must be an array of integers');
+      }
       return {
         ok: true,
-        message: { type, payload: { round, number, label, effect, reason: reason as DrawReason } },
+        message: {
+          type,
+          payload: {
+            round,
+            number,
+            label,
+            effect,
+            reason: reason as DrawReason,
+            ...(remaining === undefined ? {} : { remaining: remaining as readonly number[] }),
+          },
+        },
       };
     }
     case 'effect-stop-request': {
