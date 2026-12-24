@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { en } from '../../i18n/messages/en';
 import type { EffectInstance, EffectResult } from '../types';
@@ -211,6 +213,17 @@ describe('shuffleEffect', () => {
       expect(container.find('shuffle-stage').attributes.get('aria-label')).toBe(en.effectDrawing);
       expect(timers.pending).toBe(0);
     }
+  });
+
+  it('keeps the dots fallback still in the shipped CSS', () => {
+    // The fake-DOM tests cannot see CSS animation, and a screenshot cannot show stillness, so the
+    // shipped stylesheet is checked directly: no pulse keyframes, and no animation on the dots.
+    // The fallback contract in `docs/effects.md` requires a still waiting state.
+    const css = readFileSync(fileURLToPath(new URL('./shuffle.css', import.meta.url)), 'utf8');
+    expect(css).not.toContain('shuffle-dot-pulse');
+    const dotRule = css.match(/\.shuffle-dot\s*\{[^}]*\}/);
+    expect(dotRule).not.toBeNull();
+    expect(dotRule?.[0]).not.toContain('animation');
   });
 
   it('lands on exactly the result and settles when the stop sequence ends', async () => {

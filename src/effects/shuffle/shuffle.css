@@ -67,7 +67,11 @@
   }
 }
 
-/* The dots fallback for when the host gave no numbers: three pulsing dots, like Simple. */
+/*
+ * The dots fallback for when the host gave no numbers: three still dots. The fallback contract in
+ * `docs/effects.md` requires a still waiting state, so the dots never pulse (Simple's pulsing dots
+ * are its own suspense, not a fallback).
+ */
 .shuffle-dots {
   display: flex;
   gap: 6cqmin;
@@ -79,29 +83,6 @@
   border-radius: 50%;
   background: currentColor;
   opacity: 0.3;
-  animation: shuffle-dot-pulse 1.2s ease-in-out infinite;
-}
-
-.shuffle-dot:nth-child(2) {
-  animation-delay: 0.2s;
-}
-
-.shuffle-dot:nth-child(3) {
-  animation-delay: 0.4s;
-}
-
-@keyframes shuffle-dot-pulse {
-  0%,
-  60%,
-  100% {
-    opacity: 0.3;
-    transform: scale(1);
-  }
-
-  30% {
-    opacity: 1;
-    transform: scale(1.35);
-  }
 }
 
 /* The result: the label badge and the number, centered over the dimmed stage. */
@@ -130,8 +111,7 @@
   opacity: 0.12;
 }
 
-.shuffle--stopping .shuffle-cell,
-.shuffle--stopping .shuffle-dot {
+.shuffle--stopping .shuffle-cell {
   animation: none;
 }
 
@@ -196,12 +176,8 @@
   clip-path: inset(50%);
 }
 
-/* Reduced motion: the grid and the dots stand still, and the result shows at once. */
-.shuffle--reduced .shuffle-cell,
-.shuffle--reduced .shuffle-dot {
+/* Reduced motion: the grid stands still, and the result shows at once. The dots stand still at
+ * all times, so they need no rule here. */
+.shuffle--reduced .shuffle-cell {
   animation: none;
-}
-
-.shuffle--reduced .shuffle-dot {
-  opacity: 0.6;
 }
