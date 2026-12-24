@@ -41,6 +41,7 @@ import {
   parseMinSpinSeconds,
 } from './operatorModel';
 import type { ProjectionWindowHandle } from './operatorLink';
+import { bindReachRow } from './reachRow';
 import {
   applySoundSettings,
   createSessionDrawController,
@@ -477,9 +478,7 @@ export function mountOperatorView(
     nextEffect.textContent = nextEffectText(messages, gameState);
     nextEffect.hidden = !controller.canDraw;
 
-    reachButton.setAttribute('aria-pressed', String(gameState.reachReserved));
-    reachNote.hidden = !gameState.reachReserved;
-    reachCancel.hidden = !gameState.reachReserved;
+    refreshReachRow();
 
     displayButton.textContent =
       gameState.displayMode === 'board' ? messages.showEffect : messages.showBoard;
@@ -513,11 +512,11 @@ export function mountOperatorView(
   drawButton.addEventListener('click', () => controller.press());
 
   const setReach = (reserved: boolean) => commit(setReachReserved(gameState, reserved), true);
-  reachButton.addEventListener('click', () => setReach(!gameState.reachReserved));
-  reachCancel.addEventListener('click', () => {
-    setReach(false);
-    reachButton.focus();
-  });
+  // The row's own wiring, including which activations hand focus to the reserve button (reachRow.ts).
+  const refreshReachRow = bindReachRow(
+    { reserve: reachButton, note: reachNote, cancel: reachCancel },
+    { isReserved: () => gameState.reachReserved, setReserved: setReach },
+  );
 
   /** Toggles the projection between the effect view and the board view. */
   const toggleDisplayMode = () => {
