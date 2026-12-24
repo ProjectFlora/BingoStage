@@ -1,13 +1,20 @@
 /**
  * The effects the host can play, by id. The operator screen offers them in its settings and reads
- * their sound cues; the projection window will mount them.
+ * their sound cues; the projection views mount them.
  *
  * Add each new effect here once it is implemented.
  */
 import type { EffectId } from '../core';
+import { lotteryDrumEffect } from './lotteryDrum/lotteryDrumEffect';
+import { simpleEffect } from './simple/simpleEffect';
+import { slotEffect } from './slot/slotEffect';
 import type { EffectDefinition } from './types';
 
-export const EFFECTS: readonly EffectDefinition[] = Object.freeze([]);
+export const EFFECTS: readonly EffectDefinition[] = Object.freeze([
+  simpleEffect,
+  lotteryDrumEffect,
+  slotEffect,
+]);
 
 /** The registered effect with the given id, or `undefined` if none is registered. */
 export function findEffect(
