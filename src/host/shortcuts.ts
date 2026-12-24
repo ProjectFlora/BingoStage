@@ -7,10 +7,13 @@
  *   display mode, M toggles mute, and F toggles fullscreen
  * - Key repeat never acts: one physical press is one action, so holding Space draws once
  * - Modifier combinations stay with the browser: Ctrl/Cmd+R reloads instead of toggling reach
- * - Shortcuts are ignored while focus is in a text field or select: an INPUT, SELECT, TEXTAREA, or
- *   contentEditable target consumes the keys itself
- * - Space on a focused BUTTON activates the button, as the browser does it, so the draw action
- *   yields there; the other keys do not activate buttons and still act
+ * - Shortcuts are ignored while focus is in a text field or select: a text-entry INPUT, SELECT,
+ *   TEXTAREA, or contentEditable target consumes the keys itself. A checkbox, radio, or slider is
+ *   not a text field: the other shortcuts act around it, and Space still toggles a focused
+ *   checkbox, as the browser does it
+ * - Space on a focused BUTTON or checkbox activates it, as the browser does it, so the draw action
+ *   yields there; the other keys do not activate them and still act. A slider is not activated by
+ *   Space, so the draw action acts through it
  */
 
 /** What a keydown can do in an operator or single-screen window. */
@@ -23,7 +26,7 @@ export interface ShortcutKeyEvent {
   readonly ctrlKey: boolean;
   readonly metaKey: boolean;
   readonly altKey: boolean;
-  /** The event target, read as an element by tag name and `isContentEditable` when it is one. */
+  /** The event target, read as an element by tag name, `isContentEditable`, and `type` when it is one. */
   readonly target: unknown;
 }
 
@@ -35,6 +38,24 @@ const ACTIONS_BY_CODE: Readonly<Record<string, ShortcutAction>> = {
   KeyF: 'fullscreen',
 };
 
+/**
+ * The INPUT types that are not text fields: they take no typed characters, so the shortcuts act
+ * around them (#10). Every other type — text, number, search, date, and an unreadable or unknown
+ * one — is a text field and consumes the keys.
+ */
+const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
+  'checkbox',
+  'radio',
+  'range',
+  'button',
+  'submit',
+  'reset',
+  'color',
+  'file',
+  'image',
+  'hidden',
+]);
+
 /** The tag name of an event target, when it carries one. */
 function tagNameOf(target: unknown): string | undefined {
   if (typeof target !== 'object' || target === null) {
@@ -42,6 +63,15 @@ function tagNameOf(target: unknown): string | undefined {
   }
   const { tagName } = target as { readonly tagName?: unknown };
   return typeof tagName === 'string' ? tagName : undefined;
+}
+
+/** The `type` of an event target, when it carries one (an INPUT's type, like `checkbox`). */
+function typeOf(target: unknown): string | undefined {
+  if (typeof target !== 'object' || target === null) {
+    return undefined;
+  }
+  const { type } = target as { readonly type?: unknown };
+  return typeof type === 'string' ? type : undefined;
 }
 
 /** Whether the event target is an editable region. */
@@ -56,7 +86,7 @@ function isContentEditable(target: unknown): boolean {
 /**
  * The action of a keydown event, or `null` when the event is not a shortcut: a key repeat, a
  * modifier combination, an unknown key, a key pressed while focus is in a text field or select, or
- * Space pressed while a button holds focus.
+ * Space pressed while a button or checkbox holds focus, which the browser activates itself.
  */
 export function shortcutFromEvent(event: ShortcutKeyEvent): ShortcutAction | null {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
@@ -68,13 +98,21 @@ export function shortcutFromEvent(event: ShortcutKeyEvent): ShortcutAction | nul
   }
   const target = event.target;
   const tagName = tagNameOf(target);
-  if (
-    tagName === 'INPUT' ||
-    tagName === 'SELECT' ||
-    tagName === 'TEXTAREA' ||
-    isContentEditable(target)
-  ) {
+  if (tagName === 'SELECT' || tagName === 'TEXTAREA' || isContentEditable(target)) {
     return null;
+  }
+  if (tagName === 'INPUT') {
+    // An input without a readable type is a text field, the default a real input falls back to.
+    const type = typeOf(target) ?? 'text';
+    if (!NON_TEXT_INPUT_TYPES.has(type)) {
+      return null;
+    }
+    // Space activates a focused checkbox, radio, or input button, so the draw shortcut yields
+    // there; a range slider is not activated by Space, so the draw shortcut acts through it.
+    if (action === 'draw' && type !== 'range') {
+      return null;
+    }
+    return action;
   }
   // Space activates a focused button; the draw shortcut is for the rest of the page.
   if (action === 'draw' && tagName === 'BUTTON') {

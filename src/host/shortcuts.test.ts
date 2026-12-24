@@ -1,9 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  type ShortcutKeyEvent,
-  createShortcutHandlers,
-  shortcutFromEvent,
-} from './shortcuts';
+import { type ShortcutKeyEvent, createShortcutHandlers, shortcutFromEvent } from './shortcuts';
 
 const event = (overrides: Partial<ShortcutKeyEvent> = {}): ShortcutKeyEvent => ({
   code: 'Space',
@@ -70,6 +66,54 @@ describe('shortcutFromEvent', () => {
     expect(shortcutFromEvent(event({ target: {} }))).toBe('draw');
     expect(shortcutFromEvent(event({ target: 'a string' }))).toBe('draw');
     expect(shortcutFromEvent(event({ target: { tagName: 42 } }))).toBe('draw');
+  });
+});
+
+describe('shortcutFromEvent with an input focused', () => {
+  const codes = ['Space', 'KeyR', 'KeyB', 'KeyM', 'KeyF'] as const;
+
+  it('ignores every key while a text-entry input holds focus', () => {
+    for (const code of codes) {
+      for (const type of ['text', 'number', 'search', 'email', 'password', 'date', 'unknown']) {
+        expect(shortcutFromEvent(event({ code, target: { tagName: 'INPUT', type } }))).toBeNull();
+      }
+    }
+  });
+
+  it('treats an input without a readable type as a text field', () => {
+    for (const code of codes) {
+      expect(shortcutFromEvent(event({ code, target: { tagName: 'INPUT' } }))).toBeNull();
+      expect(shortcutFromEvent(event({ code, target: { tagName: 'INPUT', type: 42 } }))).toBeNull();
+    }
+  });
+
+  it('acts the other shortcuts around a checkbox, radio, or slider', () => {
+    for (const type of ['checkbox', 'radio', 'range']) {
+      expect(shortcutFromEvent(event({ code: 'KeyR', target: { tagName: 'INPUT', type } }))).toBe(
+        'reach',
+      );
+      expect(shortcutFromEvent(event({ code: 'KeyB', target: { tagName: 'INPUT', type } }))).toBe(
+        'display',
+      );
+      expect(shortcutFromEvent(event({ code: 'KeyM', target: { tagName: 'INPUT', type } }))).toBe(
+        'mute',
+      );
+      expect(shortcutFromEvent(event({ code: 'KeyF', target: { tagName: 'INPUT', type } }))).toBe(
+        'fullscreen',
+      );
+    }
+  });
+
+  it('lets Space toggle a focused checkbox or radio but draws with a slider focused', () => {
+    expect(
+      shortcutFromEvent(event({ code: 'Space', target: { tagName: 'INPUT', type: 'checkbox' } })),
+    ).toBeNull();
+    expect(
+      shortcutFromEvent(event({ code: 'Space', target: { tagName: 'INPUT', type: 'radio' } })),
+    ).toBeNull();
+    expect(
+      shortcutFromEvent(event({ code: 'Space', target: { tagName: 'INPUT', type: 'range' } })),
+    ).toBe('draw');
   });
 });
 

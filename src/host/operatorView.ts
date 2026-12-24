@@ -599,6 +599,16 @@ export function mountOperatorView(
   };
   window.addEventListener('keydown', onKeyDown);
 
+  // A mouse click must not leave focus on a button: Space would press that button again instead
+  // of drawing (#10). Focus from Tab is untouched, so a button focused with Tab still activates
+  // with Space.
+  const onMouseDown = (event: MouseEvent) => {
+    if (event.target instanceof Element && event.target.closest('button')) {
+      event.preventDefault();
+    }
+  };
+  document.addEventListener('mousedown', onMouseDown);
+
   singleButton.addEventListener('click', () => {
     if (controller.phase !== 'waiting') {
       return;
@@ -608,6 +618,7 @@ export function mountOperatorView(
     previewLink.dispose();
     previewResize.disconnect();
     window.removeEventListener('keydown', onKeyDown);
+    document.removeEventListener('mousedown', onMouseDown);
     root.classList.remove('operator');
     root.replaceChildren();
     mountSingleView(root, messages, services, gameState);

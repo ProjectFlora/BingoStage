@@ -159,8 +159,17 @@ export function mountSingleView(
     handleShortcut(action);
   };
   const onFocusOut = () => autoHide.noteInput();
+  // A mouse click must not leave focus on a button: Space would press that button again instead
+  // of drawing (#10). Focus from Tab is untouched, so a button focused with Tab still activates
+  // with Space.
+  const onMouseDown = (event: MouseEvent) => {
+    if (event.target instanceof Element && event.target.closest('button')) {
+      event.preventDefault();
+    }
+  };
   window.addEventListener('mousemove', onPointerMove);
   window.addEventListener('keydown', onKeyDown);
+  document.addEventListener('mousedown', onMouseDown);
   toolbar.addEventListener('focusout', onFocusOut);
 
   const backToTwoScreens = () => {
@@ -178,6 +187,7 @@ export function mountSingleView(
     // Swap this page to the operator screen in place: no reload, so the game state carries over.
     window.removeEventListener('mousemove', onPointerMove);
     window.removeEventListener('keydown', onKeyDown);
+    document.removeEventListener('mousedown', onMouseDown);
     toolbar.removeEventListener('focusout', onFocusOut);
     autoHide.dispose();
     controller.dispose();
