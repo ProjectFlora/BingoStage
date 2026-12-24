@@ -45,5 +45,7 @@ export type {
   EffectResult,
   EffectSounds,
   SoundCue,
+  StopSound,
+  TimedSound,
 } from './types';
 export { EFFECTS, findEffect } from './registry';

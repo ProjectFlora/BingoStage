@@ -15,7 +15,8 @@
  * - Numbers above 99 cannot fit two reels, so they land on a plain number display at once instead
  *   of a wrong or partial number
  * - Reduced motion: two still, empty reel frames; the plain number at once
- * - Sound: drum roll while spinning, one clack on the stop, a chime once the result is visible
+ * - Sound: drum roll while spinning, one clack as each reel stops (timed `stop` cue), a chime once
+ *   the result is visible. A result shown at once settles at once, and the host drops the clacks
  */
 import './slot.css';
 import type { EffectDefinition, EffectResult } from '../types';
@@ -93,7 +94,15 @@ export function createSlotEffect(deps: SlotEffectDeps = DEFAULT_DEPS): EffectDef
   return {
     id: 'slot',
     rendering: 'dom',
-    sounds: { loop: 'drum-roll', stop: 'stop', reveal: 'chime' },
+    sounds: {
+      loop: 'drum-roll',
+      // One clack as each reel stops: both decelerations start at the stop request.
+      stop: [
+        { sound: 'stop', atMs: SLOT_TENS_LAND_MS },
+        { sound: 'stop', atMs: SLOT_ONES_LAND_MS },
+      ],
+      reveal: 'chime',
+    },
     create({ container, messages, reducedMotion }) {
       const doc = container.ownerDocument;
       const element = (

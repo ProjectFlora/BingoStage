@@ -51,6 +51,7 @@ export function mountSingleView(
     messages,
     show: dom.show,
     onDisplayMode: dom.setDisplayMode,
+    stopping: (round) => controller.stopping(round),
     settle: (round) => controller.settled(round),
     stage: createWindowEffectStage(dom.effectContainer, messages),
   });

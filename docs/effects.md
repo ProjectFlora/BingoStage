@@ -50,10 +50,36 @@ landing; the effect must then stop at once without throwing.
   | Cue | Played |
   | --- | --- |
   | `loop` | On repeat from `start()` until the stop reaches the effect (for example a drum roll) |
-  | `stop` | Once, when the stop reaches the effect |
+  | `stop` | One sound when the operator stops the draw, or timed sounds from the moment the stop reaches the effect (below) |
   | `reveal` | Once, when the effect has settled |
 
-  Leave a cue out to play nothing for it
+  Leave a cue out to play nothing for it.
+
+  `stop` is either one sound id, played at once when the operator stops the
+  draw, or a list of `{ sound, atMs }` entries for a landing with several
+  beats, where `atMs` counts from the moment the stop reaches the effect.
+  With a projection window, that is the moment the projection window asks
+  the effect to land: it reports that moment to the operator window, which
+  plays each sound at its time from it. Both windows share the computer's
+  clock, so neither a stop request handled late there nor a report that
+  arrives late here moves the sounds off the motion. A sound whose time has
+  already passed when a late report arrives is skipped, since it would no
+  longer match the motion. Time them from the
+  effect's own timing constants, so the sound follows the motion. Slot
+  clacks once as each reel stops:
+
+  ```ts
+  stop: [
+    { sound: 'stop', atMs: SLOT_TENS_LAND_MS },
+    { sound: 'stop', atMs: SLOT_ONES_LAND_MS },
+  ],
+  ```
+
+  The host drops timed sounds that have not started when the effect
+  settles, when a new game resets the round, and on disposal. Keep every
+  `atMs` before the moment the effect settles: a result shown at once
+  (reduced motion, or a value the effect cannot animate) settles at once,
+  so none of its timed sounds play
 - **Stay in the container.** Render only inside `context.container`, and do
   not read or change the rest of the page or any global state
 - **Text from i18n.** Any text the effect shows comes from

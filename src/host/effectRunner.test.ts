@@ -294,6 +294,104 @@ describe('createEffectRunner', () => {
     });
   });
 
+  describe('timed stop sounds', () => {
+    const sounds: EffectSounds = {
+      loop: 'drumroll',
+      stop: [
+        { sound: 'clack-1', atMs: 1000 },
+        { sound: 'clack-2', atMs: 1200 },
+      ],
+      reveal: 'chime',
+    };
+
+    it('plays each sound at its time after the stop is forwarded, then the reveal', async () => {
+      const { clock, sound, double, running } = setup({ sounds });
+      void running.requestStop(RESULT);
+      clock.advance(MIN_SPIN_MS);
+      expect(sound.events).toEqual(['loop drumroll', 'end drumroll']);
+      clock.advance(999);
+      expect(sound.events).toEqual(['loop drumroll', 'end drumroll']);
+      clock.advance(1);
+      expect(sound.events).toEqual(['loop drumroll', 'end drumroll', 'play clack-1']);
+      clock.advance(200);
+      double.settle();
+      await flush();
+      expect(sound.events).toEqual([
+        'loop drumroll',
+        'end drumroll',
+        'play clack-1',
+        'play clack-2',
+        'play chime',
+      ]);
+      expect(clock.pending).toBe(0);
+    });
+
+    it('drops the sounds that have not started when the effect settles', async () => {
+      const { clock, sound, double, running } = setup({ sounds, minSpinMs: 0 });
+      void running.requestStop(RESULT);
+      clock.advance(1000);
+      double.settle();
+      await flush();
+      clock.advance(10_000);
+      expect(sound.events).toEqual(['loop drumroll', 'end drumroll', 'play clack-1', 'play chime']);
+      expect(clock.pending).toBe(0);
+    });
+
+    it('plays no sound after a result shown at once', async () => {
+      const { clock, sound, double, running, track } = setup({
+        sounds,
+        minSpinMs: 0,
+        reducedMotion: true,
+      });
+      // The test double settles at once with reduced motion.
+      const stop = track(running.requestStop(RESULT));
+      await flush();
+      expect(stop.outcome).toBe('settled');
+      expect(double.stopping).toBe(false);
+      clock.advance(10_000);
+      expect(sound.events).toEqual(['loop drumroll', 'end drumroll', 'play chime']);
+    });
+
+    it('drops the sounds when the effect fails to stop', async () => {
+      const clock = createFakeClock();
+      const sound = createSoundLog();
+      const logger = { warn: vi.fn() };
+      const failing: EffectDefinition = {
+        id: 'failing',
+        rendering: 'dom',
+        sounds,
+        create: () => ({
+          start() {},
+          requestStop: () => Promise.reject(new Error('broken')),
+          dispose() {},
+        }),
+      };
+      const runner = createEffectRunner({ ...clock, sounds: sound.player, logger });
+      void runner
+        .run(
+          failing,
+          { container: {} as HTMLElement, messages: getMessages('en'), reducedMotion: false },
+          { minSpinMs: 0 },
+        )
+        .requestStop(RESULT);
+      await flush();
+      clock.advance(10_000);
+      expect(logger.warn).toHaveBeenCalledOnce();
+      expect(sound.events).toEqual(['loop drumroll', 'end drumroll']);
+      expect(clock.pending).toBe(0);
+    });
+
+    it('drops the sounds on dispose', () => {
+      const { clock, sound, running } = setup({ sounds, minSpinMs: 0 });
+      void running.requestStop(RESULT);
+      clock.advance(1000);
+      running.dispose();
+      clock.advance(10_000);
+      expect(sound.events).toEqual(['loop drumroll', 'end drumroll', 'play clack-1']);
+      expect(clock.pending).toBe(0);
+    });
+  });
+
   describe('dispose', () => {
     it('cancels a waiting stop, ends the loop, disposes the effect, and resolves disposed', async () => {
       const { clock, sound, running, methods, track } = setup({ sounds: { loop: 'drumroll' } });

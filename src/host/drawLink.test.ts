@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createGameState, type GameState } from '../core';
 import { en } from '../i18n/messages/en';
+import type { EffectSounds } from '../effects';
 import { createDrawController } from './drawController';
 import { bindDrawToLink, createDrawSender } from './drawLink';
 import { createOperatorLink, type ProjectionWindowHandle } from './operatorLink';
@@ -15,7 +16,7 @@ const ORIGIN = 'https://example.test';
  * `postMessage`. Nothing is delivered until the queue is flushed, and a message posted before the
  * view has loaded (before `load()`) is lost, as in a browser.
  */
-function view(queue: (() => void)[], getState: () => GameState) {
+function view(queue: (() => void)[], getState: () => GameState, now: () => number) {
   let operatorListener: ((event: MessageEventLike) => void) | null = null;
   const screens: ProjectionScreen[] = [];
   let loaded = false;
@@ -42,6 +43,8 @@ function view(queue: (() => void)[], getState: () => GameState) {
   const renderer = createProjectionRenderer({
     messages: en,
     show: (screen) => screens.push(screen),
+    stopping: (round) =>
+      postToOperator(createMessage({ type: 'effect-stopping', payload: { round, at: now() } })),
     settle: (round) =>
       postToOperator(createMessage({ type: 'effect-settled', payload: { round } })),
   });
@@ -81,13 +84,16 @@ function view(queue: (() => void)[], getState: () => GameState) {
  * The operator side (draw controller and links) with a projection window and, like the operator
  * window, a preview whose link settles a draw only when it alone received the stop.
  */
-function setup() {
+function setup(sounds: EffectSounds = { reveal: 'reveal' }) {
   let state: GameState = createGameState({ pool: { min: 1, max: 3 }, settings: { minSpinMs: 0 } });
+  // The clock that both windows share, as they run on the same computer.
+  let time = 1_000;
+  const now = () => time;
   // Each view has its own queue, so that one can be held while the other is delivered.
   const projectionQueue: (() => void)[] = [];
   const previewQueue: (() => void)[] = [];
-  const projection = view(projectionQueue, () => state);
-  const preview = view(previewQueue, () => state);
+  const projection = view(projectionQueue, () => state, now);
+  const preview = view(previewQueue, () => state, now);
   const link = projection.link;
   const played: string[] = [];
   const sender = createDrawSender(link, preview.link);
@@ -100,11 +106,11 @@ function setup() {
       link.syncState();
     },
     random: { nextUint32: () => 0 },
-    now: () => 1_000,
+    now,
     setTimeout: () => 1,
     clearTimeout: () => undefined,
     sounds: { play: (id) => played.push(id), loop: () => () => undefined },
-    soundsFor: () => ({ reveal: 'reveal' }),
+    soundsFor: () => sounds,
     send: sender.send,
   });
   bindDrawToLink(controller, link, { settles: sender.projectionSettles });
@@ -147,6 +153,10 @@ function setup() {
     screen: projection.screen,
     previewScreen: preview.screen,
     state: () => state,
+    /** Moves the shared clock forward, without running any timer. */
+    tick: (ms: number) => {
+      time += ms;
+    },
   };
 }
 
@@ -272,6 +282,65 @@ describe('bindDrawToLink', () => {
     // Both views settle the round, but only the projection window's message reaches the controller.
     expect(settled).toHaveBeenCalledTimes(1);
     expect(t.controller.phase).toBe('waiting');
+  });
+
+  it('starts the stop cue from the projection window, not the preview', () => {
+    const t = setup();
+    t.connectPreview();
+    t.connect();
+    t.controller.press();
+    t.flush();
+    const stopping = vi.spyOn(t.controller, 'stopping');
+    t.controller.press();
+    expect(stopping).not.toHaveBeenCalled();
+    t.flush();
+    // Both views report that they start landing; only the projection window's report counts.
+    expect(stopping).toHaveBeenCalledTimes(1);
+    expect(stopping).toHaveBeenCalledWith(1, 1_000);
+  });
+
+  it('passes on when the projection window started landing, however late the report arrives', () => {
+    const t = setup();
+    t.connect();
+    t.controller.press();
+    t.flush();
+    const stopping = vi.spyOn(t.controller, 'stopping');
+    t.controller.press();
+    // The projection window handles the stop request 300 ms after the send and starts landing.
+    t.tick(300);
+    t.stepProjection();
+    // Its report spends 400 ms on the way back (the operator window's event loop is busy).
+    t.tick(400);
+    t.stepProjection();
+    expect(stopping).toHaveBeenCalledWith(1, 1_300);
+  });
+
+  it('plays a single stop sound at the stop, even before a slow projection window handles it', () => {
+    const t = setup({ stop: 'stop', reveal: 'reveal' });
+    t.connectPreview();
+    t.connect();
+    t.controller.press();
+    t.flush();
+    t.controller.press();
+    // The projection window has not handled the stop request yet (its event loop is busy).
+    expect(t.played).toEqual(['stop']);
+    t.stepProjection();
+    t.stepProjection();
+    expect(t.played).toEqual(['stop']);
+    t.flush();
+    expect(t.played).toEqual(['stop', 'reveal']);
+  });
+
+  it('starts the stop cue from the preview when it is the only display', () => {
+    const t = setup();
+    t.connectPreview();
+    t.controller.press();
+    t.flush();
+    const stopping = vi.spyOn(t.controller, 'stopping');
+    t.controller.press();
+    t.flush();
+    expect(stopping).toHaveBeenCalledTimes(1);
+    expect(stopping).toHaveBeenCalledWith(1, 1_000);
   });
 
   it('keeps a stop waiting for the projection window once it is connected', () => {

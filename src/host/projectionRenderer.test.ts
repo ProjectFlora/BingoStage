@@ -59,10 +59,15 @@ function setup(messages: Messages = en, stage?: EffectStage) {
   const screens: ProjectionScreen[] = [];
   const onDisplayMode = vi.fn();
   const settle = vi.fn();
+  // Records the stop and settle reports in order, with the number of stage stops at each.
+  const reports: string[] = [];
+  const stopping = vi.fn((round: number) => reports.push(`stopping:${round}`));
+  settle.mockImplementation((round: number) => reports.push(`settle:${round}`));
   const renderer = createProjectionRenderer({
     messages,
     show: (screen) => screens.push(screen),
     onDisplayMode,
+    stopping,
     settle,
     ...(stage === undefined ? {} : { stage }),
   });
@@ -73,7 +78,7 @@ function setup(messages: Messages = en, stage?: EffectStage) {
     }
     return screen;
   };
-  return { renderer, screens, last, onDisplayMode, settle };
+  return { renderer, screens, last, onDisplayMode, settle, stopping, reports };
 }
 
 /** A default 75-ball game with the given draws recorded, in order. */
@@ -444,6 +449,32 @@ describe('createProjectionRenderer', () => {
       expect(fake.clears).toBe(0);
     });
 
+    it('reports that it starts landing right after it asks the stage, before it settles', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.stopping.mockImplementation((round: number) =>
+        t.reports.push(`stopping:${round} after ${fake.stops} stop`),
+      );
+      t.renderer.render(effectStart(1, 7, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 1 } });
+      // A repeated stop request does not report again.
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 1 } });
+      expect(t.reports).toEqual(['stopping:1 after 1 stop']);
+
+      fake.land();
+      await flush();
+      expect(t.reports).toEqual(['stopping:1 after 1 stop', 'settle:1']);
+    });
+
+    it('does not report a stop request for another round', () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(effectStart(2, 42, 'N'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 1 } });
+      expect(t.stopping).not.toHaveBeenCalled();
+      expect(fake.stops).toBe(0);
+    });
+
     it('announces the number once its effect has landed, while the effect stays shown', async () => {
       const fake = createFakeStage();
       const t = setup(en, fake.stage);
@@ -507,6 +538,8 @@ describe('createProjectionRenderer', () => {
       t.renderer.render({ type: 'effect-stop-request', payload: { round: 1 } });
       expect(fake.stops).toBe(0);
       expect(t.settle.mock.calls).toEqual([[1]]);
+      // The stop still reports that it starts, so the stop cue plays with the number.
+      expect(t.reports).toEqual(['stopping:1', 'settle:1']);
       expect(t.last().current).toEqual({ number: 7, label: 'B' });
     });
 
