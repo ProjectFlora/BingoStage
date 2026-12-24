@@ -6,8 +6,14 @@
  *   is recorded in the state at once (so a close during the spin keeps it). The projection side
  *   gets `effect-start`, and the effect's `loop` cue starts
  * - Second press: once the minimum spin time has elapsed since the start, the projection side gets
- *   `effect-stop-request`; the loop stops and the `stop` cue plays
- * - `effect-settled` for the round plays the `reveal` cue and ends the round
+ *   `effect-stop-request`, the loop stops, and a single `stop` sound plays at once
+ * - `effect-stopping` for the round (the projection side has asked its effect to land, at a time it
+ *   reports) starts a timed `stop` cue, each sound at its time from that moment. Timing them from
+ *   the projection side's own stop time, not from the send or the receipt, keeps them on the
+ *   landing however late the stop request is handled there or the report arrives here. Without a
+ *   projection side to send the stop to, the cue starts at once and the round ends with it
+ * - `effect-settled` for the round plays the `reveal` cue and ends the round. Timed `stop` sounds
+ *   that have not started are dropped then, and on reset and dispose
  *
  * This window plays the sounds: the sound manager lives here and is unlocked by the startup
  * gesture, while the projection window never gets a gesture of its own. The clock, the timers, the
@@ -22,11 +28,13 @@ import {
   type RandomSource,
   recordDraw,
   remainingCount,
+  remainingNumbers,
   selectEffect,
 } from '../core';
 import type { EffectSounds } from '../effects';
 import type { EffectSoundPlayer } from './effectRunner';
 import type { EffectStartPayload, ToProjectionMessage } from './protocol';
+import { type CancelSounds, NOTHING_SCHEDULED, scheduleSounds } from './soundSchedule';
 
 /** Where the current round is. */
 export type DrawPhase = 'waiting' | 'spinning' | 'revealing';
@@ -67,6 +75,12 @@ export interface DrawController {
    * while a stop is already waiting for the minimum spin time, and while revealing.
    */
   press(): void;
+  /**
+   * The projection side reports that it has asked the effect of `round` to land, at `at` (the same
+   * clock as `now`; the current time if left out): a timed `stop` cue plays from that moment.
+   * Ignored unless that round is revealing, and after the first report for it.
+   */
+  stopping(round: number, at?: number): void;
   /** The projection side reports that the effect of `round` has settled. */
   settled(round: number): void;
   /**
@@ -98,6 +112,9 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
   let minSpinMs = 0;
   let stopTimer: unknown = null;
   let stopLoop: (() => void) | null = null;
+  let cancelStopSounds: CancelSounds = NOTHING_SCHEDULED;
+  // Whether the `stop` cue of the current round has started, so that it starts only once.
+  let stopSoundsStarted = false;
 
   const notify = () => {
     for (const listener of listeners) {
@@ -108,6 +125,31 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
   const endLoop = () => {
     stopLoop?.();
     stopLoop = null;
+  };
+
+  /** Starts the `stop` cue of the current round, once, as if it had started `elapsedMs` ago. */
+  const startStopSounds = (elapsedMs = 0) => {
+    if (stopSoundsStarted) {
+      return;
+    }
+    stopSoundsStarted = true;
+    if (sounds.stop !== undefined) {
+      cancelStopSounds = scheduleSounds(
+        sounds.stop,
+        {
+          play: (id) => deps.sounds.play(id),
+          setTimeout: deps.setTimeout,
+          clearTimeout: deps.clearTimeout,
+        },
+        elapsedMs,
+      );
+    }
+  };
+
+  /** Drops the timed `stop` sounds that have not started. */
+  const endStopSounds = () => {
+    cancelStopSounds();
+    cancelStopSounds = NOTHING_SCHEDULED;
   };
 
   const clearStopTimer = () => {
@@ -126,6 +168,7 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
   const finish = (reveal: boolean) => {
     clearStopTimer();
     endLoop();
+    endStopSounds();
     if (reveal && sounds.reveal !== undefined) {
       deps.sounds.play(sounds.reveal);
     }
@@ -161,14 +204,18 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
     round = record.round;
     startedAt = timestamp;
     minSpinMs = next.settings.minSpinMs;
+    // The numbers still in the pool, for effects that show it: this state does not record the draw
+    // yet, so the drawn number is still in the pool until the stop lands it.
     effect = {
       round: record.round,
       number: record.number,
       label: record.label,
       effect: record.effect,
       reason: record.reason,
+      remaining: remainingNumbers(state),
     };
     sounds = deps.soundsFor(record.effect);
+    stopSoundsStarted = false;
     if (sounds.loop !== undefined) {
       stopLoop = deps.sounds.loop(sounds.loop);
     }
@@ -186,14 +233,18 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
     }
     const current = round;
     endLoop();
-    if (sounds.stop !== undefined) {
-      deps.sounds.play(sounds.stop);
+    // A single stop sound marks the operator's stop and plays at once. A timed cue follows the
+    // landing, so it waits for the projection side's `effect-stopping`.
+    if (typeof sounds.stop === 'string') {
+      startStopSounds();
     }
     phase = 'revealing';
     notify();
-    // Without a projection side to settle it, the round would never end.
+    // Without a projection side to settle it, the round would never end: end it here, with the
+    // sounds that play at once.
     if (!deps.send({ type: 'effect-stop-request', payload: { round: current } })) {
       if (phase === 'revealing' && round === current) {
+        startStopSounds();
         finish(true);
       }
     }
@@ -220,6 +271,15 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
       } else {
         stop();
       }
+    },
+    stopping(stoppingRound, at) {
+      if (phase !== 'revealing' || stoppingRound !== round) {
+        return;
+      }
+      // The report may arrive late (a busy event loop here): count from when the projection side
+      // asked the effect to land, and skip the sounds whose time has passed. A clock that looks
+      // behind counts as no delay.
+      startStopSounds(at === undefined ? 0 : Math.max(0, deps.now() - at));
     },
     settled(settledRound) {
       if (phase === 'waiting' || settledRound !== round) {
@@ -258,6 +318,7 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
     dispose() {
       clearStopTimer();
       endLoop();
+      endStopSounds();
       listeners.clear();
     },
   };

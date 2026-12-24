@@ -9,6 +9,7 @@ import {
   parseGameSettings,
   recordDraw,
   remainingCount,
+  remainingNumbers,
   setDisplayMode,
   setReachReserved,
   updateSettings,
@@ -206,6 +207,38 @@ describe('remainingCount', () => {
       state = recordDraw(state, draw(n, null));
     }
     expect(remainingCount(state)).toBe(0);
+  });
+});
+
+describe('remainingNumbers', () => {
+  it('lists the whole pool in ascending order before the first draw', () => {
+    expect(remainingNumbers(createGameState({ pool: { min: 1, max: 5 } }))).toEqual([
+      1, 2, 3, 4, 5,
+    ]);
+  });
+
+  it('leaves out the drawn numbers', () => {
+    const state = recordDraw(
+      recordDraw(createGameState({ pool: { min: 1, max: 5 } }), draw(4, null)),
+      draw(2, null),
+    );
+    expect(remainingNumbers(state)).toEqual([1, 3, 5]);
+  });
+
+  it('lists a pool without labels that does not start at 1', () => {
+    const pool = { min: 10, max: 12 };
+    expect(remainingNumbers(createGameState({ pool }))).toEqual([10, 11, 12]);
+    expect(remainingNumbers(recordDraw(createGameState({ pool }), draw(11, null)))).toEqual([
+      10, 12,
+    ]);
+  });
+
+  it('is empty when every number is drawn', () => {
+    let state = createGameState({ pool: { min: 1, max: 2 } });
+    for (const n of [2, 1]) {
+      state = recordDraw(state, draw(n, null));
+    }
+    expect(remainingNumbers(state)).toEqual([]);
   });
 });
 

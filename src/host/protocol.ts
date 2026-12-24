@@ -7,10 +7,11 @@
  * comes back as a rejection with a reason for the log.
  *
  * The operator window is the single source of truth. It sends the game state and the draw
- * commands; the projection window only says it is ready (`hello`), that an effect has landed
- * (`effect-settled`), that it is going away (`bye`, on close or reload), and forwards a shortcut
- * key the organizer pressed in it (`shortcut`, #10), which the operator window validates and
- * applies.
+ * commands; the projection window only says it is ready (`hello`), that it has asked an effect to
+ * land (`effect-stopping`, so the operator window times the `stop` sounds from the real landing),
+ * that an effect has landed (`effect-settled`), that it is going away (`bye`, on close or reload),
+ * and forwards a shortcut key the organizer pressed in it (`shortcut`, #10), which the operator
+ * window validates and applies.
  */
 import {
   type DisplayMode,
@@ -44,6 +45,15 @@ export type ForwardedShortcutAction = Exclude<ShortcutAction, 'fullscreen'>;
 /** Messages the projection window sends to the operator window. */
 export type ToOperatorMessage =
   | { readonly type: 'hello'; readonly payload: Record<string, never> }
+  | {
+      readonly type: 'effect-stopping';
+      /**
+       * `at`: when the projection window asked the effect to land, in milliseconds since the Unix
+       * epoch. Both windows run on the same computer and share its clock, so the operator window
+       * can subtract the time the report spent on the way.
+       */
+      readonly payload: { readonly round: number; readonly at: number };
+    }
   | { readonly type: 'effect-settled'; readonly payload: { readonly round: number } }
   | { readonly type: 'shortcut'; readonly payload: { readonly action: ForwardedShortcutAction } }
   | { readonly type: 'bye'; readonly payload: Record<string, never> };
@@ -55,6 +65,13 @@ export interface EffectStartPayload {
   readonly label: string | null;
   readonly effect: EffectId;
   readonly reason: DrawReason;
+  /**
+   * The numbers still in the pool when the draw started, in ascending order, the drawn number
+   * included: it stays in the pool until the stop lands it. Effects that show the pool (Number
+   * shuffle) build their display from it; the field is optional, and an effect without it falls
+   * back to its waiting state (see `EffectContext.remaining`).
+   */
+  readonly remaining?: readonly number[];
 }
 
 /** Which window receives the message. */
@@ -124,7 +141,7 @@ function parseToProjection(
       }
     }
     case 'effect-start': {
-      const { round, number, label, effect, reason } = payload;
+      const { round, number, label, effect, reason, remaining } = payload;
       if (!isRound(round)) {
         return reject('effect-start: round must be a positive integer');
       }
@@ -140,9 +157,26 @@ function parseToProjection(
       if (!DRAW_REASONS.includes(reason)) {
         return reject('effect-start: unknown reason');
       }
+      if (
+        remaining !== undefined &&
+        (!Array.isArray(remaining) ||
+          !remaining.every((item) => typeof item === 'number' && Number.isSafeInteger(item)))
+      ) {
+        return reject('effect-start: remaining must be an array of integers');
+      }
       return {
         ok: true,
-        message: { type, payload: { round, number, label, effect, reason: reason as DrawReason } },
+        message: {
+          type,
+          payload: {
+            round,
+            number,
+            label,
+            effect,
+            reason: reason as DrawReason,
+            ...(remaining === undefined ? {} : { remaining: remaining as readonly number[] }),
+          },
+        },
       };
     }
     case 'effect-stop-request': {
@@ -168,6 +202,16 @@ function parseToOperator(
     case 'hello':
     case 'bye':
       return { ok: true, message: { type, payload: {} } };
+    case 'effect-stopping': {
+      const result = parseRoundPayload(type, payload);
+      if (!result.ok) {
+        return result;
+      }
+      if (typeof payload.at !== 'number' || !Number.isFinite(payload.at) || payload.at < 0) {
+        return reject('effect-stopping: at must be a non-negative finite number');
+      }
+      return { ok: true, message: { type, payload: { ...result.message, at: payload.at } } };
+    }
     case 'effect-settled': {
       const result = parseRoundPayload(type, payload);
       return result.ok ? { ok: true, message: { type, payload: result.message } } : result;

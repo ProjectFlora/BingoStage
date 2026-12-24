@@ -11,6 +11,7 @@ const DRAW: EffectStartPayload = {
   label: 'G',
   effect: 'test-double',
   reason: 'reach',
+  remaining: [12, 23, 47, 58, 71],
 };
 
 /** Lets promise callbacks run. */
@@ -46,7 +47,16 @@ describe('createEffectStage', () => {
       container: t.container,
       messages: en,
       reducedMotion: false,
+      remaining: [12, 23, 47, 58, 71],
     });
+  });
+
+  it('passes the pool numbers of the draw to the effect', () => {
+    const double = createTestDoubleEffect();
+    const t = setup([double.definition]);
+    t.stage.play({ ...DRAW, remaining: [4, 9, 47] });
+    const create = double.calls[0];
+    expect(create?.method === 'create' && create.context.remaining).toEqual([4, 9, 47]);
   });
 
   it('passes reduced motion to the effect', () => {

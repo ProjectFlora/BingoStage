@@ -338,6 +338,18 @@ export function remainingCount(state: GameState): number {
   return state.pool.max - state.pool.min + 1 - state.history.length;
 }
 
+/** The numbers of the pool that have not been drawn yet, in ascending order. */
+export function remainingNumbers(state: GameState): number[] {
+  const drawn = new Set(drawnNumbers(state));
+  const remaining: number[] = [];
+  for (let number = state.pool.min; number <= state.pool.max; number++) {
+    if (!drawn.has(number)) {
+      remaining.push(number);
+    }
+  }
+  return remaining;
+}
+
 /**
  * Reads a game state from untrusted data, such as the result of `JSON.parse`.
  *

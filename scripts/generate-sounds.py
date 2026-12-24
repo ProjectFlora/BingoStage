@@ -302,6 +302,92 @@ def generate_flip() -> list[float]:
     return samples
 
 
+def loopable_bed(
+    count: int,
+    rng: random.Random,
+    low_hz: float,
+    high_hz: float,
+    fade: int,
+) -> list[float]:
+    """A filtered-noise bed that loops without a click: crossfades the tail over the head.
+
+    A plain noise bed has arbitrary values at the two edges, so the wrap-around
+    step can exceed every interior step and click at the loop point. Generating
+    ``count + fade`` samples and blending the last ``fade`` of them over the
+    first makes the bed continue into itself at the scale of the interior
+    steps: the first sample keeps growing from the last one, and the blend is
+    seamless where it ends.
+    """
+    noise = band_limited_noise(count + fade, rng, low_hz=low_hz, high_hz=high_hz)
+    bed = [0.0] * count
+    for i in range(fade):
+        w = i / fade
+        bed[i] = noise[i] * w + noise[count + i] * (1.0 - w)
+    for i in range(fade, count):
+        bed[i] = noise[i]
+    return bed
+
+
+def generate_murmur() -> list[float]:
+    """An electronic murmur loop (#22): low detuned tones over a quiet noise bed.
+
+    The tones are sine waves whose frequencies complete a whole number of
+    cycles in the 6 s file (each is k/6 Hz), and every amplitude LFO runs
+    whole cycles too, so all components are phase-continuous at the loop
+    boundary. The 110 Hz and 111 Hz pair beats once per second, which gives
+    the murmur its slow electronic wobble. The bed is the loopable filtered
+    noise from ``loopable_bed``, so its wrap-around step stays within the
+    interior steps as well.
+    """
+    rng = random.Random(2905)
+    seconds = 6.0
+    count = duration_samples(seconds)
+    bed = loopable_bed(count, rng, low_hz=420.0, high_hz=60.0, fade=duration_samples(1.5))
+    bed_level = 0.05
+    # (frequency Hz, amplitude, LFO frequency Hz, LFO depth); the LFOs multiply
+    # the amplitude between 1-depth and 1+depth.
+    tones = [
+        (55.0, 0.30, 0.5, 0.20),
+        (82.5, 0.12, 1.0, 0.10),
+        (110.0, 0.22, 1.0 / 3.0, 0.15),
+        (111.0, 0.18, 0.0, 0.0),
+    ]
+    samples = []
+    for i in range(count):
+        t = i / SAMPLE_RATE
+        value = bed_level * bed[i]
+        for hz, amplitude, lfo_hz, depth in tones:
+            lfo = 1.0 + depth * math.sin(2.0 * math.pi * lfo_hz * t)
+            value += amplitude * lfo * math.sin(2.0 * math.pi * hz * t)
+        samples.append(value)
+    return samples
+
+
+def generate_whoosh() -> list[float]:
+    """A stop cue (#22): a soft noise swoosh that swells, passes, and decays.
+
+    Like the flip cue's swoosh but slower and without its snap: the envelope
+    swells to its peak at 40% of the file and decays exponentially to the
+    last sample, so the file ends with signal. The first sample is one zero
+    (the envelope starts at zero), within the edge-silence criterion.
+    """
+    rng = random.Random(2906)
+    seconds = 0.45
+    count = duration_samples(seconds)
+    swoosh = band_limited_noise(count, rng, low_hz=3000.0, high_hz=200.0)
+    peak_at = 0.4 * seconds
+    decay = 0.12
+    samples = []
+    for i in range(count):
+        t = i / SAMPLE_RATE
+        if t < peak_at:
+            envelope = (t / peak_at) ** 1.5
+        else:
+            envelope = math.exp(-(t - peak_at) / decay)
+        samples.append(swoosh[i] * envelope * 0.95)
+    return samples
+
+
 def generate_pop() -> list[float]:
     """A balloon pop for the Kusudama stop cue (#24): a short bright click plus a fast rising blip.
 
@@ -420,6 +506,8 @@ def main() -> int:
         ("chime.wav", generate_chime(), False),
         ("heartbeat.wav", generate_heartbeat(), True),
         ("flip.wav", generate_flip(), False),
+        ("murmur.wav", generate_murmur(), True),
+        ("whoosh.wav", generate_whoosh(), False),
         ("pop.wav", generate_pop(), False),
         ("applause.wav", generate_applause(), False),
     ]

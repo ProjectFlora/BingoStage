@@ -74,6 +74,11 @@ export interface ProjectionRendererDeps {
   readonly show: (screen: ProjectionScreen) => void;
   /** Called whenever the display mode changes, for example to set a data attribute. */
   readonly onDisplayMode?: (mode: DisplayMode) => void;
+  /**
+   * Tells the operator window that this window has asked the effect of a round to land, so that it
+   * times the `stop` sounds from here. Comes before the round's `settle`.
+   */
+  readonly stopping?: (round: number) => void;
   /** Tells the operator window that the effect of a round has settled. */
   readonly settle: (round: number) => void;
   /** Plays the draw effects. Without it, every draw shows its number at once on the stop request. */
@@ -213,6 +218,7 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
           }
           if (mounted?.round !== round) {
             active = null;
+            deps.stopping?.(round);
             deps.settle(round);
             break;
           }
@@ -220,7 +226,10 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
             return;
           }
           stopping = round;
-          void deps.stage.stop().then((outcome) => {
+          // The effect starts landing within `stop()`, so the report comes right after it.
+          const landing = deps.stage.stop();
+          deps.stopping?.(round);
+          void landing.then((outcome) => {
             // A removed effect, or a newer draw, has moved on without this round.
             if (outcome === 'disposed' || active?.round !== round || stopping !== round) {
               return;

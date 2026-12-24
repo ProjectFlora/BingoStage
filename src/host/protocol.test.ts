@@ -49,6 +49,21 @@ describe('parseMessage to the projection window', () => {
     expect(parseMessage(envelope('effect-start', payload), 'to-projection').ok).toBe(true);
   });
 
+  it('accepts effect-start with the remaining pool numbers', () => {
+    const payload = {
+      round: 2,
+      number: 47,
+      label: 'G',
+      effect: 'shuffle',
+      reason: 'normal',
+      remaining: [12, 23, 47, 58],
+    };
+    expect(parseMessage(envelope('effect-start', payload), 'to-projection')).toEqual({
+      ok: true,
+      message: { type: 'effect-start', payload },
+    });
+  });
+
   it('accepts effect-stop-request and display-mode', () => {
     expect(parseMessage(envelope('effect-stop-request', { round: 3 }), 'to-projection')).toEqual({
       ok: true,
@@ -122,6 +137,28 @@ describe('parseMessage to the projection window', () => {
         reason: 'bonus',
       }),
     ],
+    [
+      'effect-start with a non-array remaining',
+      envelope('effect-start', {
+        round: 1,
+        number: 1,
+        label: null,
+        effect: 'shuffle',
+        reason: 'normal',
+        remaining: 5,
+      }),
+    ],
+    [
+      'effect-start with a fractional remaining number',
+      envelope('effect-start', {
+        round: 1,
+        number: 1,
+        label: null,
+        effect: 'shuffle',
+        reason: 'normal',
+        remaining: [1, 2.5],
+      }),
+    ],
     ['effect-stop-request with a string round', envelope('effect-stop-request', { round: '1' })],
     ['display-mode with an unknown mode', envelope('display-mode', { mode: 'fullscreen' })],
     ['an unknown type', envelope('reload', {})],
@@ -145,6 +182,18 @@ describe('parseMessage to the operator window', () => {
     });
   });
 
+  it('accepts effect-stopping and drops its payload fields', () => {
+    expect(
+      parseMessage(
+        envelope('effect-stopping', { round: 4, at: 1_500, extra: true }),
+        'to-operator',
+      ),
+    ).toEqual({
+      ok: true,
+      message: { type: 'effect-stopping', payload: { round: 4, at: 1_500 } },
+    });
+  });
+
   it('accepts bye and drops its payload fields', () => {
     expect(parseMessage(envelope('bye', { extra: true }), 'to-operator')).toEqual({
       ok: true,
@@ -165,6 +214,15 @@ describe('parseMessage to the operator window', () => {
   it.each([
     ['effect-settled without a round', envelope('effect-settled', {})],
     ['effect-settled with a negative round', envelope('effect-settled', { round: -1 })],
+    ['effect-stopping without a round', envelope('effect-stopping', { at: 0 })],
+    ['effect-stopping with a fractional round', envelope('effect-stopping', { round: 1.5, at: 0 })],
+    ['effect-stopping without a time', envelope('effect-stopping', { round: 1 })],
+    ['effect-stopping with a text time', envelope('effect-stopping', { round: 1, at: '5' })],
+    ['effect-stopping with a negative time', envelope('effect-stopping', { round: 1, at: -1 })],
+    [
+      'effect-stopping with an infinite time',
+      envelope('effect-stopping', { round: 1, at: Infinity }),
+    ],
     ['a projection-bound type', envelope('state-sync', { state })],
     ['a shortcut with an unknown action', envelope('shortcut', { action: 'wave' })],
     [

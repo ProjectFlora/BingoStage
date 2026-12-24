@@ -32,18 +32,43 @@ export interface EffectContext {
    * then shows a still waiting state, skips all motion, and shows the result at once on stop.
    */
   readonly reducedMotion: boolean;
+  /**
+   * The numbers still in the pool, in ascending order, or `undefined` when the host does not
+   * provide them. An effect that shows the remaining numbers (Number shuffle, for example) builds
+   * its display from this; with the field absent it must fall back to a still waiting state rather
+   * than show numbers the host did not confirm as undrawn.
+   */
+  readonly remaining?: readonly number[];
 }
 
 /**
  * The moments an effect can have a sound for. The host plays them; effects never touch audio.
  * - `loop`: repeats from `start()` until the stop is requested (for example a drum roll)
- * - `stop`: plays once when the stop is requested
+ * - `stop`: plays when the stop is requested, at once or as a timed list (see {@link StopSound})
  * - `reveal`: plays once when the result is fully visible
  */
 export type SoundCue = 'loop' | 'stop' | 'reveal';
 
-/** The sound id the effect wants for each cue. A missing cue plays nothing. */
-export type EffectSounds = Readonly<Partial<Record<SoundCue, string>>>;
+/** One sound of a timed `stop` cue: `sound` starts `atMs` milliseconds after the stop request. */
+export interface TimedSound {
+  readonly sound: string;
+  readonly atMs: number;
+}
+
+/**
+ * The `stop` cue: one sound id, played at once when the stop is requested, or a list of timed
+ * sounds for effects whose landing has several beats (for example one clack per reel). The host
+ * cancels timed sounds that have not started when the round settles, is reset, or is disposed, so
+ * a result shown at once is never followed by late sounds.
+ */
+export type StopSound = string | readonly TimedSound[];
+
+/** The sounds the effect wants for each cue. A missing cue plays nothing. */
+export interface EffectSounds {
+  readonly loop?: string;
+  readonly stop?: StopSound;
+  readonly reveal?: string;
+}
 
 /**
  * How an effect draws: `dom` (elements animated with CSS) or `canvas`. See "DOM/CSS or canvas"

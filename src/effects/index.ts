@@ -24,6 +24,14 @@ export {
   type CardEffectDeps,
 } from './card/cardEffect';
 export {
+  createShuffleEffect,
+  SHUFFLE_BLINK_MAX_MS,
+  SHUFFLE_BLINK_MIN_MS,
+  SHUFFLE_LAND_MS,
+  shuffleEffect,
+  type ShuffleEffectDeps,
+} from './shuffle/shuffleEffect';
+export {
   createKusudamaEffect,
   KUSUDAMA_STOP_MS,
   KUSUDAMA_GROW_MS,
@@ -44,5 +52,7 @@ export type {
   EffectResult,
   EffectSounds,
   SoundCue,
+  StopSound,
+  TimedSound,
 } from './types';
 export { EFFECTS, findEffect } from './registry';
