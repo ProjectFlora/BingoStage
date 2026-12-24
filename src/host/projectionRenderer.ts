@@ -6,8 +6,9 @@
  *
  * A draw's number stays hidden until its effect has landed: `effect-stop-request` asks the effect
  * to land, and the round settles (and its number appears) only once it has. An effect that cannot
- * be played shows the number at once on the stop request instead. The landed effect stays on the
- * screen until the next draw, a new game, or a restore of the page.
+ * be played shows the number at once on the stop request instead, and an effect that fails to land
+ * is removed so that the number shows in its place. The landed effect stays on the screen until the
+ * next draw, a new game, or a restore of the page.
  */
 import { type DisplayMode, type GameState, remainingCount } from '../core';
 import type { Messages } from '../i18n';
@@ -45,6 +46,13 @@ export interface ProjectionScreen {
    * place of the current number and the message.
    */
   readonly effect: boolean;
+  /**
+   * What a screen reader announces: the current number with its column, that a draw is running, or
+   * the message when there is neither. It is the only announcement of the screen: it stays up to
+   * date while the effect stage hides the current number, and the view hides the stage itself from
+   * screen readers, so that each effect does not announce the number a second time.
+   */
+  readonly announcement: string;
   /** The round and remaining count, or an empty string before the first draw. */
   readonly status: string;
   /** The last drawn numbers, newest first, at most {@link RECENT_COUNT}. */
@@ -130,17 +138,27 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
       status = messages.projectionStatus(last.round, Math.max(remaining, 0));
     }
 
+    const message =
+      active !== null
+        ? mounted !== null
+          ? ''
+          : messages.projectionDrawing
+        : current === null
+          ? messages.projectionWaiting
+          : '';
+
     return {
       current,
-      message:
-        active !== null
-          ? mounted !== null
-            ? ''
-            : messages.projectionDrawing
-          : current === null
-            ? messages.projectionWaiting
-            : '',
+      message,
       effect: mounted !== null,
+      announcement:
+        current === null
+          ? active !== null
+            ? messages.projectionDrawing
+            : message
+          : current.label === null
+            ? `${current.number}`
+            : `${messages.projectionColumnLabel(current.label)} ${current.number}`,
       status,
       recent: draws
         .slice(-RECENT_COUNT)
@@ -204,8 +222,12 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
           stopping = round;
           void deps.stage.stop().then((outcome) => {
             // A removed effect, or a newer draw, has moved on without this round.
-            if (outcome !== 'settled' || active?.round !== round || stopping !== round) {
+            if (outcome === 'disposed' || active?.round !== round || stopping !== round) {
               return;
+            }
+            if (outcome === 'failed') {
+              // The effect may not show the number: remove it, so the number shows in its place.
+              clearStage();
             }
             active = null;
             stopping = null;

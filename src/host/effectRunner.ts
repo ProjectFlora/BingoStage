@@ -38,13 +38,17 @@ export interface RunEffectOptions {
   readonly minSpinMs: number;
 }
 
-/** How a stop request ended: the result is fully visible, or the effect was disposed first. */
-export type StopOutcome = 'settled' | 'disposed';
+/**
+ * How a stop request ended: the result is fully visible (`settled`), the effect failed to land on
+ * it and may not show it (`failed`), or the effect was disposed first (`disposed`).
+ */
+export type StopOutcome = 'settled' | 'failed' | 'disposed';
 
 export interface RunningEffect {
   /**
-   * Asks the effect to land on `result`, once the minimum spin time has elapsed. Resolves when
-   * the effect has settled, or with `'disposed'` if it is disposed first. Calling it again returns
+   * Asks the effect to land on `result`, once the minimum spin time has elapsed. Resolves with
+   * `'settled'` when the effect has landed, with `'failed'` if it rejected or threw instead, or
+   * with `'disposed'` if it is disposed first. Calling it again returns
    * the same promise and does not ask the effect twice.
    */
   requestStop(result: EffectResult): Promise<StopOutcome>;
@@ -98,9 +102,12 @@ export function createEffectRunner(deps: EffectRunnerDeps): EffectRunner {
             return;
           }
           if (failed) {
-            // Never leave the draw stuck: the host goes on as if the effect had settled.
+            // Never leave the draw stuck: the stop still ends, and the host shows the number itself.
             deps.logger.warn(LOG_PREFIX, `Effect ${definition.id} failed to stop:`, error);
-          } else if (sounds.reveal !== undefined) {
+            settle('failed');
+            return;
+          }
+          if (sounds.reveal !== undefined) {
             deps.sounds.play(sounds.reveal);
           }
           settle('settled');

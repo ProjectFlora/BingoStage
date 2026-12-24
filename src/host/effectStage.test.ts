@@ -93,7 +93,7 @@ describe('createEffectStage', () => {
     expect(outcome).toHaveBeenCalledWith('settled');
   });
 
-  it('settles when the effect fails to land', async () => {
+  it('ends as failed when the effect fails to land', async () => {
     const failing: EffectDefinition = {
       id: 'test-double',
       rendering: 'dom',
@@ -106,7 +106,7 @@ describe('createEffectStage', () => {
     };
     const t = setup([failing]);
     t.stage.play(DRAW);
-    await expect(t.stage.stop()).resolves.toBe('settled');
+    await expect(t.stage.stop()).resolves.toBe('failed');
   });
 
   it('plays no sound, whatever cues the effect declares', async () => {

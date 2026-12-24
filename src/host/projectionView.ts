@@ -71,6 +71,7 @@ export function mountProjectionView(
       recent: [],
       displayMode: '',
       effect: false,
+      announcement: messages.projectionNoOperator,
       digits: 2,
       board: null,
     });

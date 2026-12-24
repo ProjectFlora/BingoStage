@@ -100,16 +100,21 @@ export interface ProjectionDom {
 export function createProjectionDom(root: HTMLElement, messages: Messages): ProjectionDom {
   // The current number with its column badge, or the waiting message in its place.
   const badge = element('span', 'projection-badge');
-  badge.setAttribute('aria-hidden', 'true');
-  const badgeName = element('span', 'visually-hidden');
   const number = element('span', 'projection-number');
   const message = element('p', 'projection-message');
-  const current = element('div', 'projection-current', badgeName, badge, number, message);
-  current.setAttribute('aria-live', 'polite');
+  const current = element('div', 'projection-current', badge, number, message);
+  current.setAttribute('aria-hidden', 'true');
+  // Screen readers hear the screen from this one region instead of from `current`, which is hidden
+  // while the draw effect is shown in its place, or from the effect.
+  const announcement = element('p', 'visually-hidden');
+  announcement.setAttribute('aria-live', 'polite');
 
   // The draw effect, shown in place of the current number while the stage holds one.
   const effect = element('div', 'projection-effect');
   effect.hidden = true;
+  // The announcement region below tells screen readers what the effect shows, so the effect's own
+  // text would only repeat it.
+  effect.setAttribute('aria-hidden', 'true');
 
   const status = element('p', 'projection-status');
 
@@ -122,7 +127,16 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
 
   const displayMode = element('p', 'projection-display-mode');
 
-  const main = element('main', 'projection-main', current, effect, status, recent, displayMode);
+  const main = element(
+    'main',
+    'projection-main',
+    announcement,
+    current,
+    effect,
+    status,
+    recent,
+    displayMode,
+  );
   // The number board: compact beside the main column, or full screen in the `board` display mode.
   const boardHeading = element('h2', 'visually-hidden');
   boardHeading.id = 'projection-board-heading';
@@ -165,11 +179,14 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
       badge.hidden = label === null;
       // Labels have no length limit, so the stylesheet sizes the badge from its character count.
       current.style.setProperty('--label-chars', `${label === null ? 1 : [...label].length}`);
-      badgeName.textContent = label === null ? '' : messages.projectionColumnLabel(label);
       number.textContent = screen.current === null ? '' : `${screen.current.number}`;
       number.hidden = screen.current === null;
       message.textContent = screen.message;
       message.hidden = screen.message === '';
+      // Rewriting the same text could make a screen reader announce it again.
+      if (announcement.textContent !== screen.announcement) {
+        announcement.textContent = screen.announcement;
+      }
       status.textContent = screen.status;
       recent.hidden = screen.recent.length === 0;
       recentList.replaceChildren(

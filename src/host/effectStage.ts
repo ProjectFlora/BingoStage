@@ -27,9 +27,10 @@ export interface EffectStage {
    */
   play(draw: EffectStartPayload): boolean;
   /**
-   * Lands the playing effect on its draw. Resolves `'settled'` once the number is fully visible
-   * (also when the effect failed to land, so the draw goes on), or `'disposed'` if the effect is
-   * removed first or none is playing.
+   * Lands the playing effect on its draw. Resolves `'settled'` once the number is fully visible,
+   * `'failed'` if the effect failed to land (the draw still goes on, but the effect may not show
+   * the number, so the caller shows it instead), or `'disposed'` if the effect is removed first or
+   * none is playing.
    */
   stop(): Promise<StopOutcome>;
   /** Removes the playing effect, if any. */

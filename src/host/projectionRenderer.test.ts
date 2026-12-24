@@ -47,6 +47,8 @@ function createFakeStage({ playable = true }: { playable?: boolean } = {}) {
     },
     /** The effect has landed on its number. */
     land: () => end('settled'),
+    /** The effect has failed to land on its number. */
+    fail: () => end('failed'),
   };
 }
 
@@ -102,6 +104,7 @@ describe('createProjectionRenderer', () => {
       recent: [],
       displayMode: '',
       effect: false,
+      announcement: en.projectionWaiting,
       digits: 2,
       board: null,
     });
@@ -293,6 +296,14 @@ describe('createProjectionRenderer', () => {
     expect(t.settle).not.toHaveBeenCalled();
   });
 
+  it('announces a number without a label as the number alone', () => {
+    const t = setup();
+    t.renderer.render(
+      sync(gameWith([[120, null]], createGameState({ pool: { min: 1, max: 150 } }))),
+    );
+    expect(t.last().announcement).toBe('120');
+  });
+
   it('shows numbers without labels and sizes for the pool', () => {
     const t = setup();
     const state = gameWith([[120, null]], createGameState({ pool: { min: 1, max: 150 } }));
@@ -327,6 +338,7 @@ describe('createProjectionRenderer', () => {
 
     t.renderer.render(sync(setDisplayMode(gameWith([[47, 'G']]), 'board')));
     expect(t.last().status).toBe(ja.projectionStatus(1, 74));
+    expect(t.last().announcement).toBe(`${ja.projectionColumnLabel('G')} 47`);
     expect(t.last().displayMode).toBe(ja.projectionDisplayMode.board);
   });
   describe('board', () => {
@@ -430,6 +442,58 @@ describe('createProjectionRenderer', () => {
       // The landed effect stays on the screen until the next draw.
       expect(t.last().effect).toBe(true);
       expect(fake.clears).toBe(0);
+    });
+
+    it('announces the number once its effect has landed, while the effect stays shown', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(gameWith([[7, 'B']])));
+      expect(t.last().announcement).toBe(`${en.projectionColumnLabel('B')} 7`);
+
+      t.renderer.render(effectStart(2, 42, 'N'));
+      t.renderer.render(
+        sync(
+          gameWith([
+            [7, 'B'],
+            [42, 'N'],
+          ]),
+        ),
+      );
+      expect(t.last().announcement).toBe(en.projectionDrawing);
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 2 } });
+      fake.land();
+      await flush();
+      expect(t.last().effect).toBe(true);
+      expect(t.last().announcement).toBe(`${en.projectionColumnLabel('N')} 42`);
+    });
+
+    it('removes an effect that fails to land, shows its number, and settles once', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(gameWith([[7, 'B']])));
+      t.renderer.render(effectStart(2, 42, 'N'));
+      t.renderer.render(
+        sync(
+          gameWith([
+            [7, 'B'],
+            [42, 'N'],
+          ]),
+        ),
+      );
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 2 } });
+      fake.fail();
+      await flush();
+      expect(fake.clears).toBe(1);
+      expect(t.settle.mock.calls).toEqual([[2]]);
+      expect(t.last().effect).toBe(false);
+      expect(t.last().current).toEqual({ number: 42, label: 'N' });
+      expect(t.last().message).toBe('');
+      expect(t.last().announcement).toBe(`${en.projectionColumnLabel('N')} 42`);
+
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 2 } });
+      await flush();
+      expect(fake.stops).toBe(1);
+      expect(t.settle).toHaveBeenCalledOnce();
     });
 
     it('shows the number at once for an effect that cannot be played', () => {
