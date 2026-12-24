@@ -96,7 +96,15 @@ function peakDbfs(samples: Float64Array): number {
   return dbfs(peak);
 }
 
-const FILE_NAMES = ['drum-roll.wav', 'stop.wav', 'chime.wav', 'heartbeat.wav', 'flip.wav'] as const;
+const FILE_NAMES = [
+  'drum-roll.wav',
+  'stop.wav',
+  'chime.wav',
+  'heartbeat.wav',
+  'flip.wav',
+  'pop.wav',
+  'applause.wav',
+] as const;
 
 /** The files the host repeats as a loop cue: their boundary cannot click. */
 const LOOP_FILE_NAMES = ['drum-roll.wav', 'heartbeat.wav'] as const;
@@ -104,10 +112,12 @@ const LOOP_FILE_NAMES = ['drum-roll.wav', 'heartbeat.wav'] as const;
 describe('BUNDLED_SOUNDS', () => {
   it('registers the bundled sounds with URLs', () => {
     expect(Object.keys(BUNDLED_SOUNDS).sort()).toEqual([
+      'applause',
       'chime',
       'drum-roll',
       'flip',
       'heartbeat',
+      'pop',
       'stop',
     ]);
     for (const url of Object.values(BUNDLED_SOUNDS)) {

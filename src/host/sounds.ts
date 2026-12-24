@@ -16,6 +16,8 @@ import chimeUrl from '../../assets/sounds/chime.wav?url';
 import stopUrl from '../../assets/sounds/stop.wav?url';
 import heartbeatUrl from '../../assets/sounds/heartbeat.wav?url';
 import flipUrl from '../../assets/sounds/flip.wav?url';
+import popUrl from '../../assets/sounds/pop.wav?url';
+import applauseUrl from '../../assets/sounds/applause.wav?url';
 
 /** Sound URLs by sound id. Only URLs of bundled assets belong here. */
 export type SoundRegistry = Readonly<Record<string, string>>;
@@ -29,6 +31,8 @@ export type SoundRegistry = Readonly<Record<string, string>>;
  * Sounds an effect brings for itself (see the effect that added each):
  * - `heartbeat`: the Card flip effect's loop cue, a low heartbeat that speeds up
  * - `flip`: the Card flip effect's stop cue, a card swoosh ending in a snap
+ * - `pop`: the Kusudama effect's stop cue, a balloon pop
+ * - `applause`: the Kusudama effect's reveal cue, a swell of applause
  */
 export const BUNDLED_SOUNDS: SoundRegistry = Object.freeze({
   'drum-roll': drumRollUrl,
@@ -36,4 +40,6 @@ export const BUNDLED_SOUNDS: SoundRegistry = Object.freeze({
   chime: chimeUrl,
   heartbeat: heartbeatUrl,
   flip: flipUrl,
+  pop: popUrl,
+  applause: applauseUrl,
 });
