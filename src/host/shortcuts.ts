@@ -82,3 +82,20 @@ export function shortcutFromEvent(event: ShortcutKeyEvent): ShortcutAction | nul
   }
   return action;
 }
+
+/** What a handled shortcut does in a window. */
+export type ShortcutHandler = () => void;
+
+/**
+ * Creates a dispatcher that runs the handler registered for an action. An action without a handler
+ * does nothing, so a window leaves out the actions it does not handle: the single-screen mode
+ * registers no `display` handler, so B changes neither the screen nor the saved display mode
+ * (#10; the board view there is #76).
+ */
+export function createShortcutHandlers(
+  handlers: Partial<Record<ShortcutAction, ShortcutHandler>>,
+): (action: ShortcutAction) => void {
+  return (action) => {
+    handlers[action]?.();
+  };
+}

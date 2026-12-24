@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { type ShortcutKeyEvent, shortcutFromEvent } from './shortcuts';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  type ShortcutKeyEvent,
+  createShortcutHandlers,
+  shortcutFromEvent,
+} from './shortcuts';
 
 const event = (overrides: Partial<ShortcutKeyEvent> = {}): ShortcutKeyEvent => ({
   code: 'Space',
@@ -66,5 +70,26 @@ describe('shortcutFromEvent', () => {
     expect(shortcutFromEvent(event({ target: {} }))).toBe('draw');
     expect(shortcutFromEvent(event({ target: 'a string' }))).toBe('draw');
     expect(shortcutFromEvent(event({ target: { tagName: 42 } }))).toBe('draw');
+  });
+});
+
+describe('createShortcutHandlers', () => {
+  it('runs the handler registered for the action', () => {
+    const draw = vi.fn();
+    const mute = vi.fn();
+    const handle = createShortcutHandlers({ draw, mute });
+    handle('draw');
+    handle('mute');
+    expect(draw).toHaveBeenCalledOnce();
+    expect(mute).toHaveBeenCalledOnce();
+  });
+
+  it('ignores an action it has no handler for', () => {
+    // The single-screen mode registers no display handler, so B changes neither the screen nor
+    // the saved display mode (#10).
+    const draw = vi.fn();
+    const handle = createShortcutHandlers({ draw });
+    expect(() => handle('display')).not.toThrow();
+    expect(draw).not.toHaveBeenCalled();
   });
 });

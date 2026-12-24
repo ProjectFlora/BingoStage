@@ -6,18 +6,12 @@
  * The window owns the game state itself, like the operator window, and drives the projection
  * renderer directly with the same draw controller, so no second window and no window messaging
  * are involved. The draw button starts a draw and stops it, and each draw plays its sounds and is
- * saved. The keyboard shortcuts (#10) draw, reserve reach, toggle the display mode, mute, and
- * fullscreen this window. "Back to two screens" opens the projection window through a new
- * operator link and swaps this page to the operator screen in place, keeping the same state.
+ * saved. The keyboard shortcuts (#10) draw, reserve reach, mute, and fullscreen this window; B
+ * does nothing here, so it changes neither the screen nor the saved display mode (#76 owns the
+ * board view in single-screen mode). "Back to two screens" opens the projection window through a
+ * new operator link and swaps this page to the operator screen in place, keeping the same state.
  */
-import {
-  createGameState,
-  type DisplayMode,
-  type GameState,
-  setDisplayMode,
-  setReachReserved,
-  updateSettings,
-} from '../core';
+import { createGameState, type GameState, setReachReserved, updateSettings } from '../core';
 import type { Messages } from '../i18n';
 import { toggleFullscreen } from './fullscreen';
 import { createProjectionWindowLink, mountOperatorView } from './operatorView';
@@ -29,7 +23,7 @@ import {
   saveGame,
   type SessionServices,
 } from './session';
-import { shortcutFromEvent } from './shortcuts';
+import { createShortcutHandlers, shortcutFromEvent } from './shortcuts';
 import { createAutoHide } from './toolbarAutoHide';
 
 /** How long the toolbar stays visible without input, in milliseconds. */
@@ -112,6 +106,23 @@ export function mountSingleView(
   const draw = () => controller.press();
   drawButton.addEventListener('click', draw);
 
+  // The shortcut keys (#10) through the shared mapping. `display` is not registered: B does
+  // nothing here, so it changes neither the screen nor the saved display mode (#10; the board
+  // view in single-screen mode is #76).
+  const handleShortcut = createShortcutHandlers({
+    draw,
+    reach: () => applyState(setReachReserved(gameState, !gameState.reachReserved)),
+    mute: () => {
+      const next = updateSettings(gameState, { muted: !gameState.settings.muted });
+      applySoundSettings(services.sound, next.settings);
+      applyState(next);
+    },
+    fullscreen: () => {
+      // This window is the projection: F toggles its fullscreen.
+      toggleFullscreen(document);
+    },
+  });
+
   const autoHide = createAutoHide({
     delayMs: TOOLBAR_HIDE_DELAY_MS,
     setTimeout: (callback, ms) => window.setTimeout(callback, ms),
@@ -140,32 +151,12 @@ export function mountSingleView(
     if (action === null) {
       return;
     }
-    switch (action) {
-      case 'draw':
-        // Space activates a focused button (or types in a field); the draw shortcut is for the
-        // rest of the page, and must not scroll it. Key repeat never draws more than once.
-        event.preventDefault();
-        draw();
-        break;
-      case 'reach':
-        applyState(setReachReserved(gameState, !gameState.reachReserved));
-        break;
-      case 'display': {
-        const mode: DisplayMode = gameState.displayMode === 'board' ? 'effect' : 'board';
-        applyState(setDisplayMode(gameState, mode));
-        break;
-      }
-      case 'mute': {
-        const next = updateSettings(gameState, { muted: !gameState.settings.muted });
-        applySoundSettings(services.sound, next.settings);
-        applyState(next);
-        break;
-      }
-      case 'fullscreen':
-        // This window is the projection: F toggles its fullscreen.
-        toggleFullscreen(document);
-        break;
+    if (action === 'draw') {
+      // Space activates a focused button or checkbox; the draw shortcut is for the rest of the
+      // page, and must not scroll it. Key repeat never draws more than once.
+      event.preventDefault();
     }
+    handleShortcut(action);
   };
   const onFocusOut = () => autoHide.noteInput();
   window.addEventListener('mousemove', onPointerMove);

@@ -45,7 +45,7 @@ import {
   saveGame,
   type SessionServices,
 } from './session';
-import { shortcutFromEvent } from './shortcuts';
+import { createShortcutHandlers, shortcutFromEvent } from './shortcuts';
 import { mountSingleView } from './singleView';
 import { PREVIEW_VIEW, PROJECTION_VIEW } from './views';
 
@@ -572,6 +572,16 @@ export function mountOperatorView(
   });
 
   // ---- Keyboard shortcuts (#10) ----
+  // One handler set for the shortcut keys of this window. An action that is not registered does
+  // nothing: fullscreen is not registered because it needs a gesture in the window that becomes
+  // fullscreen, and this window is not it (the projection window handles F itself, see
+  // projectionView.ts).
+  const handleShortcut = createShortcutHandlers({
+    draw: () => controller.press(),
+    reach: () => setReach(!gameState.reachReserved),
+    display: () => toggleDisplayMode(),
+    mute: () => changeSettings({ muted: !gameState.settings.muted }),
+  });
   const onKeyDown = (event: KeyboardEvent) => {
     // The new-game confirmation is modal: its buttons take the keys until it closes.
     if (dialog.open) {
@@ -581,26 +591,11 @@ export function mountOperatorView(
     if (action === null) {
       return;
     }
-    switch (action) {
-      case 'draw':
-        // Space would scroll the page; the draw shortcut draws instead.
-        event.preventDefault();
-        controller.press();
-        break;
-      case 'reach':
-        setReach(!gameState.reachReserved);
-        break;
-      case 'display':
-        toggleDisplayMode();
-        break;
-      case 'mute':
-        changeSettings({ muted: !gameState.settings.muted });
-        break;
-      case 'fullscreen':
-        // Fullscreen needs a gesture in the window that becomes fullscreen, and this window is
-        // not it: the projection window handles F itself (see projectionView.ts).
-        break;
+    if (action === 'draw') {
+      // Space would scroll the page; the draw shortcut draws instead.
+      event.preventDefault();
     }
+    handleShortcut(action);
   };
   window.addEventListener('keydown', onKeyDown);
 

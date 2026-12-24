@@ -206,7 +206,7 @@ export const en: Messages = {
   operatorSingleScreen: 'Single-screen mode',
   operatorSettings: 'Settings',
   shortcutsHelp:
-    'Shortcuts: Space draw or stop · R reserve reach · B number board · M mute · F fullscreen (projection window)',
+    'Shortcuts: Space draw or stop · R reserve reach · B number board (not available in single-screen mode) · M mute · F fullscreen (projection window)',
   drawStart: 'Draw',
   drawStop: 'Stop',
   drawPhase: { waiting: 'Waiting', spinning: 'Spinning', revealing: 'Revealing' },
