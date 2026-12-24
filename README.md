@@ -38,7 +38,11 @@ BingoStage will use two browser windows:
 
 The operator window is the single source of truth. The projection window
 only renders what the operator window sends it, so it can be closed or
-reloaded mid-game and restores the current display on its own.
+reloaded mid-game and restores the current display on its own. Its one
+exception is a forwarded shortcut key: with the projection window focused,
+Space, R, B, and M are posted to the operator window, which validates and
+applies them; F fullscreens the projection window itself, because fullscreen
+needs a gesture in the window that becomes fullscreen.
 
 Planned setup at the venue:
 

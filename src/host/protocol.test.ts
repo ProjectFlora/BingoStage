@@ -152,10 +152,26 @@ describe('parseMessage to the operator window', () => {
     });
   });
 
+  it('accepts a forwarded shortcut and drops its payload fields', () => {
+    expect(
+      parseMessage(envelope('shortcut', { action: 'draw', extra: true }), 'to-operator'),
+    ).toEqual({
+      ok: true,
+      message: { type: 'shortcut', payload: { action: 'draw' } },
+    });
+    expect(parseMessage(envelope('shortcut', { action: 'display' }), 'to-operator').ok).toBe(true);
+  });
+
   it.each([
     ['effect-settled without a round', envelope('effect-settled', {})],
     ['effect-settled with a negative round', envelope('effect-settled', { round: -1 })],
     ['a projection-bound type', envelope('state-sync', { state })],
+    ['a shortcut with an unknown action', envelope('shortcut', { action: 'wave' })],
+    [
+      'a shortcut with fullscreen, which needs a gesture in the projection window',
+      envelope('shortcut', { action: 'fullscreen' }),
+    ],
+    ['a shortcut without an action', envelope('shortcut', {})],
     ['an unknown type', envelope('goodbye', {})],
   ])('rejects %s', (_name, data) => {
     expect(parseMessage(data, 'to-operator').ok).toBe(false);

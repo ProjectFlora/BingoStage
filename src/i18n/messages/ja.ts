@@ -36,6 +36,7 @@ export const ja: Messages = {
   singleWindowTitle: 'BingoStage – シングル画面',
   singleDraw: '抽選',
   singleBackToTwoScreens: '2画面表示に戻る',
+  singleMuted: 'ミュート中',
   effectDrawing: '抽選中…',
   startupOffline: 'オフラインで動作',
   startupProgress: (rounds, lastNumber, savedAt) =>
@@ -55,6 +56,8 @@ export const ja: Messages = {
   operatorPreview: 'プロジェクションのプレビュー',
   operatorSingleScreen: 'シングル画面モード',
   operatorSettings: '設定',
+  shortcutsHelp:
+    'ショートカット: Space 抽選／ストップ · R リーチ予約 · B 番号ボード（シングル画面モードでは使用不可） · M ミュート · F 全画面表示（プロジェクション画面）',
   drawStart: '抽選',
   drawStop: 'ストップ',
   drawPhase: { waiting: '待機中', spinning: '回転中', revealing: '発表中' },

@@ -6,12 +6,15 @@
  * The window owns the game state itself, like the operator window, and drives the projection
  * renderer directly with the same draw controller, so no second window and no window messaging
  * are involved. The draw button starts a draw and stops it, and each draw plays its sounds and is
- * saved. "Back to two
- * screens" opens the projection window through a new operator link and swaps this page to the
- * operator screen in place, keeping the same state.
+ * saved. The keyboard shortcuts (#10) draw, reserve reach, mute, and fullscreen this window; B
+ * does nothing here, so it changes neither the screen nor the saved display mode (#76 owns the
+ * board view in single-screen mode). The toolbar shows the reach reservation and the mute state
+ * while they are on. "Back to two screens" opens the projection window through a new
+ * operator link and swaps this page to the operator screen in place, keeping the same state.
  */
-import { createGameState, type GameState } from '../core';
+import { createGameState, type GameState, setReachReserved, updateSettings } from '../core';
 import type { Messages } from '../i18n';
+import { toggleFullscreen } from './fullscreen';
 import { createProjectionWindowLink, mountOperatorView } from './operatorView';
 import { createProjectionDom } from './projectionDom';
 import { createProjectionRenderer } from './projectionRenderer';
@@ -21,6 +24,7 @@ import {
   saveGame,
   type SessionServices,
 } from './session';
+import { createShortcutHandlers, shortcutFromEvent } from './shortcuts';
 import { createAutoHide } from './toolbarAutoHide';
 
 /** How long the toolbar stays visible without input, in milliseconds. */
@@ -49,14 +53,32 @@ export function mountSingleView(
     settle: (round) => controller.settled(round),
   });
   const syncState = () => renderer.render({ type: 'state-sync', payload: { state: gameState } });
+  // The reach reservation and the mute state, checkable in the toolbar while they are on (#10).
+  // The reach mark is a discreet dot without a label, so it does not spell out "reach" to the
+  // audience; the mute mark is a small text badge.
+  const reachMark = document.createElement('span');
+  reachMark.className = 'single-toolbar-mark single-toolbar-reach';
+  reachMark.setAttribute('aria-hidden', 'true');
+  const muteMark = document.createElement('span');
+  muteMark.className = 'single-toolbar-mark single-toolbar-mute';
+  muteMark.textContent = messages.singleMuted;
+  muteMark.hidden = true;
+  /** Shows the reach reservation and the mute state in the toolbar (#10). */
+  const updateStatus = () => {
+    reachMark.hidden = !gameState.reachReserved;
+    muteMark.hidden = !gameState.settings.muted;
+  };
+  /** Stores a new state: keeps the save, the projected screen, and the toolbar in step with it. */
+  const applyState = (next: GameState) => {
+    gameState = next;
+    // A failed save cannot be shown on the projected screen; the operator screen shows it.
+    saveGame(services, next);
+    syncState();
+    updateStatus();
+  };
   const controller = createSessionDrawController(services, {
     getState: () => gameState,
-    setState: (next) => {
-      gameState = next;
-      // A failed save cannot be shown on the projected screen; the operator screen shows it.
-      saveGame(services, next);
-      syncState();
-    },
+    setState: applyState,
     send: (message) => {
       renderer.render(message);
       return true;
@@ -64,6 +86,7 @@ export function mountSingleView(
   });
   applySoundSettings(services.sound, gameState.settings);
   syncState();
+  updateStatus();
 
   const drawButton = document.createElement('button');
   drawButton.type = 'button';
@@ -77,7 +100,7 @@ export function mountSingleView(
 
   const toolbar = document.createElement('div');
   toolbar.className = 'single-toolbar';
-  toolbar.append(drawButton, backButton);
+  toolbar.append(drawButton, backButton, reachMark, muteMark);
   root.append(toolbar);
 
   // Shown when the browser blocks the projection window; outside the toolbar, so hiding the
@@ -100,6 +123,23 @@ export function mountSingleView(
 
   const draw = () => controller.press();
   drawButton.addEventListener('click', draw);
+
+  // The shortcut keys (#10) through the shared mapping. `display` is not registered: B does
+  // nothing here, so it changes neither the screen nor the saved display mode (#10; the board
+  // view in single-screen mode is #76).
+  const handleShortcut = createShortcutHandlers({
+    draw,
+    reach: () => applyState(setReachReserved(gameState, !gameState.reachReserved)),
+    mute: () => {
+      const next = updateSettings(gameState, { muted: !gameState.settings.muted });
+      applySoundSettings(services.sound, next.settings);
+      applyState(next);
+    },
+    fullscreen: () => {
+      // This window is the projection: F toggles its fullscreen.
+      toggleFullscreen(document);
+    },
+  });
 
   const autoHide = createAutoHide({
     delayMs: TOOLBAR_HIDE_DELAY_MS,
@@ -125,28 +165,29 @@ export function mountSingleView(
     } else {
       autoHide.noteInput();
     }
-    if (event.code !== 'Space' || event.repeat) {
+    const action = shortcutFromEvent(event);
+    if (action === null) {
       return;
     }
-    // Space activates a focused button (or types in a field); the draw shortcut is for the rest
-    // of the page. Key repeat must never draw more than once per press.
-    const target = event.target;
-    if (
-      target instanceof HTMLElement &&
-      (target.tagName === 'BUTTON' ||
-        target.tagName === 'INPUT' ||
-        target.tagName === 'SELECT' ||
-        target.tagName === 'TEXTAREA' ||
-        target.isContentEditable)
-    ) {
-      return;
+    if (action === 'draw') {
+      // Space activates a focused button or checkbox; the draw shortcut is for the rest of the
+      // page, and must not scroll it. Key repeat never draws more than once.
+      event.preventDefault();
     }
-    event.preventDefault();
-    draw();
+    handleShortcut(action);
   };
   const onFocusOut = () => autoHide.noteInput();
+  // A mouse click must not leave focus on a button: Space would press that button again instead
+  // of drawing (#10). Focus from Tab is untouched, so a button focused with Tab still activates
+  // with Space.
+  const onMouseDown = (event: MouseEvent) => {
+    if (event.target instanceof Element && event.target.closest('button')) {
+      event.preventDefault();
+    }
+  };
   window.addEventListener('mousemove', onPointerMove);
   window.addEventListener('keydown', onKeyDown);
+  document.addEventListener('mousedown', onMouseDown);
   toolbar.addEventListener('focusout', onFocusOut);
 
   const backToTwoScreens = () => {
@@ -164,6 +205,7 @@ export function mountSingleView(
     // Swap this page to the operator screen in place: no reload, so the game state carries over.
     window.removeEventListener('mousemove', onPointerMove);
     window.removeEventListener('keydown', onKeyDown);
+    document.removeEventListener('mousedown', onMouseDown);
     toolbar.removeEventListener('focusout', onFocusOut);
     autoHide.dispose();
     controller.dispose();

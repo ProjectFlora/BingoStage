@@ -42,6 +42,8 @@ export interface Messages {
   singleDraw: string;
   /** The single-screen toolbar's button that leaves single-screen mode for two windows. */
   singleBackToTwoScreens: string;
+  /** The single-screen toolbar's badge, shown while the game is muted (#10). */
+  singleMuted: string;
   /** The accessible name of a draw effect's waiting animation, while the number is not shown yet. */
   effectDrawing: string;
   /** The startup screen's note that the app needs no network. */
@@ -78,6 +80,8 @@ export interface Messages {
   operatorSingleScreen: string;
   /** The operator screen's button that shows or hides the settings. */
   operatorSettings: string;
+  /** The operator screen footer's line listing the keyboard shortcuts. */
+  shortcutsHelp: string;
   /** The draw button while waiting: starts the draw. */
   drawStart: string;
   /** The draw button while spinning: asks the effect to stop. */
@@ -184,6 +188,7 @@ export const en: Messages = {
   singleWindowTitle: 'BingoStage – Single screen',
   singleDraw: 'Draw',
   singleBackToTwoScreens: 'Back to two screens',
+  singleMuted: 'Muted',
   effectDrawing: 'Drawing…',
   startupOffline: 'Works offline',
   startupProgress: (rounds, lastNumber, savedAt) =>
@@ -203,6 +208,8 @@ export const en: Messages = {
   operatorPreview: 'Projection preview',
   operatorSingleScreen: 'Single-screen mode',
   operatorSettings: 'Settings',
+  shortcutsHelp:
+    'Shortcuts: Space draw or stop · R reserve reach · B number board (not available in single-screen mode) · M mute · F fullscreen (projection window)',
   drawStart: 'Draw',
   drawStop: 'Stop',
   drawPhase: { waiting: 'Waiting', spinning: 'Spinning', revealing: 'Revealing' },

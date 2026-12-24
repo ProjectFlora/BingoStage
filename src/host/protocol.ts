@@ -8,7 +8,9 @@
  *
  * The operator window is the single source of truth. It sends the game state and the draw
  * commands; the projection window only says it is ready (`hello`), that an effect has landed
- * (`effect-settled`), and that it is going away (`bye`, on close or reload).
+ * (`effect-settled`), that it is going away (`bye`, on close or reload), and forwards a shortcut
+ * key the organizer pressed in it (`shortcut`, #10), which the operator window validates and
+ * applies.
  */
 import {
   type DisplayMode,
@@ -17,6 +19,7 @@ import {
   type GameState,
   parseGameState,
 } from '../core';
+import type { ShortcutAction } from './shortcuts';
 
 /** Identifies BingoStage messages among anything else posted to the window. */
 export const PROTOCOL_APP = 'bingostage';
@@ -31,10 +34,18 @@ export type ToProjectionMessage =
   | { readonly type: 'effect-stop-request'; readonly payload: { readonly round: number } }
   | { readonly type: 'display-mode'; readonly payload: { readonly mode: DisplayMode } };
 
+/**
+ * The shortcut actions the projection window forwards to the operator window (#10). F is not among
+ * them: fullscreen needs a gesture in the window that becomes fullscreen, so the projection window
+ * handles it itself.
+ */
+export type ForwardedShortcutAction = Exclude<ShortcutAction, 'fullscreen'>;
+
 /** Messages the projection window sends to the operator window. */
 export type ToOperatorMessage =
   | { readonly type: 'hello'; readonly payload: Record<string, never> }
   | { readonly type: 'effect-settled'; readonly payload: { readonly round: number } }
+  | { readonly type: 'shortcut'; readonly payload: { readonly action: ForwardedShortcutAction } }
   | { readonly type: 'bye'; readonly payload: Record<string, never> };
 
 /** Starts the effect of a draw. The draw engine has already decided the number. */
@@ -71,6 +82,12 @@ export function createMessage<M extends ToProjectionMessage | ToOperatorMessage>
 
 const DISPLAY_MODES: readonly unknown[] = ['effect', 'board'] satisfies DisplayMode[];
 const DRAW_REASONS: readonly unknown[] = ['normal', 'milestone', 'reach'] satisfies DrawReason[];
+const SHORTCUT_ACTIONS: readonly unknown[] = [
+  'draw',
+  'reach',
+  'display',
+  'mute',
+] satisfies ForwardedShortcutAction[];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -154,6 +171,15 @@ function parseToOperator(
     case 'effect-settled': {
       const result = parseRoundPayload(type, payload);
       return result.ok ? { ok: true, message: { type, payload: result.message } } : result;
+    }
+    case 'shortcut': {
+      if (!SHORTCUT_ACTIONS.includes(payload.action)) {
+        return reject('shortcut: unknown action');
+      }
+      return {
+        ok: true,
+        message: { type, payload: { action: payload.action as ForwardedShortcutAction } },
+      };
     }
     default:
       return reject(`unknown message type for the operator window: ${String(type)}`);
