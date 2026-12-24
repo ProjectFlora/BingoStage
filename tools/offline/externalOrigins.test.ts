@@ -42,6 +42,19 @@ describe('findExternalReferences', () => {
     ).toEqual(['//cdn/assets.woff2', '//localhost:8080/x']);
   });
 
+  it('finds protocol-relative URLs whose host is a bracketed IPv6 address', () => {
+    expect(
+      findExternalReferences(
+        '<img src="//[2001:db8::1]/logo.png"><link href=//[::1]:8080/a.css>' +
+          '<img srcset="./a.png 1x, //[2001:db8::2]/b.png 2x">',
+      ),
+    ).toEqual(['//[2001:db8::1]/logo.png', '//[::1]:8080/a.css', '//[2001:db8::2]/b.png']);
+  });
+
+  it('ignores a bracket after // that is not an IPv6 host', () => {
+    expect(findExternalReferences('const s="//[x]";const t="//[]";')).toEqual([]);
+  });
+
   it('finds protocol-relative URLs in unquoted HTML attributes', () => {
     expect(
       findExternalReferences(

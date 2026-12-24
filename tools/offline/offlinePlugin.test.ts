@@ -42,6 +42,14 @@ describe('offlinePlugin', () => {
     expect(context.emitFile).not.toHaveBeenCalled();
   });
 
+  it('fails the build for a protocol-relative URL with an IPv6 host', () => {
+    const { run, context } = runGenerateBundle({
+      'index.html': '<!doctype html><html><body><img src="//[2001:db8::1]/logo.png"></body></html>',
+    });
+    expect(run).toThrow('index.html: //[2001:db8::1]/logo.png');
+    expect(context.emitFile).not.toHaveBeenCalled();
+  });
+
   it('emits the service worker when the output has no external references', () => {
     const { run, context } = runGenerateBundle({
       'index.html':
