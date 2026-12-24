@@ -3,7 +3,8 @@
  * growing the longer the wait lasts, then lifts and flips in 3D (`rotateY`) to show the label and
  * the number. See `docs/effects.md` for the effect interface.
  *
- * - Suspense: an injected tick (80 ms apart) derives one intensity from the elapsed time,
+ * - Suspense: an injected tick (40 ms apart, like the Slot's) derives one intensity from the
+ *   elapsed time,
  *   `min(1, elapsed / CARD_RAMP_MS)`, and writes it as `--card-flip-intensity` on the root. The
  *   CSS grows the glow from it; the effect writes the trembling transform (sine offsets scaled by
  *   the intensity) on the card. The intensity is capped at `CARD_RAMP_MS`, so a long wait looks
@@ -29,7 +30,7 @@ export const CARD_LAND_MS = 900;
 export const CARD_RAMP_MS = 12000;
 
 /** How long the suspense tick waits between two intensity updates, in milliseconds. */
-const CARD_TICK_MS = 80;
+const CARD_TICK_MS = 40;
 /** How long the card takes to lift and settle back during the stop, in milliseconds. */
 const CARD_LIFT_MS = 240;
 /** How long after the stop request the flip starts, in milliseconds. */
@@ -112,16 +113,17 @@ export function createCardEffect(deps: CardEffectDeps = DEFAULT_DEPS): EffectDef
       /**
        * Writes the current suspense state: the intensity (which the CSS grows the glow from) and
        * the trembling transform. Both derive from the elapsed time alone, so the tick can run as
-       * long as the operator waits and needs no bookkeeping. The offsets are sine waves with
-       * different periods, which reads as an irregular tremble without any randomness.
+       * long as the operator waits and needs no bookkeeping. The offsets are fast sine waves with
+       * different periods (about 85 to 140 ms), sampled every tick: at 40 ms apart they read as an
+       * irregular tremble without any randomness, and the amplitudes scale with the intensity.
        */
       const applySuspense = () => {
         const elapsed = startedAt === null ? 0 : Math.max(0, deps.now() - startedAt);
         const intensity = Math.min(1, elapsed / CARD_RAMP_MS);
         root.style.setProperty('--card-flip-intensity', intensity.toFixed(3));
-        const dx = 1.6 * intensity * Math.sin(elapsed / 210);
-        const dy = 1.1 * intensity * Math.sin(elapsed / 150 + 1.7);
-        const rotation = 1.4 * intensity * Math.sin(elapsed / 260 + 0.9);
+        const dx = 1.6 * intensity * Math.sin(elapsed / 17);
+        const dy = 1.1 * intensity * Math.sin(elapsed / 13 + 1.7);
+        const rotation = 1.4 * intensity * Math.sin(elapsed / 22 + 0.9);
         card.style.transform =
           `translate(${dx.toFixed(3)}%, ${dy.toFixed(3)}%) ` + `rotate(${rotation.toFixed(3)}deg)`;
       };

@@ -27,15 +27,17 @@
 
 /*
  * The glow behind the card: the suspense tick writes `--card-flip-intensity` (0 to 1, capped),
- * and the glow grows from it. The element is centered with `inset` + `margin` so its `transform`
- * stays free for the scale.
+ * and the glow grows from it. It is centered with negative half-size margins rather than a
+ * transform, so its `transform` stays free for the scale (and `inset` + `margin: auto` would
+ * collapse to the left edge once the glow is wider than the card).
  */
 .card-flip-glow {
   position: absolute;
-  inset: 0;
-  margin: auto;
+  left: 50%;
+  top: 50%;
   width: 78cqmin;
   height: 78cqmin;
+  margin: -39cqmin 0 0 -39cqmin;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(255, 214, 120, 0.5) 0%, rgba(255, 214, 120, 0) 62%);
   opacity: calc(0.25 + 0.75 * var(--card-flip-intensity, 0));
