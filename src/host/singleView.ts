@@ -6,12 +6,20 @@
  * The window owns the game state itself, like the operator window, and drives the projection
  * renderer directly with the same draw controller, so no second window and no window messaging
  * are involved. The draw button starts a draw and stops it, and each draw plays its sounds and is
- * saved. "Back to two
- * screens" opens the projection window through a new operator link and swaps this page to the
- * operator screen in place, keeping the same state.
+ * saved. The keyboard shortcuts (#10) draw, reserve reach, toggle the display mode, mute, and
+ * fullscreen this window. "Back to two screens" opens the projection window through a new
+ * operator link and swaps this page to the operator screen in place, keeping the same state.
  */
-import { createGameState, type GameState } from '../core';
+import {
+  createGameState,
+  type DisplayMode,
+  type GameState,
+  setDisplayMode,
+  setReachReserved,
+  updateSettings,
+} from '../core';
 import type { Messages } from '../i18n';
+import { toggleFullscreen } from './fullscreen';
 import { createProjectionWindowLink, mountOperatorView } from './operatorView';
 import { createProjectionDom } from './projectionDom';
 import { createProjectionRenderer } from './projectionRenderer';
@@ -21,6 +29,7 @@ import {
   saveGame,
   type SessionServices,
 } from './session';
+import { shortcutFromEvent } from './shortcuts';
 import { createAutoHide } from './toolbarAutoHide';
 
 /** How long the toolbar stays visible without input, in milliseconds. */
@@ -49,14 +58,16 @@ export function mountSingleView(
     settle: (round) => controller.settled(round),
   });
   const syncState = () => renderer.render({ type: 'state-sync', payload: { state: gameState } });
+  /** Stores a new state: keeps the save and the projected screen in step with it. */
+  const applyState = (next: GameState) => {
+    gameState = next;
+    // A failed save cannot be shown on the projected screen; the operator screen shows it.
+    saveGame(services, next);
+    syncState();
+  };
   const controller = createSessionDrawController(services, {
     getState: () => gameState,
-    setState: (next) => {
-      gameState = next;
-      // A failed save cannot be shown on the projected screen; the operator screen shows it.
-      saveGame(services, next);
-      syncState();
-    },
+    setState: applyState,
     send: (message) => {
       renderer.render(message);
       return true;
@@ -125,24 +136,36 @@ export function mountSingleView(
     } else {
       autoHide.noteInput();
     }
-    if (event.code !== 'Space' || event.repeat) {
+    const action = shortcutFromEvent(event);
+    if (action === null) {
       return;
     }
-    // Space activates a focused button (or types in a field); the draw shortcut is for the rest
-    // of the page. Key repeat must never draw more than once per press.
-    const target = event.target;
-    if (
-      target instanceof HTMLElement &&
-      (target.tagName === 'BUTTON' ||
-        target.tagName === 'INPUT' ||
-        target.tagName === 'SELECT' ||
-        target.tagName === 'TEXTAREA' ||
-        target.isContentEditable)
-    ) {
-      return;
+    switch (action) {
+      case 'draw':
+        // Space activates a focused button (or types in a field); the draw shortcut is for the
+        // rest of the page, and must not scroll it. Key repeat never draws more than once.
+        event.preventDefault();
+        draw();
+        break;
+      case 'reach':
+        applyState(setReachReserved(gameState, !gameState.reachReserved));
+        break;
+      case 'display': {
+        const mode: DisplayMode = gameState.displayMode === 'board' ? 'effect' : 'board';
+        applyState(setDisplayMode(gameState, mode));
+        break;
+      }
+      case 'mute': {
+        const next = updateSettings(gameState, { muted: !gameState.settings.muted });
+        applySoundSettings(services.sound, next.settings);
+        applyState(next);
+        break;
+      }
+      case 'fullscreen':
+        // This window is the projection: F toggles its fullscreen.
+        toggleFullscreen(document);
+        break;
     }
-    event.preventDefault();
-    draw();
   };
   const onFocusOut = () => autoHide.noteInput();
   window.addEventListener('mousemove', onPointerMove);
