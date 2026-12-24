@@ -1,0 +1,182 @@
+/*
+ * The Card flip effect. It sizes itself from its container, so it fits any slot the host gives it.
+ * Only `transform` and `opacity` are animated.
+ */
+.card-flip {
+  container-type: size;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  /* The glow is wider than the card; keep it inside the container. */
+  overflow: hidden;
+  color: var(--text, #ffffff);
+}
+
+.card-flip [hidden] {
+  display: none;
+}
+
+.card-flip-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/*
+ * The glow behind the card: the suspense tick writes `--card-flip-intensity` (0 to 1, capped),
+ * and the glow grows from it. The element is centered with `inset` + `margin` so its `transform`
+ * stays free for the scale.
+ */
+.card-flip-glow {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 78cqmin;
+  height: 78cqmin;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 214, 120, 0.5) 0%, rgba(255, 214, 120, 0) 62%);
+  opacity: calc(0.25 + 0.75 * var(--card-flip-intensity, 0));
+  transform: scale(calc(0.8 + 0.4 * var(--card-flip-intensity, 0)));
+}
+
+.card-flip-card {
+  position: relative;
+  width: 42cqmin;
+  height: 58cqmin;
+  /* The perspective for the flip lives on the turned element's parent. */
+  perspective: 140cqmin;
+}
+
+.card-flip-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+
+.card-flip-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4cqmin;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* The face-down front: a deep red back with a gold trim, as playing cards have. */
+.card-flip-face--front {
+  background:
+    radial-gradient(circle at 50% 40%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 55%),
+    linear-gradient(155deg, #93293a 0%, #641a26 55%, #47121c 100%);
+  box-shadow:
+    inset 0 0 0 1.4cqmin rgba(255, 233, 176, 0.85),
+    inset 0 0 0 2.4cqmin rgba(255, 233, 176, 0.25);
+}
+
+/* The back shows the result: the label badge above the number, on a light card face. */
+.card-flip-face--back {
+  transform: rotateY(180deg);
+  flex-direction: column;
+  gap: 2cqmin;
+  background: linear-gradient(165deg, #fffcf2 0%, #f4e9cf 100%);
+  border: 0.5cqmin solid #d9c9a2;
+  color: #26221a;
+}
+
+.card-flip-face--back .card-flip-label {
+  padding: 0.8cqmin 2.6cqmin;
+  border-radius: 999px;
+  background: #93293a;
+  color: #fffcf2;
+  font-size: 8cqmin;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/*
+ * Sized from the digit count like Simple's number: a digit is at most about 0.62em wide, so
+ * `--card-flip-digits` digits fit in 44cqmin / digits, well inside the 42cqmin-wide card.
+ */
+.card-flip-face--back .card-flip-number {
+  font-size: min(22cqmin, calc(44cqmin / var(--card-flip-digits, 2)));
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/*
+ * The screen-reader mirror: the stage is a `role="img"`, so its subtree is not announced. This
+ * element carries the aria-live region and stays off screen (the Slot's pattern).
+ */
+.card-flip-shown {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  border: 0;
+  clip-path: inset(50%);
+}
+
+/*
+ * The stop sequence. The effect hands the phase durations to the CSS as custom properties (one
+ * source for both), and the glow fade reads `--card-flip-intensity`, frozen at its value when
+ * the stop was requested, so the fade starts exactly where the suspense left off.
+ */
+.card-flip--stopping .card-flip-card {
+  animation: card-flip-lift var(--card-flip-stop-ms, 900ms) ease-in-out forwards;
+}
+
+.card-flip--stopping .card-flip-inner {
+  animation: card-flip-turn var(--card-flip-turn-ms, 600ms) ease-in-out
+    var(--card-flip-delay-ms, 120ms) forwards;
+}
+
+.card-flip--stopping .card-flip-glow {
+  animation: card-flip-glow-out var(--card-flip-glow-fade-ms, 350ms) ease-out forwards;
+}
+
+/* The card lifts as the turn begins, then settles back while the turn finishes. */
+@keyframes card-flip-lift {
+  0% {
+    transform: translateY(0);
+  }
+  27% {
+    transform: translateY(-7%);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes card-flip-turn {
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(180deg);
+  }
+}
+
+@keyframes card-flip-glow-out {
+  from {
+    opacity: calc(0.25 + 0.75 * var(--card-flip-intensity, 0));
+    transform: scale(calc(0.8 + 0.4 * var(--card-flip-intensity, 0)));
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+/* Reduced motion shows the back at once: no turn, no transition, nothing in motion. */
+.card-flip--instant .card-flip-inner {
+  transform: rotateY(180deg);
+}
