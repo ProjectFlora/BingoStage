@@ -54,13 +54,50 @@ If only one screen is available, use single-screen mode instead.
 
 ## Offline use
 
-Planned in [#30](https://github.com/ProjectFlora/BingoStage/issues/30); not
-implemented yet.
+Venue Wi-Fi cannot be trusted, so BingoStage makes no network requests at
+runtime. Sounds are bundled with the app, and text uses the system font
+stack, so there are no font files to fetch.
 
-Venue Wi-Fi cannot be trusted, so BingoStage will make no network requests
-at runtime. Fonts and sounds will be bundled with the app, and a service
-worker will cache it after the first visit. After opening it once online, a
-full game will run with the network disabled.
+The production build includes a service worker (`sw.js`) that caches every
+file of the app on the first visit. After opening the app once online, a
+full game runs with the network disabled, including the projection window
+and single-screen mode. The dev server (`npm run dev`) does not register
+the service worker.
+
+To run a local build:
+
+```sh
+npm run build
+npm run preview
+```
+
+Then open the URL that `npm run preview` prints (`http://localhost:4173/`).
+Any static host works the same way, at any path.
+
+A new build is cached on the next visit while online, and takes over once
+every BingoStage window is closed, so an update never changes the app in
+the middle of a game.
+
+The build fails if its output references another origin (an `http://`,
+`https://`, or `//host` URL), so a CDN, web font, or analytics script cannot
+slip in. See `tools/offline/`.
+
+Browser limits:
+
+- Service workers need a secure context: `https://`, or `http://localhost`.
+  On plain `http://` from another host, the app runs but is not cached for
+  offline use (it logs a warning in the console)
+- Opening `dist/index.html` directly from the file system (`file://`) does
+  not work: browsers block module scripts and service workers there. Serve
+  the folder instead, for example with `npm run preview`
+- The offline copy lives in the browser profile. Visit the app online in the
+  same browser profile you use at the venue; a private window discards it
+  when closed
+- Browsers that block pop-ups need them allowed for the app so that the
+  projection window can open
+
+Tested offline (server stopped after the first visit) in Microsoft Edge 159
+on Windows 11, in two-window mode and single-screen mode.
 
 ## Non-goals for 1.0
 
