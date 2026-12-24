@@ -123,8 +123,7 @@ export function createCardEffect(deps: CardEffectDeps = DEFAULT_DEPS): EffectDef
         const dy = 1.1 * intensity * Math.sin(elapsed / 150 + 1.7);
         const rotation = 1.4 * intensity * Math.sin(elapsed / 260 + 0.9);
         card.style.transform =
-          `translate(${dx.toFixed(3)}%, ${dy.toFixed(3)}%) ` +
-          `rotate(${rotation.toFixed(3)}deg)`;
+          `translate(${dx.toFixed(3)}%, ${dy.toFixed(3)}%) ` + `rotate(${rotation.toFixed(3)}deg)`;
       };
 
       const tick = () => {
