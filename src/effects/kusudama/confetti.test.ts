@@ -14,13 +14,16 @@ class FakeContext {
   fillStyle = '';
   readonly fillRects: Array<{ x: number; y: number; w: number; h: number }> = [];
   readonly translations: Array<{ x: number; y: number }> = [];
+  readonly rotations: number[] = [];
 
   save(): void {}
   restore(): void {}
   translate(x: number, y: number): void {
     this.translations.push({ x, y });
   }
-  rotate(_radians: number): void {}
+  rotate(radians: number): void {
+    this.rotations.push(radians);
+  }
   fillRect(x: number, y: number, w: number, h: number): void {
     this.fillRects.push({ x, y, w, h });
   }
@@ -65,8 +68,8 @@ describe('burst', () => {
     // The systems expose no particles, so compare through the drawn positions.
     const ctxA = new FakeContext();
     const ctxB = new FakeContext();
-    first.draw(ctxA);
-    second.draw(ctxB);
+    first.draw(ctxA as unknown as CanvasRenderingContext2D);
+    second.draw(ctxB as unknown as CanvasRenderingContext2D);
     expect(ctxA.translations).toEqual(ctxB.translations);
   });
 });
@@ -80,7 +83,7 @@ describe('update', () => {
     // No culling yet: the shortest life is 1.4 s.
     expect(system.count).toBe(CONFETTI_BURST_COUNT);
     const ctx = new FakeContext();
-    system.draw(ctx);
+    system.draw(ctx as unknown as CanvasRenderingContext2D);
     const meanY =
       ctx.translations.reduce((sum, p) => sum + p.y, 0) / Math.max(1, ctx.translations.length);
     // The burst point was y = 200; gravity overcomes the upward burst bias.
@@ -102,7 +105,7 @@ describe('draw', () => {
   it('draws one rectangle per live particle and resets the alpha', () => {
     const system = burst();
     const ctx = new FakeContext();
-    system.draw(ctx);
+    system.draw(ctx as unknown as CanvasRenderingContext2D);
     expect(ctx.fillRects).toHaveLength(CONFETTI_BURST_COUNT);
     for (const rect of ctx.fillRects) {
       expect(rect.w).toBeGreaterThan(0);
@@ -120,7 +123,7 @@ describe('draw', () => {
       system.update(0.1);
     }
     const ctx = new FakeContext();
-    system.draw(ctx);
+    system.draw(ctx as unknown as CanvasRenderingContext2D);
     expect(ctx.fillRects).toHaveLength(0);
   });
 });
