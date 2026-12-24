@@ -6,9 +6,11 @@
  */
 import type { Messages } from '../i18n';
 import { boardColorProperties } from './boardColors';
+import { toggleFullscreen } from './fullscreen';
 import { createProjectionDom } from './projectionDom';
 import { createProjectionLink } from './projectionLink';
 import { createProjectionRenderer } from './projectionRenderer';
+import { shortcutFromEvent } from './shortcuts';
 
 /**
  * Mounts the projection view. `operator` is the window that drives it: the opener for the
@@ -56,6 +58,17 @@ export function mountProjectionView(
       link.hello();
     }
   });
+
+  // F toggles this window's fullscreen (#10): fullscreen needs a gesture in the window that
+  // becomes fullscreen, so the projection window handles the key itself, as the startup hint
+  // tells the operator to do. The window lives as long as this page, so the listener needs no
+  // cleanup.
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (shortcutFromEvent(event) === 'fullscreen') {
+      toggleFullscreen(document);
+    }
+  };
+  window.addEventListener('keydown', onKeyDown);
 
   if (link.hasOperator) {
     renderer.showWaiting();
