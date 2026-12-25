@@ -1,0 +1,425 @@
+/**
+ * The Fireworks effect lifecycle, without a browser: a fake element and
+ * document, fake timers, and fake animation frames, following
+ * `kusudamaEffect.test.ts`.
+ */
+import { describe, expect, it } from 'vitest';
+import { en } from '../../i18n/messages/en';
+import type { EffectInstance, EffectResult, TimedSound } from '../types';
+import {
+  createFireworksEffect,
+  FIREWORKS_BURST_MS,
+  FIREWORKS_RESULT_DELAY_MS,
+  FIREWORKS_RESULT_MS,
+  FIREWORKS_SHELL_DELAY_MS,
+  FIREWORKS_STOP_MS,
+  fireworksEffect,
+} from './fireworksEffect';
+
+/** Just the parts of an element the effect uses, so the tests need no DOM. */
+class FakeElement {
+  className = '';
+  textContent: string | null = '';
+  hidden = false;
+  width = 0;
+  height = 0;
+  clientWidth = 0;
+  clientHeight = 0;
+  parent: FakeElement | null = null;
+  readonly children: FakeElement[] = [];
+  readonly attributes = new Map<string, string>();
+  readonly styles = new Map<string, string>();
+  readonly style = { setProperty: (name: string, value: string) => this.styles.set(name, value) };
+  /** The 2D context a canvas element hands out; the effect only draws through it. */
+  readonly context = new FakeContext();
+
+  constructor(
+    readonly ownerDocument: FakeDocument,
+    readonly tagName: string,
+  ) {}
+
+  append(child: FakeElement): void {
+    child.parent = this;
+    this.children.push(child);
+  }
+
+  remove(): void {
+    const siblings = this.parent?.children;
+    siblings?.splice(siblings.indexOf(this), 1);
+    this.parent = null;
+  }
+
+  setAttribute(name: string, value: string): void {
+    this.attributes.set(name, value);
+  }
+
+  getContext(kind: string): FakeContext | null {
+    return this.tagName === 'canvas' && kind === '2d' ? this.context : null;
+  }
+
+  find(className: string): FakeElement {
+    const found = this.findAll(className)[0];
+    if (found === undefined) {
+      throw new Error(`no .${className}`);
+    }
+    return found;
+  }
+
+  findAll(className: string): FakeElement[] {
+    return this.children.flatMap((child) => [
+      ...(child.className.split(' ').includes(className) ? [child] : []),
+      ...child.findAll(className),
+    ]);
+  }
+}
+
+/** Just the 2D context calls the effect and the particle system make. */
+class FakeContext {
+  globalAlpha = 1;
+  fillStyle: string | { readonly addColorStop: (offset: number, color: string) => void } = '';
+  strokeStyle = '';
+  lineWidth = 0;
+  lineCap = '';
+  readonly transforms: number[][] = [];
+  clearRects = 0;
+  readonly strokes: number[] = [];
+  readonly arcs: number[] = [];
+  readonly gradientRadii: number[] = [];
+  private current: number[] = [];
+
+  setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void {
+    this.transforms.push([a, b, c, d, e, f]);
+  }
+  clearRect(): void {
+    this.clearRects += 1;
+  }
+  beginPath(): void {
+    this.current = [];
+  }
+  moveTo(x: number, y: number): void {
+    this.current.push(x, y);
+  }
+  lineTo(x: number, y: number): void {
+    this.current.push(x, y);
+  }
+  stroke(): void {
+    this.strokes.push(...this.current);
+  }
+  fillRect(): void {}
+  arc(_x: number, _y: number, radius: number): void {
+    this.arcs.push(radius);
+  }
+  fill(): void {}
+  createRadialGradient(
+    _x0: number,
+    _y0: number,
+    _r0: number,
+    _x1: number,
+    _y1: number,
+    r1: number,
+  ): { addColorStop: (offset: number, color: string) => void } {
+    this.gradientRadii.push(r1);
+    return { addColorStop: () => {} };
+  }
+}
+
+class FakeDocument {
+  readonly defaultView = { devicePixelRatio: 2 };
+
+  createElement(tagName: string): FakeElement {
+    return new FakeElement(this, tagName);
+  }
+}
+
+/** Timers that run only when the test advances them. */
+function fakeTimers() {
+  let now = 0;
+  let nextId = 1;
+  const pending = new Map<number, { at: number; callback: () => void }>();
+  return {
+    deps: {
+      setTimeout: (callback: () => void, ms: number) => {
+        const id = nextId++;
+        pending.set(id, { at: now + ms, callback });
+        return id;
+      },
+      clearTimeout: (id: unknown) => {
+        pending.delete(id as number);
+      },
+    },
+    get pending() {
+      return pending.size;
+    },
+    advance(ms: number) {
+      now += ms;
+      for (const [id, timer] of [...pending]) {
+        if (timer.at <= now) {
+          pending.delete(id);
+          timer.callback();
+        }
+      }
+    },
+  };
+}
+
+/** Animation frames that run only when the test calls `run`. */
+function fakeFrames() {
+  let nextId = 1;
+  const pending = new Map<number, (time: number) => void>();
+  return {
+    deps: {
+      requestFrame: (callback: (time: number) => void) => {
+        const id = nextId++;
+        pending.set(id, callback);
+        return id;
+      },
+      cancelFrame: (id: unknown) => {
+        pending.delete(id as number);
+      },
+    },
+    get pending() {
+      return pending.size;
+    },
+    run(time: number) {
+      const callbacks = [...pending.values()];
+      pending.clear();
+      for (const callback of callbacks) {
+        callback(time);
+      }
+    },
+  };
+}
+
+/** Lets promise callbacks run. */
+const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+const G47: EffectResult = { number: 47, label: 'G', reason: 'normal' };
+
+function setup(reducedMotion = false) {
+  const timers = fakeTimers();
+  const frames = fakeFrames();
+  const doc = new FakeDocument();
+  const container = doc.createElement('div');
+  container.clientWidth = 800;
+  container.clientHeight = 600;
+  const effect = createFireworksEffect({
+    ...timers.deps,
+    ...frames.deps,
+    rng: () => 0.5,
+  }).create({
+    container: container as unknown as HTMLElement,
+    messages: en,
+    reducedMotion,
+  });
+  return { timers, frames, container, effect };
+}
+
+/** Requests a stop and records when it settles. */
+function stop(effect: EffectInstance, result: EffectResult) {
+  const state = { settled: false };
+  void effect.requestStop(result).then(() => {
+    state.settled = true;
+  });
+  return state;
+}
+
+describe('fireworksEffect', () => {
+  it('is the canvas effect with id "fireworks" and the distant-pops, whistle, boom, chime sounds', () => {
+    expect(fireworksEffect.id).toBe('fireworks');
+    expect(fireworksEffect.rendering).toBe('canvas');
+    expect(fireworksEffect.sounds.loop).toBe('distant-pops');
+    expect(fireworksEffect.sounds.reveal).toBe('chime');
+    const stopSounds = fireworksEffect.sounds.stop as readonly TimedSound[];
+    expect(stopSounds).toEqual([
+      { sound: 'whistle', atMs: FIREWORKS_SHELL_DELAY_MS },
+      { sound: 'boom', atMs: FIREWORKS_BURST_MS },
+    ]);
+    // Every timed sound is after the stop itself and before the settle, so an
+    // at-once settle drops all of them and a normal landing hears them.
+    for (const { atMs } of stopSounds) {
+      expect(atMs).toBeGreaterThan(0);
+      expect(atMs).toBeLessThan(FIREWORKS_STOP_MS);
+    }
+  });
+
+  it('adds nothing to the container before start()', () => {
+    const { container } = setup();
+    expect(container.children).toHaveLength(0);
+  });
+
+  it('hangs the night stage on start(), with the canvas sized by devicePixelRatio', () => {
+    const { frames, container, effect } = setup();
+    effect.start();
+
+    expect(container.children).toHaveLength(1);
+    const stage = container.find('fireworks-stage');
+    expect(stage.attributes.get('role')).toBe('img');
+    expect(stage.attributes.get('aria-label')).toBe(en.effectDrawing);
+    expect(container.find('fireworks-skyline--far')).toBeDefined();
+    expect(container.find('fireworks-skyline--near')).toBeDefined();
+    const canvas = container.find('fireworks-canvas');
+    expect(canvas.attributes.get('aria-hidden')).toBe('true');
+    // The backing store is the container size times the document's devicePixelRatio (2).
+    expect(canvas.width).toBe(1600);
+    expect(canvas.height).toBe(1200);
+    expect(canvas.context.transforms).toEqual([[2, 0, 0, 2, 0, 0]]);
+    // The result is reserved but empty, and the badge is hidden until the result.
+    expect(container.find('fireworks-number').textContent).toBe('');
+    expect(container.find('fireworks-label').hidden).toBe(true);
+    expect(container.find('fireworks-mirror').attributes.get('aria-live')).toBe('polite');
+    // The suspense loop runs.
+    expect(frames.pending).toBe(1);
+    expect(container.find('fireworks').className).not.toContain('fireworks--reduced');
+  });
+
+  it('draws the suspense fireworks on the frames', () => {
+    const { frames, container, effect } = setup();
+    effect.start();
+    // 1.5 s of frames: the first launch is at 0.25 s and its burst at about
+    // 0.875 s, so streaks and rocket heads are on the canvas by then.
+    for (let time = 0; time <= 1500; time += 16.7) {
+      frames.run(time);
+    }
+    const canvas = container.find('fireworks-canvas');
+    expect(canvas.context.strokes.length).toBeGreaterThan(0);
+    expect(frames.pending).toBe(1);
+  });
+
+  it('lands on exactly the result and settles when the stop sequence ends', async () => {
+    const { timers, frames, container, effect } = setup();
+    effect.start();
+    const state = stop(effect, G47);
+
+    const number = container.find('fireworks-number');
+    const label = container.find('fireworks-label');
+    expect(number.textContent).toBe('47');
+    expect(number.styles.get('--fireworks-digits')).toBe('2');
+    expect(label.textContent).toBe('G');
+    expect(label.hidden).toBe(false);
+    expect(container.find('fireworks-result').className).toContain('fireworks-result--landing');
+    // The glow starts after the burst: the burst is at 1020 ms, the glow 350 ms later.
+    const root = container.find('fireworks');
+    expect(root.styles.get('--fireworks-result-delay-ms')).toBe(
+      `${FIREWORKS_BURST_MS + FIREWORKS_RESULT_DELAY_MS}ms`,
+    );
+    expect(root.styles.get('--fireworks-result-ms')).toBe(`${FIREWORKS_RESULT_MS}ms`);
+    // The stage stops announcing "Drawing…"; the mirror takes over at the settle.
+    expect(container.find('fireworks-stage').attributes.get('aria-hidden')).toBe('true');
+    expect(container.find('fireworks-mirror').textContent).toBe('');
+    // The shell launch timer and the settle timer are pending; the loop keeps running.
+    expect(timers.pending).toBe(2);
+    expect(frames.pending).toBe(1);
+
+    // The shell launches a beat after the stop.
+    timers.advance(FIREWORKS_SHELL_DELAY_MS);
+    expect(timers.pending).toBe(1);
+
+    timers.advance(FIREWORKS_STOP_MS - FIREWORKS_SHELL_DELAY_MS - 1);
+    await flush();
+    expect(state.settled).toBe(false);
+
+    timers.advance(1);
+    await flush();
+    expect(state.settled).toBe(true);
+    // Settling stops the loop, clears the canvas, and announces the result.
+    expect(frames.pending).toBe(0);
+    expect(container.find('fireworks-mirror').textContent).toBe('G 47');
+    expect(number.textContent).toBe('47');
+    // The static skyline stays: the settled result rests over the night.
+    expect(container.find('fireworks-stage').hidden).toBe(false);
+  });
+
+  it('hides the label badge and announces the number alone when the result has no label', () => {
+    const { timers, container, effect } = setup();
+    effect.start();
+    stop(effect, { number: 100, label: null, reason: 'milestone' });
+    timers.advance(FIREWORKS_STOP_MS);
+
+    expect(container.find('fireworks-number').textContent).toBe('100');
+    expect(container.find('fireworks-label').hidden).toBe(true);
+    expect(container.find('fireworks-label').textContent).toBe('');
+    expect(container.find('fireworks-mirror').textContent).toBe('100');
+  });
+
+  it('passes the digit count to the CSS, so long numbers are sized to fit the panel', () => {
+    for (const [value, digits] of [
+      [7, '1'],
+      [47, '2'],
+      [100, '3'],
+      [2000, '4'],
+    ] as const) {
+      const { container, effect } = setup(true);
+      effect.start();
+      stop(effect, { number: value, label: null, reason: 'normal' });
+      expect(container.find('fireworks-number').styles.get('--fireworks-digits')).toBe(digits);
+    }
+  });
+
+  it('with reduced motion, keeps the night still and shows the result at once', async () => {
+    const { timers, frames, container, effect } = setup(true);
+    effect.start();
+    expect(container.find('fireworks').className).toContain('fireworks--reduced');
+    expect(timers.pending).toBe(0);
+    expect(frames.pending).toBe(0);
+    // The canvas is never sized or drawn into.
+    expect(container.find('fireworks-canvas').width).toBe(0);
+
+    const state = stop(effect, G47);
+    await flush();
+
+    expect(state.settled).toBe(true);
+    expect(timers.pending).toBe(0);
+    expect(frames.pending).toBe(0);
+    expect(container.find('fireworks-number').textContent).toBe('47');
+    expect(container.find('fireworks-result').className).toBe('fireworks-result');
+    expect(container.find('fireworks-mirror').textContent).toBe('G 47');
+  });
+
+  it('clears the canvas once at the settle, on top of the frames', () => {
+    const { timers, frames, container, effect } = setup();
+    effect.start();
+    stop(effect, G47);
+    frames.run(16.7);
+    const canvas = container.find('fireworks-canvas');
+    const clearRects = canvas.context.clearRects;
+    expect(clearRects).toBeGreaterThan(0);
+
+    timers.advance(FIREWORKS_STOP_MS);
+
+    // The settle clears the canvas one more time and stops the loop.
+    expect(canvas.context.clearRects).toBe(clearRects + 1);
+    expect(frames.pending).toBe(0);
+  });
+
+  it('dispose() before start() adds and removes nothing and throws nothing', () => {
+    const { container, effect } = setup();
+    effect.dispose();
+    expect(container.children).toHaveLength(0);
+  });
+
+  it('dispose() during the suspense stops the loop', () => {
+    const { timers, frames, container, effect } = setup();
+    effect.start();
+    expect(frames.pending).toBe(1);
+    effect.dispose();
+    expect(timers.pending).toBe(0);
+    expect(frames.pending).toBe(0);
+    expect(container.children).toHaveLength(0);
+  });
+
+  it('dispose() while landing cancels the shell and settle timers, and resolves the stop', async () => {
+    const { timers, frames, container, effect } = setup();
+    effect.start();
+    const state = stop(effect, G47);
+    frames.run(16.7);
+    expect(timers.pending).toBe(2);
+
+    effect.dispose();
+    await flush();
+
+    expect(state.settled).toBe(true);
+    expect(timers.pending).toBe(0);
+    expect(frames.pending).toBe(0);
+    expect(container.children).toHaveLength(0);
+  });
+});
