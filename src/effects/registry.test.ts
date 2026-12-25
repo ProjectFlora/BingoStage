@@ -40,6 +40,7 @@ describe('EFFECTS', () => {
       'kusudama',
       'roulette',
       'countdown',
+      'split-flap',
     ]);
     expect(new Set(ids).size).toBe(ids.length);
   });

@@ -65,6 +65,26 @@ export {
   type CountdownEffectDeps,
 } from './countdown/countdownEffect';
 export {
+  createSplitFlapEffect,
+  settleFlipTimesMs,
+  tileFirstSettleMs,
+  tileSettleMs,
+  tileSuspensePeriodMs,
+  splitFlapEffect,
+  SPLITFLAP_FLIP_MS,
+  SPLITFLAP_GLOW_MS,
+  SPLITFLAP_LABEL_CYCLE,
+  SPLITFLAP_LABEL_TICK_EVERY,
+  SPLITFLAP_LAST_TILE_SETTLE_MS,
+  SPLITFLAP_SETTLE_FIRST_MS,
+  SPLITFLAP_SETTLE_FLIPS,
+  SPLITFLAP_SETTLE_GROWTH,
+  SPLITFLAP_SETTLE_MS,
+  SPLITFLAP_TILE_STAGGER_MS,
+  SPLITFLAP_TICK_MS,
+  type SplitFlapEffectDeps,
+} from './splitFlap/splitFlapEffect';
+export {
   createTestDoubleEffect,
   type TestDoubleCall,
   type TestDoubleEffect,

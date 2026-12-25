@@ -490,6 +490,33 @@ def generate_beep_high() -> list[float]:
     return samples
 
 
+def generate_flap() -> list[float]:
+    """A dry flap clack for the Split-flap display stop cue (#23): a soft noise snap over a woody thock.
+
+    The thock's decay runs through the end of the file, like the tick's pin
+    tone, so the file ends with signal and the whole-file RMS stays
+    measurable.
+    """
+    rng = random.Random(2908)
+    seconds = 0.12
+    count = duration_samples(seconds)
+    snap_count = duration_samples(0.004)
+    snap = band_limited_noise(snap_count, rng, low_hz=5200.0, high_hz=700.0)
+    thock_hz = 420.0
+    decay = 0.022
+    samples = []
+    phase = 0.0
+    for i in range(count):
+        t = i / SAMPLE_RATE
+        value = 0.0
+        if i < snap_count:
+            value += snap[i] * (1.0 - i / snap_count) * 0.7
+        phase += 2.0 * math.pi * thock_hz / SAMPLE_RATE
+        value += math.sin(phase) * math.exp(-t / decay)
+        samples.append(value)
+    return samples
+
+
 def generate_applause() -> list[float]:
     """Applause for the Kusudama reveal cue (#24): a swell of many short noise bursts.
 
@@ -585,6 +612,7 @@ def main() -> int:
         ("beep.wav", generate_beep(), False),
         ("beep-high.wav", generate_beep_high(), False),
         ("applause.wav", generate_applause(), False),
+        ("flap.wav", generate_flap(), False),
     ]
     all_ok = True
     print(f"{'file':<16} {'seconds':>8} {'peak dBFS':>10} {'RMS dBFS':>9}  status")

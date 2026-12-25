@@ -23,6 +23,7 @@ import tickUrl from '../../assets/sounds/tick.wav?url';
 import beepUrl from '../../assets/sounds/beep.wav?url';
 import beepHighUrl from '../../assets/sounds/beep-high.wav?url';
 import applauseUrl from '../../assets/sounds/applause.wav?url';
+import flapUrl from '../../assets/sounds/flap.wav?url';
 
 /** Sound URLs by sound id. Only URLs of bundled assets belong here. */
 export type SoundRegistry = Readonly<Record<string, string>>;
@@ -42,6 +43,7 @@ export type SoundRegistry = Readonly<Record<string, string>>;
  * - `tick`: the Roulette effect's deceleration clicks, a short bright tick
  * - `beep`: the Countdown effect's countdown beeps, one per digit
  * - `beep-high`: the Countdown effect's high tone at the result
+ * - `flap`: the Split-flap display effect's stop clacks, a dry flap clack
  * - `applause`: the Kusudama effect's reveal cue, a swell of applause
  */
 export const BUNDLED_SOUNDS: SoundRegistry = Object.freeze({
@@ -57,4 +59,5 @@ export const BUNDLED_SOUNDS: SoundRegistry = Object.freeze({
   beep: beepUrl,
   'beep-high': beepHighUrl,
   applause: applauseUrl,
+  flap: flapUrl,
 });
