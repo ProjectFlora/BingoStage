@@ -118,12 +118,12 @@ function firstLaunchInAir(): ReturnType<typeof setup> {
 }
 
 describe('suspense', () => {
-  it('launches the first small firework at 0.25 s and ends new launches at endSuspense()', () => {
+  it('launches the first small firework at 0.2 s and ends new launches at endSuspense()', () => {
     const system = setup();
     system.startSuspense();
-    system.update(0.2);
-    expect(system.climbing).toBe(false);
     system.update(0.1);
+    expect(system.climbing).toBe(false);
+    system.update(0.15);
     expect(system.climbing).toBe(true);
     system.endSuspense();
     // No new launch after the suspense ends; the one in the air finishes.
@@ -240,14 +240,16 @@ describe('the particle cap', () => {
 });
 
 describe('physics', () => {
-  it('pulls the burst down: after a second the mean streak sits below the burst point', () => {
+  it('pulls the burst down: after half a second the mean streak sits below the burst point', () => {
     const system = firstLaunchInAir();
     advanceUntilBurst(system);
     advance(system, 0.05);
     const before = new FakeContext();
     system.draw(before as unknown as CanvasRenderingContext2D);
     const meanBefore = meanY(before);
-    advance(system, 1);
+    // Half a second: every spark is still alive (the shortest life is 0.7 s),
+    // and gravity has pulled the whole burst down.
+    advance(system, 0.5);
     const after = new FakeContext();
     system.draw(after as unknown as CanvasRenderingContext2D);
     expect(meanY(after)).toBeGreaterThan(meanBefore);

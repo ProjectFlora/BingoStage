@@ -33,9 +33,6 @@
 interface Spark {
   x: number;
   y: number;
-  /** The previous frame's position: the streak is drawn from here to (x, y). */
-  px: number;
-  py: number;
   /** CSS pixels per second, scaled by the unit at spawn. */
   vx: number;
   vy: number;
@@ -111,19 +108,21 @@ export const FIREWORKS_MAX_PARTICLES = 480;
 /** How long the large shell climbs before it bursts, in seconds. */
 export const FIREWORKS_SHELL_RISE_S = 0.9;
 /** The smallest and largest particle count a small burst spawns. */
-export const FIREWORKS_SMALL_BURST_MIN = 36;
-export const FIREWORKS_SMALL_BURST_MAX = 71;
+export const FIREWORKS_SMALL_BURST_MIN = 40;
+export const FIREWORKS_SMALL_BURST_MAX = 80;
 /** How many particles the large shell's burst spawns, trimmed to the room left under the cap. */
 export const FIREWORKS_SHELL_BURST_COUNT = 220;
 /** The longest any spark lives: the shell burst's 0.9 s plus up to 0.4 s. */
 export const FIREWORKS_MAX_SPARK_LIFE_S = 1.3;
 
 /** Downward acceleration in CSS pixels per second squared, times the unit. */
-const GRAVITY = 520;
+const GRAVITY = 420;
 /** Velocity kept per second: `v *= DRAG_PER_SECOND ** dt`. Sparks slow and hang like real ones. */
 const DRAG_PER_SECOND = 0.3;
 /** The spark fades out over the last part of its life, from this fraction on. */
 const FADE_FROM = 0.65;
+/** The streak of a spark: its velocity over this many seconds, so a spark draws as a comet tail. */
+const TRAIL_S = 0.06;
 
 /** The burst colors: festive, bright on the night sky, and not user-facing text. */
 const COLORS = [
@@ -137,19 +136,16 @@ const COLORS = [
 ] as const;
 
 /** When the first small firework launches after `startSuspense()`, in seconds. */
-const FIRST_LAUNCH_S = 0.25;
+const FIRST_LAUNCH_S = 0.2;
 /** The gap between two small launches: `LAUNCH_MIN_S + rng() * LAUNCH_SPAN_S`. */
-const LAUNCH_MIN_S = 0.45;
-const LAUNCH_SPAN_S = 0.75;
+const LAUNCH_MIN_S = 0.3;
+const LAUNCH_SPAN_S = 0.5;
 /** A small rocket's climb: `SMALL_RISE_MIN_S + rng() * SMALL_RISE_SPAN_S`. */
 const SMALL_RISE_MIN_S = 0.5;
 const SMALL_RISE_SPAN_S = 0.25;
 /** Trail sparks per small rocket and per second of climbing... the interval between them. */
-const SMALL_TRAIL_INTERVAL_S = 0.04;
+const SMALL_TRAIL_INTERVAL_S = 0.03;
 const SHELL_TRAIL_INTERVAL_S = 0.016;
-
-/** The streak of one frame of motion at spawn, so a fresh spark draws as a dot, not nothing. */
-const SPAWN_STREAK_S = 0.016;
 
 export function createFireworksSystem(deps: FireworksSystemDeps): FireworksSystem {
   const { rng } = deps;
@@ -188,9 +184,6 @@ export function createFireworksSystem(deps: FireworksSystemDeps): FireworksSyste
     sparks.push({
       x,
       y,
-      // One frame of motion behind: a zero-length streak draws as nothing in some browsers.
-      px: x - vx * SPAWN_STREAK_S,
-      py: y - vy * SPAWN_STREAK_S,
       vx,
       vy,
       color,
@@ -241,7 +234,7 @@ export function createFireworksSystem(deps: FireworksSystemDeps): FireworksSyste
       return;
     }
     const x = width * (0.08 + rng() * 0.84);
-    const burstY = height * (0.22 + rng() * 0.36);
+    const burstY = height * (0.14 + rng() * 0.32);
     const drift = (rng() - 0.5) * width * 0.05;
     const color = pickColor();
     rockets.push({
@@ -255,7 +248,7 @@ export function createFireworksSystem(deps: FireworksSystemDeps): FireworksSyste
       trailColor: color,
       trailInterval: SMALL_TRAIL_INTERVAL_S,
       trailAcc: 0,
-      trailWidth: 1.6,
+      trailWidth: 1.8,
       shell: false,
     });
   };
@@ -331,17 +324,17 @@ export function createFireworksSystem(deps: FireworksSystemDeps): FireworksSyste
           const pos = rocketPos(rocket);
           rockets.splice(i, 1);
           if (rocket.shell) {
-            burst(pos.x, pos.y, FIREWORKS_SHELL_BURST_COUNT, 200, 420, 0.9, 1.3, 2.4, 90, 0.14);
+            burst(pos.x, pos.y, FIREWORKS_SHELL_BURST_COUNT, 240, 500, 0.9, 1.3, 2.4, 90, 0.14);
           } else {
             burst(
               pos.x,
               pos.y,
               FIREWORKS_SMALL_BURST_MIN +
                 Math.floor(rng() * (FIREWORKS_SMALL_BURST_MAX - FIREWORKS_SMALL_BURST_MIN + 1)),
-              90,
-              240,
+              110,
+              260,
               0.7,
-              1.2,
+              1.15,
               2,
               26,
               0.1,
@@ -359,8 +352,6 @@ export function createFireworksSystem(deps: FireworksSystemDeps): FireworksSyste
           sparks.splice(i, 1);
           continue;
         }
-        spark.px = spark.x;
-        spark.py = spark.y;
         spark.vy += gravity;
         spark.vx *= drag;
         spark.vy *= drag;
@@ -416,7 +407,12 @@ export function createFireworksSystem(deps: FireworksSystemDeps): FireworksSyste
           entry = { color: spark.color, width: spark.width, alpha: bucket, segs: [] };
           buckets.set(key, entry);
         }
-        entry.segs.push(spark.px, spark.py, spark.x, spark.y);
+        entry.segs.push(
+          spark.x - spark.vx * TRAIL_S,
+          spark.y - spark.vy * TRAIL_S,
+          spark.x,
+          spark.y,
+        );
       }
       ctx.lineCap = 'round';
       for (const entry of buckets.values()) {
