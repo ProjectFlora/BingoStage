@@ -14,6 +14,11 @@ const EFFECT_NAMES_JA: Readonly<Record<string, string>> = {
   fireworks: '花火',
 };
 
+/** 設定向けの演出の短い説明（ID別）。ここに無い演出は説明なし。 */
+const EFFECT_DESCRIPTIONS_JA: Readonly<Record<string, string>> = {
+  countdown: '停止の依頼から約3秒後に結果が表示されます。',
+};
+
 export const ja: Messages = {
   appName: 'BingoStage',
   numberRange: (min, max) => `番号 ${min}〜${max}`,
@@ -38,6 +43,7 @@ export const ja: Messages = {
   singleBackToTwoScreens: '2画面表示に戻る',
   singleMuted: 'ミュート中',
   effectDrawing: '抽選中…',
+  effectCountdownReady: '準備はいい？',
   startupOffline: 'オフラインで動作',
   startupProgress: (rounds, lastNumber, savedAt) =>
     rounds === 0
@@ -65,6 +71,7 @@ export const ja: Messages = {
   nextEffect: (round, effect) => `次（第${round}回）: ${effect}`,
   effectRandom: 'ランダム',
   effectName: (id) => EFFECT_NAMES_JA[id] ?? id,
+  effectDescription: (id) => EFFECT_DESCRIPTIONS_JA[id] ?? '',
   drawReason: { normal: '通常', milestone: '節目', reach: 'リーチ' },
   reachReserve: 'リーチ演出を予約',
   reachReserved: '次の回にリーチ演出を予約中',

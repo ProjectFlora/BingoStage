@@ -264,6 +264,9 @@ export function mountOperatorView(
     })),
   );
   const fixedEffectSelect = select([]);
+  /** The one-line description of the selected fixed effect; hidden while it has no text. */
+  const effectDescription = element('p', 'operator-effect-description');
+  effectDescription.hidden = true;
   const randomEffects = element('fieldset', 'operator-random-effects');
   randomEffects.append(element('legend', '', messages.settingsRandomEffects));
   /** The random-effect checkboxes, by effect, in the order shown. */
@@ -296,6 +299,7 @@ export function mountOperatorView(
     settingsHeading,
     labeled(messages.settingsEffectMode, effectModeSelect),
     labeled(messages.settingsFixedEffect, fixedEffectSelect),
+    effectDescription,
     randomEffects,
     labeled(messages.settingsMilestone, milestoneCheckbox, 'operator-field operator-check'),
     labeled(messages.settingsMilestoneInterval, milestoneIntervalSelect),
@@ -401,6 +405,10 @@ export function mountOperatorView(
     effectModeSelect.value = s.effectMode;
     fillEffectSelect(fixedEffectSelect, choices, s.fixedEffect);
     fixedEffectSelect.disabled = s.effectMode !== 'fixed';
+    // The description line follows the fixed-effect select, and hides while the effect has no text.
+    const description = messages.effectDescription(s.fixedEffect);
+    effectDescription.textContent = description;
+    effectDescription.hidden = description === '';
 
     // Rebuild the checkboxes only when the available effects change, so toggling one with the
     // keyboard keeps its focus and Tab goes on from it.

@@ -46,6 +46,8 @@ export interface Messages {
   singleMuted: string;
   /** The accessible name of a draw effect's waiting animation, while the number is not shown yet. */
   effectDrawing: string;
+  /** The Countdown effect's waiting text, pulsing while the draw waits (#25). */
+  effectCountdownReady: string;
   /** The startup screen's note that the app needs no network. */
   startupOffline: string;
   /**
@@ -96,6 +98,11 @@ export interface Messages {
   effectRandom: string;
   /** The display name of an effect. Unknown ids are shown as they are. */
   effectName: (id: EffectId) => string;
+  /**
+   * A short description of an effect, shown under the effect settings (#25). An empty string means
+   * the effect has nothing to say and the UI hides the line.
+   */
+  effectDescription: (id: EffectId) => string;
   /** Why a draw used its effect, as shown in the history. */
   drawReason: Record<DrawReason, string>;
   /** The button that reserves the reach effect for the next round. */
@@ -166,6 +173,11 @@ const EFFECT_NAMES_EN: Readonly<Record<string, string>> = {
   fireworks: 'Fireworks',
 };
 
+/** Short descriptions of the known effects, by id, for the settings. Unlisted effects have none. */
+const EFFECT_DESCRIPTIONS_EN: Readonly<Record<string, string>> = {
+  countdown: 'The result appears about 3 seconds after you stop the draw.',
+};
+
 export const en: Messages = {
   appName: 'BingoStage',
   numberRange: (min, max) => `Numbers ${min}–${max}`,
@@ -190,6 +202,7 @@ export const en: Messages = {
   singleBackToTwoScreens: 'Back to two screens',
   singleMuted: 'Muted',
   effectDrawing: 'Drawing…',
+  effectCountdownReady: 'READY?',
   startupOffline: 'Works offline',
   startupProgress: (rounds, lastNumber, savedAt) =>
     rounds === 0
@@ -217,6 +230,7 @@ export const en: Messages = {
   nextEffect: (round, effect) => `Next (round ${round}): ${effect}`,
   effectRandom: 'Random',
   effectName: (id) => EFFECT_NAMES_EN[id] ?? id,
+  effectDescription: (id) => EFFECT_DESCRIPTIONS_EN[id] ?? '',
   drawReason: { normal: 'Normal', milestone: 'Milestone', reach: 'Reach' },
   reachReserve: 'Reserve reach effect',
   reachReserved: 'Reach effect reserved for the next round',

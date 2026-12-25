@@ -53,6 +53,18 @@ export {
   type RouletteEffectDeps,
 } from './roulette/rouletteEffect';
 export {
+  createCountdownEffect,
+  COUNTDOWN_DIGITS,
+  COUNTDOWN_LEAD_IN_MS,
+  COUNTDOWN_RESULT_ANIM_MS,
+  COUNTDOWN_RESULT_AT_MS,
+  COUNTDOWN_SETTLE_MS,
+  COUNTDOWN_STEP_MS,
+  STOP_SOUNDS as COUNTDOWN_STOP_SOUNDS,
+  countdownEffect,
+  type CountdownEffectDeps,
+} from './countdown/countdownEffect';
+export {
   createTestDoubleEffect,
   type TestDoubleCall,
   type TestDoubleEffect,
