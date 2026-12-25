@@ -21,6 +21,7 @@ import whooshUrl from '../../assets/sounds/whoosh.wav?url';
 import popUrl from '../../assets/sounds/pop.wav?url';
 import tickUrl from '../../assets/sounds/tick.wav?url';
 import applauseUrl from '../../assets/sounds/applause.wav?url';
+import flapUrl from '../../assets/sounds/flap.wav?url';
 
 /** Sound URLs by sound id. Only URLs of bundled assets belong here. */
 export type SoundRegistry = Readonly<Record<string, string>>;
@@ -38,6 +39,7 @@ export type SoundRegistry = Readonly<Record<string, string>>;
  * - `whoosh`: the Number shuffle effect's stop cue, a soft air swoosh
  * - `pop`: the Kusudama effect's stop cue, a balloon pop
  * - `tick`: the Roulette effect's deceleration clicks, a short bright tick
+ * - `flap`: the Split-flap display effect's stop clacks, a dry flap clack
  * - `applause`: the Kusudama effect's reveal cue, a swell of applause
  */
 export const BUNDLED_SOUNDS: SoundRegistry = Object.freeze({
@@ -51,4 +53,5 @@ export const BUNDLED_SOUNDS: SoundRegistry = Object.freeze({
   pop: popUrl,
   tick: tickUrl,
   applause: applauseUrl,
+  flap: flapUrl,
 });
