@@ -106,6 +106,8 @@ const FILE_NAMES = [
   'whoosh.wav',
   'pop.wav',
   'tick.wav',
+  'beep.wav',
+  'beep-high.wav',
   'applause.wav',
 ] as const;
 
@@ -116,6 +118,8 @@ describe('BUNDLED_SOUNDS', () => {
   it('registers the bundled sounds with URLs', () => {
     expect(Object.keys(BUNDLED_SOUNDS).sort()).toEqual([
       'applause',
+      'beep',
+      'beep-high',
       'chime',
       'drum-roll',
       'flip',
