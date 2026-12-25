@@ -1,0 +1,191 @@
+/*
+ * The Split-flap display effect. It sizes itself from its container, like the Simple effect, so
+ * it fits any slot the host gives it. Only `transform` and `opacity` are animated. The leaf
+ * sweep and the glow read their durations from custom properties the effect sets; the fallbacks
+ * mirror them.
+ */
+.split-flap {
+  container-type: size;
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  /* The glow stays inside the container. */
+  overflow: hidden;
+  color: var(--text, #ffffff);
+}
+
+.split-flap [hidden] {
+  display: none;
+}
+
+/* The board frame that holds the three tiles. */
+.split-flap-frame {
+  position: relative;
+  display: flex;
+  gap: 2cqmin;
+  padding: 3cqmin;
+  border: 0.6cqmin solid var(--muted, #a9b0bc);
+  border-radius: 2cqmin;
+  background: var(--panel, #161a23);
+}
+
+/*
+ * One flap tile: a dark card with a hinge line across the middle and a slightly different shade
+ * above and below it, like a departure board. The perspective lets the leaf sweep read as a 3D
+ * turn around the hinge.
+ */
+.split-flap-tile {
+  position: relative;
+  display: flex;
+  width: 20cqmin;
+  height: 28cqmin;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 1.2cqmin;
+  background: linear-gradient(#262b36 0%, #1d2129 49.6%, #14171e 50.4%, #1a1e27 100%);
+  perspective: 80cqmin;
+}
+
+/* The hinge line across the middle of every tile. */
+.split-flap-tile::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 0.5cqmin;
+  margin-top: -0.25cqmin;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+/*
+ * The glyph never moves: it stays sharp and readable at any projector resolution while the leaf
+ * sweeps over the top half.
+ */
+.split-flap-glyph {
+  font-size: 22cqmin;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/*
+ * The top-half leaf: shading only, no glyph, hinged at the middle line. Every flip replays the
+ * sweep; the effect restarts the animation by removing the class, forcing a reflow, and adding
+ * it again.
+ */
+.split-flap-leaf {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 50%;
+  transform-origin: bottom center;
+  background: linear-gradient(rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.03));
+  pointer-events: none;
+}
+
+.split-flap-leaf--flip {
+  animation: splitflap-leaf var(--splitflap-flip-ms, 130ms) ease-out;
+}
+
+@keyframes splitflap-leaf {
+  0% {
+    transform: rotateX(0deg);
+  }
+
+  45% {
+    transform: rotateX(-88deg);
+  }
+
+  100% {
+    transform: rotateX(0deg);
+  }
+}
+
+/*
+ * The frame glow: a pre-rendered warm ring whose `opacity` alone is animated. The effect adds
+ * the class when the last tile has settled; `both` keeps the soft glow under the result.
+ */
+.split-flap-glow {
+  position: absolute;
+  inset: -1cqmin;
+  border-radius: inherit;
+  box-shadow:
+    0 0 8cqmin 1.5cqmin rgba(255, 210, 63, 0.5),
+    inset 0 0 5cqmin rgba(255, 210, 63, 0.22);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.split-flap--glowing .split-flap-glow {
+  animation: splitflap-glow var(--splitflap-glow-ms, 350ms) ease-out both;
+}
+
+@keyframes splitflap-glow {
+  0% {
+    opacity: 0;
+  }
+
+  40% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0.45;
+  }
+}
+
+/*
+ * The plain display: numbers the two digit tiles cannot show. Sized from the digit count like
+ * the Slot effect's number, so a 5-digit number in a square slot still fits.
+ */
+.split-flap-plain {
+  display: flex;
+  align-items: center;
+  gap: 3cqmin;
+}
+
+.split-flap-plain-label {
+  padding: 0.08em 0.3em;
+  border-radius: 0.18em;
+  background: var(--accent, #ffd23f);
+  color: var(--on-accent, #111111);
+  font-size: 20cqmin;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.split-flap-plain-number {
+  font-size: min(60cqmin, calc(148cqi / var(--splitflap-digits, 2)));
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* The screen-reader mirror: the only place the number is announced from. */
+.split-flap-mirror {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  border: 0;
+  clip-path: inset(50%);
+}
+
+/* Reduced motion: no leaf sweep and no glow; the result appears at once. */
+.split-flap--reduced .split-flap-leaf--flip {
+  animation: none;
+}
+
+.split-flap--reduced.split-flap--glowing .split-flap-glow {
+  animation: none;
+  opacity: 0;
+}

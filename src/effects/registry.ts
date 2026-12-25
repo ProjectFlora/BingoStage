@@ -8,6 +8,7 @@ import type { EffectId } from '../core';
 import { lotteryDrumEffect } from './lotteryDrum/lotteryDrumEffect';
 import { kusudamaEffect } from './kusudama/kusudamaEffect';
 import { rouletteEffect } from './roulette/rouletteEffect';
+import { splitFlapEffect } from './splitFlap/splitFlapEffect';
 import { simpleEffect } from './simple/simpleEffect';
 import { shuffleEffect } from './shuffle/shuffleEffect';
 import { slotEffect } from './slot/slotEffect';
@@ -20,6 +21,7 @@ export const EFFECTS: readonly EffectDefinition[] = Object.freeze([
   shuffleEffect,
   kusudamaEffect,
   rouletteEffect,
+  splitFlapEffect,
 ]);
 
 /** The registered effect with the given id, or `undefined` if none is registered. */
