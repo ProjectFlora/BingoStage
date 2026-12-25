@@ -458,14 +458,38 @@ describe('the Roulette effect', () => {
     await flush();
 
     expect(state.settled).toBe(true);
-    // The wheel stands still: no landing transition, no rotation.
+    // The wheel stands still: no landing transition, and the rotation applies at once.
     expect(wheelOf(container).className).not.toContain('roulette-wheel--landing');
-    expect(wheelOf(container).style.transform).toBe('');
+    // The still wheel points at the result: 9 is segment 8 of the twelve-segment wheel,
+    // center 255°.
+    expect(pointerAngle(rotationOf(wheelOf(container).style.transform))).toBeCloseTo(255, 6);
     expect(container.find('roulette-number').textContent).toBe('9');
     expect(container.find('roulette-label').hidden).toBe(true);
     // The result is announced at once, without the scale-in.
     expect(mirrorOf(container).textContent).toBe('9');
     expect(resultOf(container).className).not.toContain('roulette-result--landing');
+    expect(timers.pending).toBe(0);
+  });
+
+  it('points the still wheel at a sampled-out result in reduced motion by swapping it into segment 0', async () => {
+    // 40 remain, so the wheel shows 12 sampled numbers; 40 is not among them.
+    const { timers, container, effect } = setup({
+      remaining: fortyNumbers,
+      reducedMotion: true,
+    });
+    effect.start();
+    const state = stop(effect, { number: 40, label: 'B', reason: 'normal' });
+    await flush();
+
+    // Segment 0 now shows the result, and the pointer rests on its center: half a segment, 15°.
+    const wheel = wheelOf(container);
+    expect(wheel.findAll('roulette-segment-label')[0]?.textContent).toBe('40');
+    expect(pointerAngle(rotationOf(wheel.style.transform))).toBeCloseTo(15, 6);
+    expect(wheel.className).not.toContain('roulette-wheel--landing');
+    expect(container.find('roulette-number').textContent).toBe('40');
+    expect(container.find('roulette-label').textContent).toBe('B');
+    // The stop still resolves at once, with no timers.
+    expect(state.settled).toBe(true);
     expect(timers.pending).toBe(0);
   });
 

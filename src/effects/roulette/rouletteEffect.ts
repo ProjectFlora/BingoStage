@@ -28,7 +28,10 @@
  *   `aria-live` region as one update once the result is visible: at once in reduced motion and in
  *   the no-numbers fallback, and with the settle timer otherwise
  * - Reduced motion: the wheel stands still, and `requestStop` shows the result at once and
- *   resolves at once
+ *   resolves at once. The still wheel still points at the result: the stop applies the landing
+ *   rotation at once, without a transition, through the same segment lookup as the animated
+ *   landing, so the pointer rests on the result segment (swapping it in when the sampling left it
+ *   out) with no motion at any point
  * - Sound: a drum roll while the wheel spins, one click per nominal segment boundary of the
  *   deceleration as a timed `stop` cue — the clicks thin out exactly as the wheel slows — and a
  *   chime once the result is visible. Reduced motion and the fallback settle at once, and the host
@@ -263,6 +266,24 @@ export function createRouletteEffect(deps: RouletteEffectDeps = DEFAULT_DEPS): E
         mirror.textContent = parts.join(' ');
       };
 
+      /**
+       * The index of the segment showing `number`, swapping segment 0's label to the result when
+       * the sampling left it out. Both the animated landing and the still reduced-motion stop use
+       * it, so the wheel always shows the result and the pointer always rests on its segment.
+       */
+      const segmentIndexOf = (number: number): number => {
+        const index = segments.indexOf(number);
+        if (index !== -1) {
+          return index;
+        }
+        segments[0] = number;
+        const swapped = segmentLabels[0];
+        if (swapped !== undefined) {
+          swapped.textContent = String(number);
+        }
+        return 0;
+      };
+
       return {
         start() {
           container.append(root);
@@ -284,6 +305,14 @@ export function createRouletteEffect(deps: RouletteEffectDeps = DEFAULT_DEPS): E
           stage.setAttribute('aria-hidden', 'true');
 
           if (wheel === null || reducedMotion) {
+            if (wheel !== null) {
+              // Point the still wheel at the result's segment, through the same lookup the
+              // animated landing uses. The rotation applies at once and the base wheel has no
+              // transition, so reduced motion sees the pointer move through no motion at all.
+              const stillIndex = segmentIndexOf(result.number);
+              rotationDeg = landingRotationDeg(rotationDeg, stillIndex, segments.length);
+              applyRotation();
+            }
             // No wheel to land on, or no motion allowed: the result shows at once, still, and the
             // waiting dots go away.
             if (dots !== null) {
@@ -294,15 +323,7 @@ export function createRouletteEffect(deps: RouletteEffectDeps = DEFAULT_DEPS): E
           }
 
           // Land on the result's segment: swap it in when the sampling left it out.
-          let index = segments.indexOf(result.number);
-          if (index === -1) {
-            index = 0;
-            segments[index] = result.number;
-            const swapped = segmentLabels[index];
-            if (swapped !== undefined) {
-              swapped.textContent = String(result.number);
-            }
-          }
+          const index = segmentIndexOf(result.number);
           const target = landingRotationDeg(rotationDeg, index, segments.length);
           const travel = target - rotationDeg;
           wheel.style.setProperty('--roulette-decel-ms', `${ROULETTE_DECEL_MS}ms`);

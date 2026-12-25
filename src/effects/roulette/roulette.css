@@ -134,12 +134,21 @@
  * The result: the label badge and the number, large beside the wheel. Its space is reserved from
  * the start (rendered, empty), so the layout never shifts on the landing. The effect adds the
  * landing class on stop; `both` keeps it invisible until the deceleration has ended.
+ *
+ * The wheel's column takes 56cqmin plus the 4cqmin root gap, so the panel is bounded to the
+ * column left beside the wheel: it wraps the badge above the number when the two do not fit side
+ * by side (the host's own result row wraps the same way), and it never grows into the wheel's
+ * column, so a wide result cannot be clipped by the root's overflow. The number stays sized from
+ * the digit count: its width always fits the bounded panel on its own line.
  */
 .roulette-result {
   display: flex;
+  flex-wrap: wrap;
   min-width: 30cqmin;
   flex-shrink: 0;
+  max-width: calc(100cqi - 60cqmin);
   align-items: center;
+  justify-content: center;
   gap: 3cqmin;
 }
 
