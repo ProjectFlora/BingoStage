@@ -107,6 +107,7 @@ const FILE_NAMES = [
   'pop.wav',
   'tick.wav',
   'applause.wav',
+  'flap.wav',
 ] as const;
 
 /** The files the host repeats as a loop cue: their boundary cannot click. */
@@ -118,6 +119,7 @@ describe('BUNDLED_SOUNDS', () => {
       'applause',
       'chime',
       'drum-roll',
+      'flap',
       'flip',
       'heartbeat',
       'murmur',
