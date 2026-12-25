@@ -11,11 +11,12 @@
  *   while flipping
  * - Stop: the tiles start settling left to right, staggered by {@link SPLITFLAP_TILE_STAGGER_MS}.
  *   Each tile runs {@link SPLITFLAP_SETTLE_FLIPS} flips whose intervals grow geometrically from
- *   the tile's own suspense period ({@link tileFirstSettleMs}), so pressing Stop never speeds a
- *   tile up — the label tile flips at its slower period, so it is the last to settle — and the
- *   last flip shows exactly the target glyph. Every flip time comes from one schedule
- *   ({@link settleFlipTimesMs}), shared by the settle timers and the timed `stop` cue: the
- *   clatter thins out exactly as the tiles settle
+ *   one shared first interval ({@link tileFirstSettleMs}), the slowest tile's suspense period, so
+ *   pressing Stop never speeds a tile up. One schedule and one set of intervals, with the stagger
+ *   as the only difference: the tiles land in the stagger's left-to-right order — the label tile
+ *   first, the ones tile last — and the last flip shows exactly the target glyph. Every flip time
+ *   comes from one schedule ({@link settleFlipTimesMs}), shared by the settle timers and the
+ *   timed `stop` cue: the clatter thins out exactly as the tiles settle
  * - The frame glows when the last tile has settled (a pre-rendered glow layer, `opacity` only),
  *   and the stop settles {@link SPLITFLAP_GLOW_MS} later, on a timer rather than
  *   `animationend`, which never fires in a hidden tab
@@ -50,12 +51,13 @@ export const SPLITFLAP_TILE_STAGGER_MS = 240;
 /** How many flips a tile makes while settling, the last of which shows the target glyph. */
 export const SPLITFLAP_SETTLE_FLIPS = 5;
 /**
- * The shortest first settle flip interval, in milliseconds: the digit tiles' suspense period.
- * The label tile's first interval is its own, longer suspense period (see
+ * The shortest first settle flip interval, in milliseconds: the label tile's suspense period, the
+ * slowest of the three tiles. Every tile's first interval is at least this (see
  * {@link tileFirstSettleMs}), so the settle never reads as a speed-up when the operator presses
- * Stop.
+ * Stop, and all tiles share one set of intervals: the landings then follow the left-to-right
+ * stagger, one tile after another, as the issue asks.
  */
-export const SPLITFLAP_SETTLE_FIRST_MS = 140;
+export const SPLITFLAP_SETTLE_FIRST_MS = SPLITFLAP_TICK_MS * SPLITFLAP_LABEL_TICK_EVERY;
 /** The factor by which each settle flip interval grows over the previous one. */
 export const SPLITFLAP_SETTLE_GROWTH = 1.4;
 /** How long the frame glow takes after the last tile has settled, in milliseconds. */
@@ -77,9 +79,10 @@ export function tileSuspensePeriodMs(index: number): number {
 }
 
 /**
- * How long tile `index` waits before its first settle flip: at least its suspense period, so a
- * Stop that lands right after a flip never makes the tile flip faster, and never below
- * {@link SPLITFLAP_SETTLE_FIRST_MS}.
+ * How long tile `index` waits before its first settle flip: at least its own suspense period, so
+ * a Stop that lands right after a flip never makes the tile flip faster, and never below
+ * {@link SPLITFLAP_SETTLE_FIRST_MS} — the slowest tile's period — so every tile shares one set of
+ * settle intervals and lands in the stagger's left-to-right order.
  */
 export function tileFirstSettleMs(index: number): number {
   return Math.max(SPLITFLAP_SETTLE_FIRST_MS, tileSuspensePeriodMs(index));
@@ -100,9 +103,9 @@ export function tileSettleMs(index: number): number {
 }
 
 /**
- * How long the whole stop takes until the last tile has settled: the slowest tile's settle. The
- * label tile flips at its slower suspense period, so it is the last to settle, and the glow and
- * the resolve wait for it.
+ * How long the whole stop takes until the last tile has settled: all tiles share one settle
+ * schedule, so the ones tile, which starts last, settles last, and the glow and the resolve wait
+ * for it.
  */
 export const SPLITFLAP_LAST_TILE_SETTLE_MS = Math.max(
   tileSettleMs(0),
@@ -311,6 +314,12 @@ export function createSplitFlapEffect(deps: SplitFlapEffectDeps = DEFAULT_DEPS):
           plainNumber.textContent = digits;
           // The CSS sizes the plain display from its digit count, so a long number still fits.
           plainNumber.style.setProperty('--splitflap-digits', String(digits.length));
+          // The CSS sizes the plain label from its length, so a long label shrinks to one
+          // readable line instead of wrapping into a column taller than the slot.
+          plainLabel.style.setProperty(
+            '--splitflap-label-len',
+            String(Math.max(1, result.label?.length ?? 1)),
+          );
           stopTicking();
           // The frame stops announcing "Drawing…"; the mirror, active and empty, takes over.
           frame.setAttribute('aria-hidden', 'true');
@@ -341,9 +350,10 @@ export function createSplitFlapEffect(deps: SplitFlapEffectDeps = DEFAULT_DEPS):
             return Promise.resolve();
           }
 
-          // The settle: each tile flips on its own staggered schedule, the intervals growing so
-          // the flips thin out, the last flip landing on the target glyph. The times come from
-          // the one schedule the timed `stop` cue shares ({@link settleFlipTimesMs}).
+          // The settle: each tile flips on the shared schedule, staggered so the tiles land left
+          // to right, the intervals growing so the flips thin out, the last flip landing on the
+          // target glyph. The times come from the one schedule the timed `stop` cue shares
+          // ({@link settleFlipTimesMs}).
           const times = settleFlipTimesMs();
           const tiles: readonly Tile[] = [labelTile, tensTile, onesTile];
           const cycles: readonly string[] = [SPLITFLAP_LABEL_CYCLE, DIGIT_CYCLE, DIGIT_CYCLE];

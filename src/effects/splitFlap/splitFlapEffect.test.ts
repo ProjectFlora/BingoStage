@@ -202,8 +202,10 @@ describe('splitFlapEffect', () => {
         expect(gap / previousGap).toBeCloseTo(SPLITFLAP_SETTLE_GROWTH, 1);
       }
     }
-    // The digit tiles' first interval is the settle floor; the label tile's is its longer period.
-    expect(times[0]).toBe(SPLITFLAP_TICK_MS * SPLITFLAP_LABEL_TICK_EVERY);
+    // The settle floor is the slowest tile's (label) suspense period, so every tile's first
+    // interval is at least it and all tiles share one set of settle intervals.
+    expect(SPLITFLAP_SETTLE_FIRST_MS).toBe(SPLITFLAP_TICK_MS * SPLITFLAP_LABEL_TICK_EVERY);
+    expect(times[0]).toBe(SPLITFLAP_SETTLE_FIRST_MS);
     expect(times[SPLITFLAP_SETTLE_FLIPS]).toBe(
       SPLITFLAP_TILE_STAGGER_MS + SPLITFLAP_SETTLE_FIRST_MS,
     );
@@ -228,19 +230,23 @@ describe('splitFlapEffect', () => {
     expect(glyphOf(container, label)).toBe(SPLITFLAP_LABEL_CYCLE[2]);
   });
 
-  it('starts the settle left to right, one stagger apart, and waits for the slowest tile to settle', () => {
+  it('starts the settle left to right, one stagger apart, and lands the tiles in that order', () => {
     // Each tile starts its settle one stagger after the tile to its left.
     const times = settleFlipTimesMs();
     for (let tile = 0; tile < 3; tile++) {
       const firstFlip = times[tile * SPLITFLAP_SETTLE_FLIPS] ?? 0;
       expect(firstFlip).toBe(tile * SPLITFLAP_TILE_STAGGER_MS + tileFirstSettleMs(tile));
     }
-    // The label tile flips at its slower suspense period, so it is the last to settle: the glow
-    // and the resolve wait for it, not for the digit tiles.
-    expect(tileSettleMs(0)).toBeGreaterThan(tileSettleMs(1));
-    expect(tileSettleMs(0)).toBeGreaterThan(tileSettleMs(2));
-    expect(SPLITFLAP_LAST_TILE_SETTLE_MS).toBe(tileSettleMs(0));
-    expect(SPLITFLAP_SETTLE_MS).toBe(Math.round(tileSettleMs(0)) + SPLITFLAP_GLOW_MS);
+    // All tiles share one set of intervals, so the landings follow the stagger: the label tile
+    // lands first and the ones tile, which starts last, settles last. The glow and the resolve
+    // wait for it.
+    expect(tileSettleMs(0)).toBeLessThan(tileSettleMs(1));
+    expect(tileSettleMs(1)).toBeLessThan(tileSettleMs(2));
+    expect(SPLITFLAP_LAST_TILE_SETTLE_MS).toBe(tileSettleMs(2));
+    expect(SPLITFLAP_SETTLE_MS).toBe(Math.round(tileSettleMs(2)) + SPLITFLAP_GLOW_MS);
+    // The landing flips themselves are in left-to-right order in the shared schedule.
+    expect(landingMs(0)).toBeLessThan(landingMs(1));
+    expect(landingMs(1)).toBeLessThan(landingMs(2));
   });
 
   it('adds nothing to the container before start()', () => {
@@ -298,7 +304,7 @@ describe('splitFlapEffect', () => {
     expect(SPLITFLAP_LABEL_CYCLE).toContain(label);
   });
 
-  it('lands exactly on the result: the digits settle first, the slower label tile lands last, then the frame glows', async () => {
+  it('lands exactly on the result left to right: the label tile lands first, then the digits, then the frame glows', async () => {
     const { timers, container, effect } = setup();
     effect.start();
     for (let i = 0; i < 3; i++) {
@@ -306,20 +312,21 @@ describe('splitFlapEffect', () => {
     }
     const state = stop(effect, { number: 47, label: 'G', reason: 'normal' });
 
-    // The tens tile lands first, on its digit; the label and ones tiles are still flipping.
-    timers.advance(landingMs(1));
-    expect(glyphOf(container, 'split-flap-tile--tens')).toBe('4');
-    expect(glyphOf(container, 'split-flap-tile--label')).not.toBe('G');
+    // The label tile lands first, on its glyph; the digit tiles are still flipping.
+    timers.advance(landingMs(0));
+    expect(glyphOf(container, 'split-flap-tile--label')).toBe('G');
+    expect(glyphOf(container, 'split-flap-tile--tens')).not.toBe('4');
     expect(glyphOf(container, 'split-flap-tile--ones')).not.toBe('7');
     await flush();
     expect(state.settled).toBe(false);
 
-    // Then the ones, then the label tile, which flips at its slower period: each on its glyph.
+    // Then the tens, then the ones tile: each lands one stagger after the tile to its left, on
+    // its own glyph.
+    timers.advance(landingMs(1) - landingMs(0));
+    expect(glyphOf(container, 'split-flap-tile--tens')).toBe('4');
+    expect(glyphOf(container, 'split-flap-tile--ones')).not.toBe('7');
     timers.advance(landingMs(2) - landingMs(1));
     expect(glyphOf(container, 'split-flap-tile--ones')).toBe('7');
-    expect(glyphOf(container, 'split-flap-tile--label')).not.toBe('G');
-    timers.advance(landingMs(0) - landingMs(2));
-    expect(glyphOf(container, 'split-flap-tile--label')).toBe('G');
 
     // The frame glows once the last tile has settled, after its leaf sweep.
     timers.advance(SPLITFLAP_FLIP_MS);
@@ -382,6 +389,7 @@ describe('splitFlapEffect', () => {
     expect(container.find('split-flap-plain-number').styles.get('--splitflap-digits')).toBe('4');
     expect(container.find('split-flap-plain-label').textContent).toBe('B');
     expect(container.find('split-flap-plain-label').hidden).toBe(false);
+    expect(container.find('split-flap-plain-label').styles.get('--splitflap-label-len')).toBe('1');
     // No tile landing and no glow on the plain path.
     expect(glyphOf(container, 'split-flap-tile--tens')).toBe('0');
     expect(container.find('split-flap').className).not.toContain('split-flap--glowing');
@@ -422,6 +430,9 @@ describe('splitFlapEffect', () => {
     expect(container.find('split-flap-plain').hidden).toBe(false);
     expect(container.find('split-flap-plain-label').textContent).toBe('North');
     expect(container.find('split-flap-plain-label').hidden).toBe(false);
+    // The CSS sizes the badge from the label length, so a long label shrinks to one readable
+    // line instead of wrapping into a column taller than the slot.
+    expect(container.find('split-flap-plain-label').styles.get('--splitflap-label-len')).toBe('5');
     expect(container.find('split-flap-plain-number').textContent).toBe('47');
     expect(container.find('split-flap-mirror').textContent).toBe('North 47');
     // No tile landing and no glow on the plain path.
@@ -525,13 +536,18 @@ describe('splitFlapEffect', () => {
 
   it('keeps the plain display fit in the shipped CSS', () => {
     // The fake-DOM tests cannot measure a layout, so the fit of a result the plain display
-    // carries — a long label with the number — is checked in the shipped stylesheet: the badge
-    // wraps a long label instead of forcing overflow, and the number is sized from its digit
-    // count.
+    // carries — a long label with the number — is checked in the shipped stylesheet: the row
+    // wraps instead of squeezing the badge into a tall column, the badge is sized from the label
+    // length so it stays one readable line, and the number is sized from its digit count.
     const css = readFileSync(fileURLToPath(new URL('./splitFlap.css', import.meta.url)), 'utf8');
+    const plainRule = css.match(/\.split-flap-plain\s*\{[^}]*\}/);
+    expect(plainRule).not.toBeNull();
+    expect(plainRule?.[0]).toContain('flex-wrap: wrap');
+    expect(plainRule?.[0]).toContain('max-width: 100%');
     const labelRule = css.match(/\.split-flap-plain-label\s*\{[^}]*\}/);
     expect(labelRule).not.toBeNull();
     expect(labelRule?.[0]).toContain('overflow-wrap: anywhere');
+    expect(labelRule?.[0]).toContain('min(20cqmin, calc(120cqi / var(--splitflap-label-len, 1)))');
     const numberRule = css.match(/\.split-flap-plain-number\s*\{[^}]*\}/);
     expect(numberRule).not.toBeNull();
     expect(numberRule?.[0]).toContain('var(--splitflap-digits');

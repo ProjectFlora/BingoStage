@@ -142,14 +142,21 @@
 
 /*
  * The plain display: results the tiles cannot show — numbers the two digit tiles cannot hold,
- * and labels longer than one tile glyph. The number is sized from its digit count like the Slot
- * effect's, so a 5-digit number in a square slot still fits; the badge wraps a long label
- * (`overflow-wrap: anywhere`, like the other effects' badges), so label and number fit together.
+ * and labels longer than one tile glyph. Both parts are sized from their content, like the Slot
+ * effect's number: the number from its digit count and the badge from its length, capped at
+ * `20cqmin` like the number's `60cqmin` cap, so a long label shrinks to one readable line
+ * instead of wrapping into a column taller than the slot. The row wraps like the Roulette
+ * result's, and the pair stays inside the slot at any aspect ratio: side by side its height is
+ * the taller part (at most `60cqmin`), stacked the badge line (`24cqmin`) plus the gap plus the
+ * number (`60cqmin`) is `87cqmin`, all within the `cqmin` budget the root clips to.
  */
 .split-flap-plain {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 3cqmin;
+  max-width: 100%;
 }
 
 .split-flap-plain-label {
@@ -157,7 +164,7 @@
   border-radius: 0.18em;
   background: var(--accent, #ffd23f);
   color: var(--on-accent, #111111);
-  font-size: 20cqmin;
+  font-size: min(20cqmin, calc(120cqi / var(--splitflap-label-len, 1)));
   font-weight: 800;
   line-height: 1.2;
   overflow-wrap: anywhere;
