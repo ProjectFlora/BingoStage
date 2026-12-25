@@ -1,0 +1,222 @@
+/*
+ * The Roulette effect. It sizes itself from its container, like the Simple effect, so it fits any
+ * slot the host gives it. Only `transform` and `opacity` are animated. The deceleration duration
+ * and easing come from custom properties the effect sets per landing; the result scale-in delay
+ * comes from the root; the fallbacks mirror them.
+ */
+.roulette {
+  container-type: size;
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 4cqmin;
+  /* The wheel and the result stay inside the container. */
+  overflow: hidden;
+  color: var(--text, #ffffff);
+}
+
+.roulette [hidden] {
+  display: none;
+}
+
+/* The stage holds the wheel and the pointer; the pointer never rotates. */
+.roulette-stage {
+  position: relative;
+  width: 56cqmin;
+  height: 56cqmin;
+  flex-shrink: 0;
+}
+
+/*
+ * The wheel: one conic-gradient with a stop per segment, built by the effect, plus the pointer
+ * overlap. The effect turns it with `transform: rotate(...)` during the suspense.
+ */
+.roulette-wheel {
+  --roulette-segment-a: #3a4560;
+  --roulette-segment-b: #232b3d;
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--roulette-gradient, var(--panel, #161a23));
+  box-shadow:
+    0 0 0 1.2cqmin var(--panel, #161a23),
+    0 0 0 1.8cqmin var(--muted, #a9b0bc);
+}
+
+/*
+ * Landing: decelerate from the frozen rotation into the result segment. The easing is
+ * cubic-bezier(x1, 1, 1, 1) with x1 set by the effect: the family's initial slope is 1 / x1 times
+ * the average speed (travel / duration), which the effect sets to exactly the suspense spin speed
+ * (ROULETTE_STEP_DEG per ROULETTE_TICK_MS), so pressing Stop never speeds the wheel up. Its speed
+ * then decreases monotonically to rest, and the progress never passes 1: no overshoot, the pointer
+ * rests exactly on the result segment.
+ */
+.roulette-wheel--landing {
+  transition: transform var(--roulette-decel-ms, 3000ms)
+    cubic-bezier(var(--roulette-ease-x1, 0.5), 1, 1, 1);
+}
+
+/*
+ * One label per segment: a full-wheel box rotated to the segment's center angle, with the number
+ * at the top of the box, so the number sits on the rim tangentially. The winning segment rests at
+ * the pointer, where its label reads upright.
+ */
+.roulette-segment-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 5.5%;
+  transform: rotate(var(--roulette-segment-angle, 0deg));
+  font-size: 6.5cqmin;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+}
+
+/* The pointer: a triangle resting on the rim at the top of the wheel. */
+.roulette-pointer {
+  position: absolute;
+  top: -4.2cqmin;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 3cqmin solid transparent;
+  border-right: 3cqmin solid transparent;
+  border-top: 6cqmin solid var(--accent, #ffd23f);
+  z-index: 1;
+}
+
+/* The waiting state without numbers from the host: three pulsing dots, like the Simple effect. */
+.roulette-dots {
+  display: flex;
+  gap: 6cqmin;
+}
+
+.roulette-dot {
+  width: 6cqmin;
+  height: 6cqmin;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.3;
+  animation: roulette-dot-pulse 1.2s ease-in-out infinite;
+}
+
+.roulette-dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.roulette-dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes roulette-dot-pulse {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+    transform: scale(1);
+  }
+
+  30% {
+    opacity: 1;
+    transform: scale(1.35);
+  }
+}
+
+/*
+ * The result: the label badge and the number, large beside the wheel. Its space is reserved from
+ * the start (rendered, empty), so the layout never shifts on the landing. The effect adds the
+ * landing class on stop; `both` keeps it invisible until the deceleration has ended.
+ *
+ * The wheel's column takes 56cqmin plus the 4cqmin root gap, so the panel is bounded to the
+ * column left beside the wheel: it wraps the badge above the number when the two do not fit side
+ * by side (the host's own result row wraps the same way), and it never grows into the wheel's
+ * column, so a wide result cannot be clipped by the root's overflow. The number stays sized from
+ * the digit count: its width always fits the bounded panel on its own line.
+ */
+.roulette-result {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 30cqmin;
+  flex-shrink: 0;
+  max-width: calc(100cqi - 60cqmin);
+  align-items: center;
+  justify-content: center;
+  gap: 3cqmin;
+}
+
+.roulette-result--landing {
+  animation: roulette-result-land var(--roulette-result-ms, 400ms) cubic-bezier(0.2, 0.8, 0.3, 1)
+    var(--roulette-result-delay-ms, 0ms) both;
+}
+
+/* From about 1.8x down to 1x, with a slight overshoot below 1x before it settles, like Simple. */
+@keyframes roulette-result-land {
+  0% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+
+  70% {
+    opacity: 1;
+    transform: scale(0.94);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.roulette-label {
+  padding: 0.08em 0.3em;
+  border-radius: 0.18em;
+  background: var(--accent, #ffd23f);
+  color: var(--on-accent, #111111);
+  font-size: 11cqmin;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+/* Sized from the digit count, so a long number still fits the panel. */
+.roulette-number {
+  font-size: min(28cqmin, calc(56cqi / var(--roulette-digits, 2)));
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* The screen-reader mirror of the result: rendered, empty, and clipped out of sight. */
+.roulette-mirror {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  border: 0;
+  clip-path: inset(50%);
+}
+
+/* Reduced motion: still dots and wheel, and the result appears at once. */
+.roulette--reduced .roulette-dot {
+  opacity: 0.6;
+  animation: none;
+}
+
+.roulette--reduced .roulette-wheel--landing {
+  transition: none;
+}
+
+.roulette--reduced .roulette-result--landing {
+  animation: none;
+}

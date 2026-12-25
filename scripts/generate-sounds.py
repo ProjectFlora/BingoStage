@@ -418,6 +418,33 @@ def generate_pop() -> list[float]:
     return samples
 
 
+def generate_tick() -> list[float]:
+    """A short, bright tick for the Roulette deceleration cue (#21): a click plus a damped pin tone.
+
+    The tone's decay runs through the end of the file, like the stop cue's
+    sweep, so the file ends with signal and the whole-file RMS stays
+    measurable.
+    """
+    rng = random.Random(2907)
+    seconds = 0.09
+    count = duration_samples(seconds)
+    click_count = duration_samples(0.005)
+    click = band_limited_noise(click_count, rng, low_hz=9000.0, high_hz=1500.0)
+    pin_hz = 2500.0
+    decay = 0.016
+    samples = []
+    phase = 0.0
+    for i in range(count):
+        t = i / SAMPLE_RATE
+        value = 0.0
+        if i < click_count:
+            value += click[i] * (1.0 - i / click_count) * 0.8
+        phase += 2.0 * math.pi * pin_hz / SAMPLE_RATE
+        value += math.sin(phase) * math.exp(-t / decay)
+        samples.append(value)
+    return samples
+
+
 def generate_applause() -> list[float]:
     """Applause for the Kusudama reveal cue (#24): a swell of many short noise bursts.
 
@@ -509,6 +536,7 @@ def main() -> int:
         ("murmur.wav", generate_murmur(), True),
         ("whoosh.wav", generate_whoosh(), False),
         ("pop.wav", generate_pop(), False),
+        ("tick.wav", generate_tick(), False),
         ("applause.wav", generate_applause(), False),
     ]
     all_ok = True
