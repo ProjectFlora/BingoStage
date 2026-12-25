@@ -9,7 +9,9 @@
  *   the final label and number are DOM text over the canvas, so they land
  *   exactly on the result and stay readable and accessible. The view shows
  *   the effect container only after `start()` returns, so the canvas sizing
- *   retries on frames until the container has size
+ *   retries on frames until the container has size; a stop that arrives while
+ *   it retries keeps the stop phase: no new small launches, and the shell
+ *   starts at its elapsed position
  * - Suspense: one `requestAnimationFrame` loop from `start()` drives the
  *   system, which launches small fireworks at rng-driven intervals until the
  *   stop; the loop runs on through the stop sequence and stops at the settle
@@ -20,8 +22,11 @@
  *   {@link FIREWORKS_RESULT_DELAY_MS} after the burst and is fully visible
  *   {@link FIREWORKS_RESULT_MS} later, and the stop settles on a timer at
  *   {@link FIREWORKS_STOP_MS}, after every spark has faded, so the result stays
- *   over the quiet night. The timed sounds keep every `atMs` above 0 and before
- *   the settle, so an at-once settle (reduced motion) drops all of them
+ *   over the quiet night. The shell's climb is anchored on the wall clock: it
+ *   counts only the time past the scheduled launch, so a frame gap spanning
+ *   the launch cannot burst the shell before the boom. The timed sounds keep
+ *   every `atMs` above 0 and before the settle, so an at-once settle
+ *   (reduced motion) drops all of them
  * - The skyline is static CSS: unlike the Kusudama effect there is no infinite
  *   animation behind the settled result, so the stage stays visible and the
  *   settle clears the canvas instead
@@ -78,6 +83,13 @@ export interface FireworksEffectDeps {
   readonly cancelFrame: (id: unknown) => void;
   /** Uniform random numbers in [0, 1), for the particle system. */
   readonly rng: () => number;
+  /**
+   * The wall clock in milliseconds, on the same clock as the frame timestamps
+   * (the `requestAnimationFrame` timestamp origin). The stop's moments are
+   * anchored on it, so the shell's climb keeps the stop timeline even when
+   * frames stall across the launch.
+   */
+  readonly now: () => number;
 }
 
 const DEFAULT_DEPS: FireworksEffectDeps = {
@@ -86,6 +98,7 @@ const DEFAULT_DEPS: FireworksEffectDeps = {
   requestFrame: (callback) => globalThis.requestAnimationFrame(callback),
   cancelFrame: (id) => globalThis.cancelAnimationFrame(id as number),
   rng: Math.random,
+  now: () => globalThis.performance.now(),
 };
 
 export function createFireworksEffect(deps: FireworksEffectDeps = DEFAULT_DEPS): EffectDefinition {
@@ -147,6 +160,31 @@ export function createFireworksEffect(deps: FireworksEffectDeps = DEFAULT_DEPS):
       let width = 0;
       let height = 0;
       let lastFrameAt: number | null = null;
+      /** Whether the stop has arrived: the stop phase never launches small fireworks. */
+      let stopped = false;
+      /**
+       * When the large shell is scheduled to launch, on the wall clock: the
+       * stop moment plus {@link FIREWORKS_SHELL_DELAY_MS}, the same anchor the
+       * host's timed whistle and boom sounds use. The shell's climb counts only
+       * the frame time past it.
+       */
+      let shellLaunchAtMs: number | null = null;
+      /** Whether the large shell is in the system: it launches exactly once. */
+      let shellLaunched = false;
+
+      /**
+       * Launches the large shell once, `climbS` seconds into its climb. The
+       * canvas must be sized for the launch to reach the system: while the
+       * container is hidden the launch timer's call returns without launching,
+       * and the sizing retry places the shell at its elapsed position instead.
+       */
+      const launchShellOnce = (climbS: number): void => {
+        if (shellLaunched || ctx === null) {
+          return;
+        }
+        shellLaunched = true;
+        system.launchShell(climbS);
+      };
 
       const frame = (time: number) => {
         frameId = null;
@@ -155,13 +193,28 @@ export function createFireworksEffect(deps: FireworksEffectDeps = DEFAULT_DEPS):
         }
         // The first frame paints at the origin; later frames advance the
         // system by the real elapsed time: bounded steps for the spark
-        // physics, and the full elapsed time for the climbing shell. The
-        // stop timeline (boom, result glow, settle) runs on timers, so the
-        // climb must not lose time at a low frame rate or across a stalled
-        // frame.
-        const dt = lastFrameAt === null ? 0 : (time - lastFrameAt) / 1000;
+        // physics, and the time past the shell's launch for the climbing
+        // shell. The stop timeline (boom, result glow, settle) runs on
+        // timers, so the climb must not lose time at a low frame rate or
+        // across a stalled frame.
+        const prev = lastFrameAt;
+        const dt = prev === null ? 0 : (time - prev) / 1000;
+        // The shell climbs only the time since its scheduled launch: a frame
+        // gap spanning the launch carries time before it, and charging the
+        // shell the full gap would burst it before the boom. A launch whose
+        // timer fired after a frame already passed the scheduled moment is
+        // picked up here at its elapsed position.
+        let shellElapsed: number | undefined;
+        if (shellLaunchAtMs !== null) {
+          if (!shellLaunched && time >= shellLaunchAtMs) {
+            launchShellOnce((time - shellLaunchAtMs) / 1000);
+            shellElapsed = 0;
+          } else {
+            shellElapsed = Math.max(0, time - Math.max(prev ?? time, shellLaunchAtMs)) / 1000;
+          }
+        }
         lastFrameAt = time;
-        system.update(dt);
+        system.update(dt, shellElapsed);
         ctx.clearRect(0, 0, width, height);
         system.draw(ctx);
         // The loop runs through the suspense and the stop sequence; the settle
@@ -201,8 +254,11 @@ export function createFireworksEffect(deps: FireworksEffectDeps = DEFAULT_DEPS):
        * Sizes the canvas for the container and `devicePixelRatio`, then starts
        * the suspense. Returns whether the canvas initialized: the container
        * can still be hidden (zero dimensions) when the effect starts.
+       * `frameTime` is the frame timestamp the sizing runs on, or `null`
+       * outside a frame: during the stop phase it anchors the first charged
+       * frame and places the shell at its elapsed position.
        */
-      const startCanvas = (): boolean => {
+      const startCanvas = (frameTime: number | null): boolean => {
         width = container.clientWidth;
         height = container.clientHeight;
         if (width <= 0 || height <= 0) {
@@ -218,8 +274,22 @@ export function createFireworksEffect(deps: FireworksEffectDeps = DEFAULT_DEPS):
         context.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx = context;
         system.resize(width, height, Math.min(width, height) / 600);
-        system.startSuspense();
-        lastFrameAt = null;
+        if (stopped) {
+          // The draw stopped while the container was hidden: the stop phase
+          // never launches small fireworks, so no suspense starts here. The
+          // launch timer's own call returned at zero size, so when its
+          // scheduled moment has passed the shell starts now at its elapsed
+          // position; otherwise the timer still launches it. The probe frame's
+          // time anchors the first charged frame, so the climb keeps the
+          // wall-clock schedule across the gap.
+          if (frameTime !== null && shellLaunchAtMs !== null && frameTime >= shellLaunchAtMs) {
+            launchShellOnce((frameTime - shellLaunchAtMs) / 1000);
+          }
+          lastFrameAt = frameTime;
+        } else {
+          system.startSuspense();
+          lastFrameAt = null;
+        }
         frameId = deps.requestFrame(frame);
         return true;
       };
@@ -233,9 +303,9 @@ export function createFireworksEffect(deps: FireworksEffectDeps = DEFAULT_DEPS):
        * cancels the pending probe, so a draw that never becomes visible ends
        * like any other.
        */
-      const probeCanvas = (): void => {
+      const probeCanvas = (time: number): void => {
         frameId = null;
-        if (startCanvas()) {
+        if (startCanvas(time)) {
           // startCanvas() scheduled the frame loop.
           return;
         }
@@ -257,7 +327,7 @@ export function createFireworksEffect(deps: FireworksEffectDeps = DEFAULT_DEPS):
         start() {
           container.append(root);
           if (!reducedMotion) {
-            if (!startCanvas()) {
+            if (!startCanvas(null)) {
               // The container can be hidden when the effect starts: retry on
               // frames until it has size, or the canvas never initializes.
               frameId = deps.requestFrame(probeCanvas);
@@ -281,6 +351,13 @@ export function createFireworksEffect(deps: FireworksEffectDeps = DEFAULT_DEPS):
             return Promise.resolve();
           }
 
+          // The stop phase begins: no new small launches, and the shell's
+          // climb is anchored on the wall clock, at the scheduled launch —
+          // the same anchor the host's timed whistle and boom sounds use — so
+          // a frame gap spanning the launch cannot burst the shell before the
+          // boom.
+          stopped = true;
+          shellLaunchAtMs = deps.now() + FIREWORKS_SHELL_DELAY_MS;
           // No new small launches; those in the air finish while the shell climbs.
           system.endSuspense();
           // The glow starts after the burst: the CSS reads the delay from the root.
@@ -291,10 +368,12 @@ export function createFireworksEffect(deps: FireworksEffectDeps = DEFAULT_DEPS):
           root.style.setProperty('--fireworks-result-ms', `${FIREWORKS_RESULT_MS}ms`);
           shown.className = 'fireworks-result fireworks-result--landing';
           // A beat after the stop, the large shell launches; it bursts
-          // FIREWORKS_SHELL_RISE_S later, and the boom sounds there.
+          // FIREWORKS_SHELL_RISE_S later, and the boom sounds there. While the
+          // container is hidden the launch returns without launching: the
+          // sizing retry places the shell at its elapsed position instead.
           shellTimer = deps.setTimeout(() => {
             shellTimer = null;
-            system.launchShell();
+            launchShellOnce(0);
           }, FIREWORKS_SHELL_DELAY_MS);
           return new Promise<void>((resolve) => {
             finish = resolve;

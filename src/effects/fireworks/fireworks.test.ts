@@ -239,6 +239,29 @@ describe('the large shell', () => {
       6,
     );
   });
+
+  it('launches the shell at its elapsed position when the canvas initializes late', () => {
+    const system = setup();
+    // The stop arrived while the container was hidden: the shell starts
+    // mid-climb, at the position the wall clock has reached.
+    system.launchShell(FIREWORKS_SHELL_RISE_S - 0.2);
+    expect(system.climbing).toBe(true);
+    system.update(0.1);
+    // 0.8 s of climb: still climbing.
+    expect(system.climbing).toBe(true);
+    system.update(0.2);
+    // 1.0 s of climb: the shell burst.
+    expect(system.climbing).toBe(false);
+    expect(system.live).toBeGreaterThan(0);
+  });
+
+  it('bursts a shell launched past its rise time on the next update', () => {
+    const system = setup();
+    system.launchShell(FIREWORKS_SHELL_RISE_S + 0.5);
+    system.update(0.01);
+    expect(system.climbing).toBe(false);
+    expect(system.live).toBeGreaterThan(0);
+  });
 });
 
 describe('the frame steps', () => {
@@ -268,6 +291,23 @@ describe('the frame steps', () => {
     system.update(0.9);
     expect(system.climbing).toBe(false);
     // The burst happened: the shell's sparks are in the world.
+    expect(system.live).toBeGreaterThan(0);
+  });
+
+  it('advances the climbing shell by shellElapsed, not by the frame dt', () => {
+    const system = setup();
+    system.launchShell();
+    // A frame spanning the launch: dt is the full gap, but the shell only
+    // flies the part after the launch (shellElapsed). If dt drove the climb,
+    // the shell would have burst after the first update.
+    system.update(0.5, 0.1);
+    expect(system.climbing).toBe(true);
+    system.update(0.5, 0.1);
+    // 0.2 s of climb: still climbing.
+    expect(system.climbing).toBe(true);
+    system.update(0.5, 0.8);
+    // 1.0 s of shellElapsed: the shell burst, on its own schedule.
+    expect(system.climbing).toBe(false);
     expect(system.live).toBeGreaterThan(0);
   });
 });

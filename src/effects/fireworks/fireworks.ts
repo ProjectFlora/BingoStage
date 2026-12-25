@@ -11,13 +11,15 @@
  * Rockets (the climbing part of a small firework and of the large shell) are
  * time-interpolated, not physics-driven: their climb takes a fixed time, so
  * the burst moment is exact and the test suite can walk it. The shell climbs
- * on the frame's real elapsed time without a cap: the boom, the result glow,
- * and the settle are wall-clock timers, and a stalled frame must not cost the
- * shell climb time. Everything else — the suspense, the small rockets, the
- * spark physics — advances in bounded steps, so one frame never does
- * unbounded work. Sparks are physics: gravity, drag, and a fade-out over the
- * last part of their life. The large shell drops white trail sparks while it
- * climbs.
+ * on the time past its scheduled launch, without a cap: the boom, the result
+ * glow, and the settle are wall-clock timers, and a stalled frame must not
+ * cost the shell climb time — but the time before the launch, which a frame
+ * gap spanning it also carries, must not count either, or the burst beats the
+ * boom. The caller reports that time separately (`update`'s `shellElapsed`).
+ * Everything else — the suspense, the small rockets, the spark physics —
+ * advances in bounded steps, so one frame never does unbounded work. Sparks
+ * are physics: gravity, drag, and a fade-out over the last part of their
+ * life. The large shell drops white trail sparks while it climbs.
  *
  * During the suspense the system launches small fireworks itself, at
  * rng-driven intervals and positions, until `endSuspense()`; those already in
@@ -94,16 +96,27 @@ export interface FireworksSystem {
   startSuspense(): void;
   /** Ends the suspense: no new launches; those in the air finish. */
   endSuspense(): void;
-  /** Launches the large shell from the bottom center toward the burst anchor. */
-  launchShell(): void;
+  /**
+   * Launches the large shell from the bottom center toward the burst anchor.
+   * `climbS` seconds into its climb it starts at, `0` for a normal launch by
+   * the launch timer at the shell's scheduled moment. The effect passes the
+   * elapsed climb when the canvas initializes after the stop, so the shell
+   * starts at the position the wall-clock schedule has reached. A shell that
+   * starts at or past its rise time bursts on the next update that advances
+   * time.
+   */
+  launchShell(climbS?: number): void;
   /**
    * Advance the world by `dt` seconds: the bounded parts (the suspense, the
    * small rockets, sparks, flashes) in steps past a catch-up cap advance only
-   * the cap, and every climbing shell advances by the full elapsed time, so
-   * its burst keeps the wall-clock schedule of the boom and the result. Burst
-   * and cull as their time comes.
+   * the cap, and every climbing shell advances by `shellElapsed` (the frame's
+   * elapsed time by default, and never more than `dt`), so its burst keeps
+   * the wall-clock schedule of the boom and the result. The caller passes a
+   * smaller `shellElapsed` when part of the frame's time is before the
+   * shell's scheduled launch, so the climb excludes the time the shell has
+   * not flown yet. Burst and cull as their time comes.
    */
-  update(dt: number): void;
+  update(dt: number, shellElapsed?: number): void;
   /** Draw the flashes, the spark streaks, and the rocket heads with the 2D context, in CSS pixels. */
   draw(ctx: CanvasRenderingContext2D): void;
   /** The number of live sparks and rockets. */
@@ -152,10 +165,18 @@ const MAX_STEP_S = 0.05;
  * seconds: a gap longer than this (a hidden tab resuming) advances only the
  * cap, so one frame never does unbounded work. It is well above a low frame
  * rate's frame time (10 FPS is 0.1 s), so the stop timeline stays in sync
- * there. The climbing shells are the exception: they advance by the full
- * elapsed time, so their burst never loses time to the cap.
+ * there. The climbing shells are the exception: they advance by
+ * `shellElapsed`, so their burst never loses time to the cap.
  */
 const MAX_CATCH_UP_S = 0.25;
+/**
+ * The burst check tolerates this much float error: the climb accumulates in
+ * float steps, and ten 100 ms steps of 0.1 s sum to 0.8999999999999999 s —
+ * past the 0.9 s rise by any wall-clock reading, but not by `>=`. Without the
+ * tolerance, float error costs the burst a whole frame, which is exactly the
+ * frame the wall-clock schedule (the boom, the result glow) cannot afford.
+ */
+const BURST_EPSILON_S = 1e-6;
 
 /** The burst colors: festive, bright on the night sky, and not user-facing text. */
 const COLORS = [
@@ -331,7 +352,7 @@ export function createFireworksSystem(deps: FireworksSystemDeps): FireworksSyste
       }
       rocket.age += step;
       dropTrail(rocket, step);
-      if (rocket.age >= rocket.rise) {
+      if (rocket.age >= rocket.rise - BURST_EPSILON_S) {
         const pos = rocketPos(rocket);
         rockets.splice(i, 1);
         burst(
@@ -376,10 +397,11 @@ export function createFireworksSystem(deps: FireworksSystemDeps): FireworksSyste
   };
 
   /**
-   * Advances every climbing shell by the frame's full elapsed time, without
-   * the catch-up cap: the boom, the result glow, and the settle are wall-clock
-   * timers, so a stalled frame must not leave the shell climbing while they
-   * have already run. The trail sparks spawn at the bounded rate.
+   * Advances every climbing shell by `elapsed` — the time past its launch that
+   * the frame carries — without the catch-up cap: the boom, the result glow,
+   * and the settle are wall-clock timers, so a stalled frame must not leave
+   * the shell climbing while they have already run. The trail sparks spawn at
+   * the bounded rate.
    */
   const advanceShells = (elapsed: number, trailDt: number): void => {
     for (let i = rockets.length - 1; i >= 0; i--) {
@@ -389,7 +411,7 @@ export function createFireworksSystem(deps: FireworksSystemDeps): FireworksSyste
       }
       rocket.age += elapsed;
       dropTrail(rocket, trailDt);
-      if (rocket.age >= rocket.rise) {
+      if (rocket.age >= rocket.rise - BURST_EPSILON_S) {
         const pos = rocketPos(rocket);
         rockets.splice(i, 1);
         burst(pos.x, pos.y, FIREWORKS_SHELL_BURST_COUNT, 240, 500, 0.9, 1.3, 2.4, 90, 0.14);
@@ -411,7 +433,7 @@ export function createFireworksSystem(deps: FireworksSystemDeps): FireworksSyste
     endSuspense() {
       suspensing = false;
     },
-    launchShell() {
+    launchShell(climbS = 0) {
       if (width <= 0 || height <= 0) {
         return;
       }
@@ -421,7 +443,7 @@ export function createFireworksSystem(deps: FireworksSystemDeps): FireworksSyste
         x1: width / 2,
         y1: height * FIREWORKS_SHELL_ANCHOR_Y,
         rise: FIREWORKS_SHELL_RISE_S,
-        age: 0,
+        age: Math.max(0, climbS),
         color: '#ffffff',
         trailColor: '#ffffff',
         trailInterval: SHELL_TRAIL_INTERVAL_S,
@@ -430,14 +452,17 @@ export function createFireworksSystem(deps: FireworksSystemDeps): FireworksSyste
         shell: true,
       });
     },
-    update(dt) {
+    update(dt, shellElapsed) {
       // The caller reports the frame's real elapsed time. The bounded parts of
       // the world (the suspense, the small rockets' climb, the spark physics)
       // split into small steps, and a gap longer than the catch-up cap
       // (a hidden tab resuming) advances only the cap, so one frame never does
       // unbounded work. The climbing shells are the exception: they advance by
-      // the full elapsed time, because the boom, the result glow, and the
-      // settle are timers and the burst has to stay on their schedule.
+      // `shellElapsed` (the frame's elapsed time by default), because the boom,
+      // the result glow, and the settle are timers and the burst has to stay on
+      // their schedule. A caller reporting time that spans the shell's launch
+      // passes the time past the launch as `shellElapsed`, so the shell does
+      // not climb time it has not flown.
       const elapsed = Math.max(0, dt);
       const total = Math.min(elapsed, MAX_CATCH_UP_S);
       if (total <= 0) {
@@ -448,7 +473,7 @@ export function createFireworksSystem(deps: FireworksSystemDeps): FireworksSyste
       for (let i = 0; i < steps; i++) {
         advance(step);
       }
-      advanceShells(elapsed, total);
+      advanceShells(shellElapsed === undefined ? elapsed : Math.max(0, shellElapsed), total);
     },
     draw(ctx) {
       // The burst glows behind the sparks.
