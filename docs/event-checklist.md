@@ -60,8 +60,12 @@ this checklist verifies.
 - [ ] Accidental close: close the operator window in the middle of a game,
   reopen the app, and check that it resumes at the last draw. The game is
   saved after every draw
-- [ ] Projection window: close or reload it during a draw and check that it
-  restores the current display on its own
+- [ ] Projection window reload: reload it during a draw and check that it
+  reconnects and shows the current display again on its own
+- [ ] Projection window close: close it during a draw and check that the
+  operator window shows "Not connected". The window does not reopen by
+  itself: open it again with **Open projection window** and check that the
+  current display returns
 - [ ] Offline start: disable the network, open the app fresh, and check
   that draws play with no connection, in two-window mode and in
   single-screen mode
