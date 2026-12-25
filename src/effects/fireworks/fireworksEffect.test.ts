@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { en } from '../../i18n/messages/en';
 import type { EffectInstance, EffectResult, TimedSound } from '../types';
+import { FIREWORKS_SHELL_ANCHOR_Y } from './fireworks';
 import {
   createFireworksEffect,
   FIREWORKS_BURST_MS,
@@ -327,6 +328,52 @@ describe('fireworksEffect', () => {
     expect(number.textContent).toBe('47');
     // The static skyline stays: the settled result rests over the night.
     expect(container.find('fireworks-stage').hidden).toBe(false);
+  });
+
+  it('bursts the shell on the stop timeline at a low frame rate', async () => {
+    const { timers, frames, container, effect } = setup();
+    effect.start();
+    const state = stop(effect, G47);
+    // 10 FPS: frames 100 ms apart, with the wall-clock timers interleaved.
+    // The old 50 ms frame cap lost half the climb time at this rate, so the
+    // shell burst at about 1900 ms: after the boom (FIREWORKS_BURST_MS) and
+    // while the result was already glowing.
+    const FRAME_MS = 100;
+    const canvas = container.find('fireworks-canvas');
+    let burstAt: number | null = null;
+    let time = 0;
+    frames.run(time);
+    for (time = FRAME_MS; time <= 1500; time += FRAME_MS) {
+      timers.advance(FRAME_MS);
+      frames.run(time);
+      // The shell burst is the 90-unit flash (unit is 1 at 800x600); no small
+      // firework launches here, the stop ended the suspense before any frame.
+      if (burstAt === null && canvas.context.gradientRadii.includes(90)) {
+        burstAt = time;
+      }
+    }
+    // The burst lands on the stop timeline, within one frame of FIREWORKS_BURST_MS.
+    expect(burstAt).not.toBeNull();
+    expect(Math.abs((burstAt as number) - FIREWORKS_BURST_MS)).toBeLessThanOrEqual(FRAME_MS);
+
+    // The timeline still completes: the settle resolves the stop.
+    while (time <= FIREWORKS_STOP_MS) {
+      timers.advance(FRAME_MS);
+      time += FRAME_MS;
+      frames.run(time);
+    }
+    await flush();
+    expect(state.settled).toBe(true);
+  });
+
+  it('anchors the result panel at the shell burst height', () => {
+    const { container, effect } = setup();
+    effect.start();
+    // The CSS reads this as the panel's `top`, so the number glows at the
+    // burst anchor FIREWORKS_SHELL_ANCHOR_Y, not at the slot's center.
+    expect(container.find('fireworks').styles.get('--fireworks-burst-anchor')).toBe(
+      `${FIREWORKS_SHELL_ANCHOR_Y * 100}%`,
+    );
   });
 
   it('hides the label badge and announces the number alone when the result has no label', () => {

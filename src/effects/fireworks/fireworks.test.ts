@@ -8,6 +8,7 @@ import {
   createFireworksSystem,
   FIREWORKS_MAX_PARTICLES,
   FIREWORKS_MAX_SPARK_LIFE_S,
+  FIREWORKS_SHELL_ANCHOR_Y,
   FIREWORKS_SHELL_BURST_COUNT,
   FIREWORKS_SHELL_RISE_S,
   FIREWORKS_SMALL_BURST_MAX,
@@ -219,6 +220,39 @@ describe('the large shell', () => {
     // The shell flash is the 90-unit radial gradient.
     expect(ctx.gradientRadii).toContain(90);
     expect(ctx.fillRects.length).toBeGreaterThan(0);
+  });
+
+  it('bursts at the anchor height the result panel is anchored to', () => {
+    const system = setup(600, 800);
+    system.launchShell();
+    advance(system, FIREWORKS_SHELL_RISE_S + 1 / 60);
+    const ctx = new FakeContext();
+    system.draw(ctx as unknown as CanvasRenderingContext2D);
+    // The shell burst is the only flash: its fillRect is the 180-unit box
+    // around the burst point (unit is 1 at 600x800).
+    const flash = ctx.fillRects.find((rect) => rect.h === 180);
+    expect(flash).toBeDefined();
+    // Its center sits at the shared anchor height, the value the effect hands
+    // the CSS as `--fireworks-burst-anchor`.
+    expect((flash as { y: number; h: number }).y + 90).toBeCloseTo(
+      800 * FIREWORKS_SHELL_ANCHOR_Y,
+      6,
+    );
+  });
+});
+
+describe('the frame steps', () => {
+  it('advances a huge gap (a hidden tab resuming) only to the catch-up cap', () => {
+    const system = setup();
+    system.startSuspense();
+    // A minute passes without frames. Without the cap the suspense would
+    // fast-forward through every launch and the trail accumulator would spawn
+    // thousands of sparks in the one step.
+    system.update(60);
+    // At most the catch-up cap (0.25 s) elapsed: the first launch (0.2 s)
+    // happened once and its rocket is still climbing.
+    expect(system.climbing).toBe(true);
+    expect(system.live).toBeLessThanOrEqual(16);
   });
 });
 

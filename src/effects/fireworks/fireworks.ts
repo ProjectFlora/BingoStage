@@ -10,9 +10,12 @@
  *
  * Rockets (the climbing part of a small firework and of the large shell) are
  * time-interpolated, not physics-driven: their climb takes a fixed time, so
- * the burst moment is exact and the test suite can walk it. Sparks are
- * physics: gravity, drag, and a fade-out over the last part of their life.
- * The large shell drops white trail sparks while it climbs.
+ * the burst moment is exact and the test suite can walk it. `update()` splits
+ * the frame's real elapsed time into bounded steps, so a low frame rate or a
+ * stalled frame loses no climb time: the boom, the result glow, and the
+ * settle are wall-clock timers, and the burst has to stay on their schedule.
+ * Sparks are physics: gravity, drag, and a fade-out over the last part of
+ * their life. The large shell drops white trail sparks while it climbs.
  *
  * During the suspense the system launches small fireworks itself, at
  * rng-driven intervals and positions, until `endSuspense()`; those already in
@@ -89,9 +92,13 @@ export interface FireworksSystem {
   startSuspense(): void;
   /** Ends the suspense: no new launches; those in the air finish. */
   endSuspense(): void;
-  /** Launches the large shell from the bottom center toward 30% of the height. */
+  /** Launches the large shell from the bottom center toward the burst anchor. */
   launchShell(): void;
-  /** Advance every rocket, spark, and flash by `dt` seconds; burst and cull as their time comes. */
+  /**
+   * Advance every rocket, spark, and flash by `dt` seconds in bounded steps;
+   * a gap past the catch-up cap advances only the cap. Burst and cull as
+   * their time comes.
+   */
   update(dt: number): void;
   /** Draw the flashes, the spark streaks, and the rocket heads with the 2D context, in CSS pixels. */
   draw(ctx: CanvasRenderingContext2D): void;
@@ -107,6 +114,13 @@ export interface FireworksSystem {
 export const FIREWORKS_MAX_PARTICLES = 480;
 /** How long the large shell climbs before it bursts, in seconds. */
 export const FIREWORKS_SHELL_RISE_S = 0.9;
+/**
+ * The normalized height (a fraction of the drawing area) the large shell
+ * bursts at. The effect hands the same value to the CSS as
+ * `--fireworks-burst-anchor`, so the result panel glows in the center of the
+ * burst instead of at the slot's center.
+ */
+export const FIREWORKS_SHELL_ANCHOR_Y = 0.3;
 /** The smallest and largest particle count a small burst spawns. */
 export const FIREWORKS_SMALL_BURST_MIN = 40;
 export const FIREWORKS_SMALL_BURST_MAX = 80;
@@ -123,6 +137,18 @@ const DRAG_PER_SECOND = 0.3;
 const FADE_FROM = 0.65;
 /** The streak of a spark: its velocity over this many seconds, so a spark draws as a comet tail. */
 const TRAIL_S = 0.06;
+/**
+ * The largest physics step, in seconds: a slow frame is split into steps this
+ * small, so the spark physics stays stable and no single step does more work.
+ */
+const MAX_STEP_S = 0.05;
+/**
+ * The largest total time one `update()` advances, in seconds: a gap longer
+ * than this (a hidden tab resuming) advances only the cap, so one frame never
+ * does unbounded work. It is well above a low frame rate's frame time (10 FPS
+ * is 0.1 s), so the stop timeline stays in sync there.
+ */
+const MAX_CATCH_UP_S = 0.25;
 
 /** The burst colors: festive, bright on the night sky, and not user-facing text. */
 const COLORS = [
@@ -272,6 +298,70 @@ export function createFireworksSystem(deps: FireworksSystemDeps): FireworksSyste
     }
   };
 
+  /** One bounded physics step: the whole world advances by `step` seconds. */
+  const advance = (step: number): void => {
+    // The suspense: launch small fireworks at rng-driven intervals. The
+    // reschedule happens whether the launch happened or the cap skipped it.
+    if (suspensing) {
+      suspenseTime += step;
+      if (suspenseTime >= nextLaunchAt) {
+        launchSmall();
+        nextLaunchAt = suspenseTime + LAUNCH_MIN_S + rng() * LAUNCH_SPAN_S;
+      }
+    }
+
+    for (let i = rockets.length - 1; i >= 0; i--) {
+      const rocket = rockets[i] as Rocket;
+      rocket.age += step;
+      dropTrail(rocket, step);
+      if (rocket.age >= rocket.rise) {
+        const pos = rocketPos(rocket);
+        rockets.splice(i, 1);
+        if (rocket.shell) {
+          burst(pos.x, pos.y, FIREWORKS_SHELL_BURST_COUNT, 240, 500, 0.9, 1.3, 2.4, 90, 0.14);
+        } else {
+          burst(
+            pos.x,
+            pos.y,
+            FIREWORKS_SMALL_BURST_MIN +
+              Math.floor(rng() * (FIREWORKS_SMALL_BURST_MAX - FIREWORKS_SMALL_BURST_MIN + 1)),
+            110,
+            260,
+            0.7,
+            1.15,
+            2,
+            26,
+            0.1,
+          );
+        }
+      }
+    }
+
+    const gravity = GRAVITY * unit * step;
+    const drag = DRAG_PER_SECOND ** step;
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const spark = sparks[i] as Spark;
+      spark.age += step;
+      if (spark.age >= spark.life) {
+        sparks.splice(i, 1);
+        continue;
+      }
+      spark.vy += gravity;
+      spark.vx *= drag;
+      spark.vy *= drag;
+      spark.x += spark.vx * step;
+      spark.y += spark.vy * step;
+    }
+
+    for (let i = flashes.length - 1; i >= 0; i--) {
+      const flash = flashes[i] as Flash;
+      flash.age += step;
+      if (flash.age >= flash.life) {
+        flashes.splice(i, 1);
+      }
+    }
+  };
+
   return {
     resize(w, h, u) {
       width = w;
@@ -294,7 +384,7 @@ export function createFireworksSystem(deps: FireworksSystemDeps): FireworksSyste
         x0: width / 2,
         y0: height,
         x1: width / 2,
-        y1: height * 0.3,
+        y1: height * FIREWORKS_SHELL_ANCHOR_Y,
         rise: FIREWORKS_SHELL_RISE_S,
         age: 0,
         color: '#ffffff',
@@ -306,65 +396,20 @@ export function createFireworksSystem(deps: FireworksSystemDeps): FireworksSyste
       });
     },
     update(dt) {
-      // The suspense: launch small fireworks at rng-driven intervals. The
-      // reschedule happens whether the launch happened or the cap skipped it.
-      if (suspensing) {
-        suspenseTime += dt;
-        if (suspenseTime >= nextLaunchAt) {
-          launchSmall();
-          nextLaunchAt = suspenseTime + LAUNCH_MIN_S + rng() * LAUNCH_SPAN_S;
-        }
+      // The caller reports the frame's real elapsed time. Advancing in
+      // bounded steps keeps the climb on wall-clock time (the boom, the
+      // result glow, and the settle are timers, not frames), while each step
+      // stays small enough for the spark physics. A gap longer than the
+      // catch-up cap (a hidden tab resuming) advances only the cap, so one
+      // frame never does unbounded work.
+      const total = Math.min(Math.max(0, dt), MAX_CATCH_UP_S);
+      if (total <= 0) {
+        return;
       }
-
-      for (let i = rockets.length - 1; i >= 0; i--) {
-        const rocket = rockets[i] as Rocket;
-        rocket.age += dt;
-        dropTrail(rocket, dt);
-        if (rocket.age >= rocket.rise) {
-          const pos = rocketPos(rocket);
-          rockets.splice(i, 1);
-          if (rocket.shell) {
-            burst(pos.x, pos.y, FIREWORKS_SHELL_BURST_COUNT, 240, 500, 0.9, 1.3, 2.4, 90, 0.14);
-          } else {
-            burst(
-              pos.x,
-              pos.y,
-              FIREWORKS_SMALL_BURST_MIN +
-                Math.floor(rng() * (FIREWORKS_SMALL_BURST_MAX - FIREWORKS_SMALL_BURST_MIN + 1)),
-              110,
-              260,
-              0.7,
-              1.15,
-              2,
-              26,
-              0.1,
-            );
-          }
-        }
-      }
-
-      const gravity = GRAVITY * unit * dt;
-      const drag = DRAG_PER_SECOND ** dt;
-      for (let i = sparks.length - 1; i >= 0; i--) {
-        const spark = sparks[i] as Spark;
-        spark.age += dt;
-        if (spark.age >= spark.life) {
-          sparks.splice(i, 1);
-          continue;
-        }
-        spark.vy += gravity;
-        spark.vx *= drag;
-        spark.vy *= drag;
-        spark.x += spark.vx * dt;
-        spark.y += spark.vy * dt;
-      }
-
-      for (let i = flashes.length - 1; i >= 0; i--) {
-        const flash = flashes[i] as Flash;
-        flash.age += dt;
-        if (flash.age >= flash.life) {
-          flashes.splice(i, 1);
-        }
+      const steps = Math.ceil(total / MAX_STEP_S);
+      const step = total / steps;
+      for (let i = 0; i < steps; i++) {
+        advance(step);
       }
     },
     draw(ctx) {

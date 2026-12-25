@@ -35,7 +35,11 @@
  */
 import './fireworks.css';
 import type { EffectDefinition, EffectResult, TimedSound } from '../types';
-import { createFireworksSystem, FIREWORKS_SHELL_RISE_S } from './fireworks';
+import {
+  createFireworksSystem,
+  FIREWORKS_SHELL_ANCHOR_Y,
+  FIREWORKS_SHELL_RISE_S,
+} from './fireworks';
 
 /** How long after the stop request the large shell launches, in milliseconds. */
 export const FIREWORKS_SHELL_DELAY_MS = 120;
@@ -119,6 +123,11 @@ export function createFireworksEffect(deps: FireworksEffectDeps = DEFAULT_DEPS):
       // The badge shows no text before the result: hide it so the reserved space stays empty.
       label.hidden = true;
       const number = element('span', 'fireworks-number', shown);
+      // The result glows at the shell's burst anchor: the same normalized
+      // height the particle system climbs the shell to, so the number lands in
+      // the center of the burst instead of at the slot's center. The CSS reads
+      // it as the panel's `top` (with a matching fallback).
+      root.style.setProperty('--fireworks-burst-anchor', `${FIREWORKS_SHELL_ANCHOR_Y * 100}%`);
 
       // The screen-reader mirror of the result: the only place the number is announced from. It
       // stays rendered but empty until the result arrives, so the text changes inside an active
@@ -142,8 +151,11 @@ export function createFireworksEffect(deps: FireworksEffectDeps = DEFAULT_DEPS):
         if (ctx === null) {
           return;
         }
-        // The first frame paints at the origin; later frames advance the system.
-        const dt = lastFrameAt === null ? 0 : Math.min(0.05, (time - lastFrameAt) / 1000);
+        // The first frame paints at the origin; later frames advance the
+        // system by the real elapsed time, which the system splits into
+        // bounded steps. The stop timeline (boom, result glow, settle) runs
+        // on timers, so the climb must not lose time at a low frame rate.
+        const dt = lastFrameAt === null ? 0 : (time - lastFrameAt) / 1000;
         lastFrameAt = time;
         system.update(dt);
         ctx.clearRect(0, 0, width, height);

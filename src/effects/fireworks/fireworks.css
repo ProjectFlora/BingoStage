@@ -10,6 +10,8 @@
   container-type: size;
   display: grid;
   place-items: center;
+  /* The containing block of the absolutely positioned result panel. */
+  position: relative;
   width: 100%;
   height: 100%;
   /* The skyline and the fireworks stay inside the slot. */
@@ -137,11 +139,21 @@
  * The result: the label badge and the number, in the center of the burst. The
  * glow is a static shadow that appears with the panel; the panel's own
  * `opacity` and `transform` animate on the stop.
+ *
+ * The panel sits at the shell's burst anchor: the same normalized height the
+ * particle system climbs the shell to (`FIREWORKS_SHELL_ANCHOR_Y` in
+ * `fireworks.ts`, which the effect passes as `--fireworks-burst-anchor`), so
+ * the number glows in the center of the burst rather than the slot's center.
+ * `translate` centers the panel on that point and composes with the landing
+ * animation's `transform` scale.
  */
 .fireworks-result {
+  position: absolute;
+  top: var(--fireworks-burst-anchor, 30%);
+  left: 50%;
+  translate: -50% -50%;
   display: flex;
   flex-wrap: wrap;
-  place-self: center;
   align-items: center;
   justify-content: center;
   gap: 3cqmin;
