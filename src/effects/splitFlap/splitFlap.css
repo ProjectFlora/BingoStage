@@ -144,11 +144,13 @@
  * The plain display: results the tiles cannot show — numbers the two digit tiles cannot hold,
  * and labels longer than one tile glyph. Both parts are sized from their content, like the Slot
  * effect's number: the number from its digit count and the badge from its length, capped at
- * `20cqmin` like the number's `60cqmin` cap, so a long label shrinks to one readable line
- * instead of wrapping into a column taller than the slot. The row wraps like the Roulette
- * result's, and the pair stays inside the slot at any aspect ratio: side by side its height is
- * the taller part (at most `60cqmin`), stacked the badge line (`24cqmin`) plus the gap plus the
- * number (`60cqmin`) is `87cqmin`, all within the `cqmin` budget the root clips to.
+ * `20cqmin` like the number's `60cqmin` cap. The badge budget reserves one em per glyph — the
+ * width a full-width glyph such as CJK takes — plus the badge's `0.6em` of horizontal padding,
+ * the projection badge's `100cqi / (length + 0.6)` approach, so even a full-width label stays
+ * one readable line instead of wrapping into a column taller than the slot. The row wraps like
+ * the Roulette result's, and the pair stays inside the slot at any aspect ratio: side by side
+ * its height is the taller part (at most `60cqmin`), stacked the badge line (`24cqmin`) plus the
+ * gap plus the number (`60cqmin`) is `87cqmin`, all within the `cqmin` budget the root clips to.
  */
 .split-flap-plain {
   display: flex;
@@ -164,7 +166,7 @@
   border-radius: 0.18em;
   background: var(--accent, #ffd23f);
   color: var(--on-accent, #111111);
-  font-size: min(20cqmin, calc(120cqi / var(--splitflap-label-len, 1)));
+  font-size: min(20cqmin, calc(100cqi / (var(--splitflap-label-len, 1) + 0.6)));
   font-weight: 800;
   line-height: 1.2;
   overflow-wrap: anywhere;

@@ -547,7 +547,12 @@ describe('splitFlapEffect', () => {
     const labelRule = css.match(/\.split-flap-plain-label\s*\{[^}]*\}/);
     expect(labelRule).not.toBeNull();
     expect(labelRule?.[0]).toContain('overflow-wrap: anywhere');
-    expect(labelRule?.[0]).toContain('min(20cqmin, calc(120cqi / var(--splitflap-label-len, 1)))');
+    // The badge budget reserves one em per glyph — the width a full-width glyph such as CJK
+    // takes — plus the badge's 0.6em of horizontal padding, the projection badge's approach, so
+    // a full-width label stays one readable line inside the slot instead of wrapping past it.
+    expect(labelRule?.[0]).toContain(
+      'min(20cqmin, calc(100cqi / (var(--splitflap-label-len, 1) + 0.6)))',
+    );
     const numberRule = css.match(/\.split-flap-plain-number\s*\{[^}]*\}/);
     expect(numberRule).not.toBeNull();
     expect(numberRule?.[0]).toContain('var(--splitflap-digits');
