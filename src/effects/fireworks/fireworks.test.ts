@@ -247,12 +247,28 @@ describe('the frame steps', () => {
     system.startSuspense();
     // A minute passes without frames. Without the cap the suspense would
     // fast-forward through every launch and the trail accumulator would spawn
-    // thousands of sparks in the one step.
+    // thousands of sparks in the one step. The climbing shells are the
+    // exception: they advance by the full elapsed time (next test).
     system.update(60);
     // At most the catch-up cap (0.25 s) elapsed: the first launch (0.2 s)
     // happened once and its rocket is still climbing.
     expect(system.climbing).toBe(true);
     expect(system.live).toBeLessThanOrEqual(16);
+  });
+
+  it('advances the climbing shell by the full elapsed time, past the catch-up cap', () => {
+    const system = setup();
+    system.launchShell();
+    system.update(0.1);
+    expect(system.climbing).toBe(true);
+    // A 900 ms stalled frame, well past the 0.25 s catch-up cap: the shell
+    // reaches its 0.9 s climb on the wall-clock schedule the boom keeps, so
+    // it bursts in this frame instead of 650 ms late. The bounded parts stay
+    // capped: the trail it drops spawns at the bounded rate.
+    system.update(0.9);
+    expect(system.climbing).toBe(false);
+    // The burst happened: the shell's sparks are in the world.
+    expect(system.live).toBeGreaterThan(0);
   });
 });
 
