@@ -141,8 +141,10 @@
 }
 
 /*
- * The plain display: numbers the two digit tiles cannot show. Sized from the digit count like
- * the Slot effect's number, so a 5-digit number in a square slot still fits.
+ * The plain display: results the tiles cannot show — numbers the two digit tiles cannot hold,
+ * and labels longer than one tile glyph. The number is sized from its digit count like the Slot
+ * effect's, so a 5-digit number in a square slot still fits; the badge wraps a long label
+ * (`overflow-wrap: anywhere`, like the other effects' badges), so label and number fit together.
  */
 .split-flap-plain {
   display: flex;
@@ -158,6 +160,7 @@
   font-size: 20cqmin;
   font-weight: 800;
   line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .split-flap-plain-number {
