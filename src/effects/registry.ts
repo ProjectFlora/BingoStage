@@ -6,6 +6,7 @@
  */
 import type { EffectId } from '../core';
 import { lotteryDrumEffect } from './lotteryDrum/lotteryDrumEffect';
+import { countdownEffect } from './countdown/countdownEffect';
 import { kusudamaEffect } from './kusudama/kusudamaEffect';
 import { rouletteEffect } from './roulette/rouletteEffect';
 import { splitFlapEffect } from './splitFlap/splitFlapEffect';
@@ -21,6 +22,7 @@ export const EFFECTS: readonly EffectDefinition[] = Object.freeze([
   shuffleEffect,
   kusudamaEffect,
   rouletteEffect,
+  countdownEffect,
   splitFlapEffect,
 ]);
 

@@ -445,6 +445,51 @@ def generate_tick() -> list[float]:
     return samples
 
 
+def generate_beep() -> list[float]:
+    """A short countdown beep for the Countdown effect (#25): a 660 Hz tone with a fast attack.
+
+    A pure tone needs no noise, so the generator is fully deterministic without a seed. The
+    exponential decay runs through the end of the file, like the tick's pin, so the file ends
+    with signal and the whole-file RMS stays measurable.
+    """
+    seconds = 0.12
+    count = duration_samples(seconds)
+    hz = 660.0
+    attack_s = 0.003
+    decay_s = 0.05
+    samples = []
+    phase = 0.0
+    for i in range(count):
+        t = i / SAMPLE_RATE
+        attack = min(1.0, t / attack_s)
+        phase += 2.0 * math.pi * hz / SAMPLE_RATE
+        value = math.sin(phase) * attack * math.exp(-t / decay_s)
+        samples.append(value)
+    return samples
+
+
+def generate_beep_high() -> list[float]:
+    """The high tone at the Countdown result (#25): a 1320 Hz tone, an octave above the beep.
+
+    Longer than the beep so it reads as the "go" of the countdown. Like the beep, the decay runs
+    through the end of the file so the file ends with signal.
+    """
+    seconds = 0.3
+    count = duration_samples(seconds)
+    hz = 1320.0
+    attack_s = 0.003
+    decay_s = 0.12
+    samples = []
+    phase = 0.0
+    for i in range(count):
+        t = i / SAMPLE_RATE
+        attack = min(1.0, t / attack_s)
+        phase += 2.0 * math.pi * hz / SAMPLE_RATE
+        value = math.sin(phase) * attack * math.exp(-t / decay_s)
+        samples.append(value)
+    return samples
+
+
 def generate_flap() -> list[float]:
     """A dry flap clack for the Split-flap display stop cue (#23): a soft noise snap over a woody thock.
 
@@ -564,6 +609,8 @@ def main() -> int:
         ("whoosh.wav", generate_whoosh(), False),
         ("pop.wav", generate_pop(), False),
         ("tick.wav", generate_tick(), False),
+        ("beep.wav", generate_beep(), False),
+        ("beep-high.wav", generate_beep_high(), False),
         ("applause.wav", generate_applause(), False),
         ("flap.wav", generate_flap(), False),
     ]

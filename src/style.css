@@ -638,6 +638,12 @@ body {
   gap: 0.25rem 1rem;
 }
 
+.operator-effect-description {
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
 .operator-history-section {
   grid-column: 1 / -1;
 }
