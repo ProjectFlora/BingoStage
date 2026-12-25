@@ -105,6 +105,7 @@ const FILE_NAMES = [
   'murmur.wav',
   'whoosh.wav',
   'pop.wav',
+  'tick.wav',
   'applause.wav',
 ] as const;
 
@@ -122,6 +123,7 @@ describe('BUNDLED_SOUNDS', () => {
       'murmur',
       'pop',
       'stop',
+      'tick',
       'whoosh',
     ]);
     for (const url of Object.values(BUNDLED_SOUNDS)) {
