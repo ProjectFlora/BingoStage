@@ -39,6 +39,20 @@ export {
   type KusudamaEffectDeps,
 } from './kusudama/kusudamaEffect';
 export {
+  createRouletteEffect,
+  clickTimesMs,
+  landingRotationDeg,
+  sampleSegments,
+  ROULETTE_BASE_TRAVEL_DEG,
+  ROULETTE_DECEL_MS,
+  ROULETTE_MAX_SEGMENTS,
+  ROULETTE_RESULT_MS,
+  ROULETTE_STEP_DEG,
+  ROULETTE_TICK_MS,
+  rouletteEffect,
+  type RouletteEffectDeps,
+} from './roulette/rouletteEffect';
+export {
   createTestDoubleEffect,
   type TestDoubleCall,
   type TestDoubleEffect,
