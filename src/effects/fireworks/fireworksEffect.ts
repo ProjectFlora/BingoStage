@@ -7,7 +7,9 @@
  * - Rendering: canvas, which `docs/effects.md` names for fireworks (many
  *   independent moving objects). The particle system lives in `fireworks.ts`;
  *   the final label and number are DOM text over the canvas, so they land
- *   exactly on the result and stay readable and accessible
+ *   exactly on the result and stay readable and accessible. The view shows
+ *   the effect container only after `start()` returns, so the canvas sizing
+ *   retries on frames until the container has size
  * - Suspense: one `requestAnimationFrame` loop from `start()` drives the
  *   system, which launches small fireworks at rng-driven intervals until the
  *   stop; the loop runs on through the stop sequence and stops at the settle
@@ -152,9 +154,11 @@ export function createFireworksEffect(deps: FireworksEffectDeps = DEFAULT_DEPS):
           return;
         }
         // The first frame paints at the origin; later frames advance the
-        // system by the real elapsed time, which the system splits into
-        // bounded steps. The stop timeline (boom, result glow, settle) runs
-        // on timers, so the climb must not lose time at a low frame rate.
+        // system by the real elapsed time: bounded steps for the spark
+        // physics, and the full elapsed time for the climbing shell. The
+        // stop timeline (boom, result glow, settle) runs on timers, so the
+        // climb must not lose time at a low frame rate or across a stalled
+        // frame.
         const dt = lastFrameAt === null ? 0 : (time - lastFrameAt) / 1000;
         lastFrameAt = time;
         system.update(dt);
@@ -193,19 +197,23 @@ export function createFireworksEffect(deps: FireworksEffectDeps = DEFAULT_DEPS):
         resolve?.();
       };
 
-      /** Sizes the canvas for the container and `devicePixelRatio`, then starts the suspense. */
-      const startCanvas = () => {
+      /**
+       * Sizes the canvas for the container and `devicePixelRatio`, then starts
+       * the suspense. Returns whether the canvas initialized: the container
+       * can still be hidden (zero dimensions) when the effect starts.
+       */
+      const startCanvas = (): boolean => {
         width = container.clientWidth;
         height = container.clientHeight;
         if (width <= 0 || height <= 0) {
-          return;
+          return false;
         }
         const dpr = container.ownerDocument.defaultView?.devicePixelRatio ?? 1;
         canvas.width = Math.round(width * dpr);
         canvas.height = Math.round(height * dpr);
         const context = canvas.getContext('2d');
         if (context === null) {
-          return;
+          return false;
         }
         context.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx = context;
@@ -213,6 +221,25 @@ export function createFireworksEffect(deps: FireworksEffectDeps = DEFAULT_DEPS):
         system.startSuspense();
         lastFrameAt = null;
         frameId = deps.requestFrame(frame);
+        return true;
+      };
+
+      /**
+       * Retries the canvas sizing on frames until the container has size. The
+       * view shows the effect container only after `start()` returns, so the
+       * first effect of a screen starts while the container is still hidden;
+       * without this retry the canvas would never initialize, and the audience
+       * would see a static skyline while the fireworks sounds play. Settling
+       * cancels the pending probe, so a draw that never becomes visible ends
+       * like any other.
+       */
+      const probeCanvas = (): void => {
+        frameId = null;
+        if (startCanvas()) {
+          // startCanvas() scheduled the frame loop.
+          return;
+        }
+        frameId = deps.requestFrame(probeCanvas);
       };
 
       /**
@@ -230,7 +257,11 @@ export function createFireworksEffect(deps: FireworksEffectDeps = DEFAULT_DEPS):
         start() {
           container.append(root);
           if (!reducedMotion) {
-            startCanvas();
+            if (!startCanvas()) {
+              // The container can be hidden when the effect starts: retry on
+              // frames until it has size, or the canvas never initializes.
+              frameId = deps.requestFrame(probeCanvas);
+            }
           }
         },
         requestStop(result: EffectResult) {

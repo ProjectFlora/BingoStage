@@ -196,13 +196,19 @@ const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 const G47: EffectResult = { number: 47, label: 'G', reason: 'normal' };
 
-function setup(reducedMotion = false) {
+/**
+ * `hidden` leaves the container at zero dimensions, as the projection view
+ * keeps it until `show()` runs after `start()` returns.
+ */
+function setup(reducedMotion = false, hidden = false) {
   const timers = fakeTimers();
   const frames = fakeFrames();
   const doc = new FakeDocument();
   const container = doc.createElement('div');
-  container.clientWidth = 800;
-  container.clientHeight = 600;
+  if (!hidden) {
+    container.clientWidth = 800;
+    container.clientHeight = 600;
+  }
   const effect = createFireworksEffect({
     ...timers.deps,
     ...frames.deps,
@@ -366,6 +372,40 @@ describe('fireworksEffect', () => {
     expect(state.settled).toBe(true);
   });
 
+  it('bursts the shell on the stop timeline across a gap past the catch-up cap', async () => {
+    const { timers, frames, container, effect } = setup();
+    effect.start();
+    const state = stop(effect, G47);
+    // A stalled frame: 900 ms pass with no frame while the shell climbs. The
+    // catch-up cap advances the bounded world only 250 ms, which would leave
+    // the shell 650 ms behind the boom and the result glow, which run on
+    // timers; the shell climbs on the real elapsed time instead.
+    const canvas = container.find('fireworks-canvas');
+    frames.run(0);
+    timers.advance(FIREWORKS_SHELL_DELAY_MS); // the shell launches at 120 ms
+    frames.run(FIREWORKS_SHELL_DELAY_MS); // dt 120 ms: 0.12 s into the climb
+    // The next frame lands on FIREWORKS_BURST_MS, 900 ms after the launch
+    // frame: the shell's climb completes on the boom's schedule.
+    const burstFrame = FIREWORKS_BURST_MS;
+    timers.advance(burstFrame - FIREWORKS_SHELL_DELAY_MS);
+    frames.run(burstFrame);
+    // The shell burst is the 90-unit flash (unit is 1 at 800x600); it lands on
+    // the boom's moment, not frames later. With the capped advance the shell
+    // would still be climbing here, 0.37 s into its 0.9 s climb.
+    expect(canvas.context.gradientRadii).toContain(90);
+
+    // The timeline still completes: the settle resolves the stop.
+    let time = burstFrame;
+    while (time < FIREWORKS_STOP_MS) {
+      const stepMs = Math.min(100, FIREWORKS_STOP_MS - time);
+      timers.advance(stepMs);
+      time += stepMs;
+      frames.run(time);
+    }
+    await flush();
+    expect(state.settled).toBe(true);
+  });
+
   it('anchors the result panel at the shell burst height', () => {
     const { container, effect } = setup();
     effect.start();
@@ -450,6 +490,40 @@ describe('fireworksEffect', () => {
     expect(frames.pending).toBe(1);
     effect.dispose();
     expect(timers.pending).toBe(0);
+    expect(frames.pending).toBe(0);
+    expect(container.children).toHaveLength(0);
+  });
+
+  it('initializes the canvas when the container is hidden at start and gains size later', () => {
+    const { frames, container, effect } = setup(false, true);
+    effect.start();
+    const canvas = container.find('fireworks-canvas');
+    // The projection view shows the effect container only after start()
+    // returns, so the first effect of a screen starts while it is still
+    // hidden: no canvas yet, but a probe frame is pending.
+    expect(canvas.context.transforms).toHaveLength(0);
+    expect(frames.pending).toBe(1);
+    // The view shows the container after start() returns.
+    container.clientWidth = 800;
+    container.clientHeight = 600;
+    frames.run(0);
+    // The probe sized the canvas (800x600 at devicePixelRatio 2) and handed
+    // over to the frame loop.
+    expect(canvas.width).toBe(1600);
+    expect(canvas.height).toBe(1200);
+    expect(canvas.context.transforms).toHaveLength(1);
+    expect(frames.pending).toBe(1);
+    frames.run(16);
+    // The frame loop paints through the context.
+    expect(canvas.context.clearRects).toBe(1);
+    expect(frames.pending).toBe(1);
+  });
+
+  it('cancels the sizing probe on dispose before the canvas initialized', () => {
+    const { frames, container, effect } = setup(false, true);
+    effect.start();
+    expect(frames.pending).toBe(1);
+    effect.dispose();
     expect(frames.pending).toBe(0);
     expect(container.children).toHaveLength(0);
   });
