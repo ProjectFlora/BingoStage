@@ -85,6 +85,16 @@ export {
   type SplitFlapEffectDeps,
 } from './splitFlap/splitFlapEffect';
 export {
+  createFireworksEffect,
+  FIREWORKS_BURST_MS,
+  FIREWORKS_RESULT_DELAY_MS,
+  FIREWORKS_RESULT_MS,
+  FIREWORKS_SHELL_DELAY_MS,
+  FIREWORKS_STOP_MS,
+  fireworksEffect,
+  type FireworksEffectDeps,
+} from './fireworks/fireworksEffect';
+export {
   createTestDoubleEffect,
   type TestDoubleCall,
   type TestDoubleEffect,
