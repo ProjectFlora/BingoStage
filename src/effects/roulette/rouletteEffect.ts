@@ -209,6 +209,8 @@ export function createRouletteEffect(deps: RouletteEffectDeps = DEFAULT_DEPS): E
       // landing; empty until the result arrives.
       const shown = element('div', 'roulette-result', root);
       const label = element('span', 'roulette-label', shown);
+      // The badge shows no text before the result: hide it so the reserved space stays empty.
+      label.hidden = true;
       const number = element('span', 'roulette-number', shown);
 
       // The screen-reader mirror of the result: the only place the number is announced from. It
