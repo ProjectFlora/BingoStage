@@ -149,10 +149,13 @@ lets you reserve a special effect for the round right after:
 - **"The game could not be saved."** You can keep playing, but the game
   cannot be resumed after closing the window. Free up browser storage or
   check the browser's site-data settings, and start a new game if needed.
-- **"The saved game could not be read."** Start a new game. A copy of the
-  unreadable data is kept only when the separate notice **"A copy of the data
-  was kept."** appears; without that notice, starting a new game discards the
-  unreadable data for good.
+- **"The saved game could not be read."** A copy of the unreadable data is
+  kept only when the separate notice **"A copy of the data was kept."**
+  appears. Without that notice, the unreadable data is still in the
+  browser's storage as its only copy, and the next successful save — the
+  first draw, or even a settings change — replaces it for good: if you need
+  that data, stop before playing or changing settings. Otherwise, start a
+  new game.
 - **A shortcut does nothing.** Shortcuts are ignored while the focus is in a
   text field or a dropdown, and browser combinations such as Ctrl/Cmd+R
   belong to the browser. **Space** also activates a focused button or
