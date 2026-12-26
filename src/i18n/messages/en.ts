@@ -32,9 +32,9 @@ export interface Messages {
   boardHeading: string;
   /** Read after a number on the board that is drawn, or that is the latest draw. */
   boardCellState: Record<'drawn' | 'latest', string>;
-  /** The operator window's button that switches the projection window to the number board. */
+  /** The button, in the operator window and the single-screen toolbar, that switches the screen to the number board. */
   showBoard: string;
-  /** The operator window's button that switches the projection window back to the draw effect. */
+  /** The button, in the operator window and the single-screen toolbar, that switches the screen back to the draw effect. */
   showEffect: string;
   /** The single-screen mode's title, to tell it apart from the other views. */
   singleWindowTitle: string;
@@ -222,7 +222,7 @@ export const en: Messages = {
   operatorSingleScreen: 'Single-screen mode',
   operatorSettings: 'Settings',
   shortcutsHelp:
-    'Shortcuts: Space draw or stop · R reserve reach · B number board (not available in single-screen mode) · M mute · F fullscreen (projection window)',
+    'Shortcuts: Space draw or stop · R reserve reach · B number board · M mute · F fullscreen (projection window)',
   drawStart: 'Draw',
   drawStop: 'Stop',
   drawPhase: { waiting: 'Waiting', spinning: 'Spinning', revealing: 'Revealing' },
