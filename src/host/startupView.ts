@@ -132,8 +132,8 @@ function requestFullscreenBestEffort(): void {
 /**
  * Mounts the startup screen with the browser services wired: the saved game is read from
  * `localStorage` through the game store, the sound manager is created and preloaded, and a start
- * choice unlocks audio, asks for fullscreen, and mounts the operator or single-screen view with
- * the chosen state.
+ * choice unlocks audio, asks for fullscreen, and mounts the operator view — opening the
+ * projection window its hint promises (#77) — or the single-screen view with the chosen state.
  */
 export function mountStartupFlow(root: HTMLElement, messages: Messages, locale: Locale): void {
   const storage = getBrowserStorage();
@@ -175,7 +175,9 @@ export function mountStartupFlow(root: HTMLElement, messages: Messages, locale: 
         if (decision.mode === 'single') {
           mountSingleView(root, messages, services, state);
         } else {
-          mountOperatorView(root, messages, services, state);
+          // #77: the screen's hint promises the projection window opens next, so open it from
+          // this gesture, while the browser still allows the pop-up.
+          mountOperatorView(root, messages, services, { state, openProjectionOnMount: true });
         }
       },
     });
