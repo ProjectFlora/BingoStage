@@ -255,7 +255,7 @@ export function mountSingleView(
     root.classList.remove('projection', 'single');
     root.style.removeProperty('--digits');
     delete root.dataset.displayMode;
-    mountOperatorView(root, messages, services, gameState, link);
+    mountOperatorView(root, messages, services, { state: gameState, existingLink: link });
   };
   backButton.addEventListener('click', backToTwoScreens);
 }
