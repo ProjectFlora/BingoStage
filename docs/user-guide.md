@@ -69,9 +69,10 @@ online once.
 ### The number board and history
 
 - **B** (or the **Show number board** button) switches the projection window
-  to the number board, which marks every number as drawn or latest.
-  **Show draw effect** switches back. In single-screen mode the board is not
-  available.
+  to the number board: every number of the pool is shown, the drawn ones are
+  highlighted, and the latest drawn number stands out from the rest. Before
+  the first draw every number is unmarked. **Show draw effect** switches
+  back. In single-screen mode the board is not available.
 - The operator window keeps a **History** table: round, number, effect, and
   time of every draw, including whether it was normal, a milestone, or a
   reserved reach.
@@ -79,7 +80,7 @@ online once.
 ### Other controls
 
 - **Start new game** asks for confirmation, then clears the drawn numbers and
-  starts over.
+  starts over; **Cancel** in the dialog closes it without changing the game.
 - **Undo** is disabled: undoing a draw is planned for a later version.
 - **M** toggles mute at any time.
 
@@ -89,7 +90,11 @@ Open them with the **Settings** button in the operator window.
 
 - **Effect mode**: **Fixed** always plays the effect you pick; **Random**
   picks an effect each round from the ones you check, and with two or more
-  checked it never plays the same effect in two rounds in a row.
+  checked it never plays the same effect in two rounds in a row. These rules
+  describe normal rounds: a milestone round always plays the **Milestone
+  effect** — it can be the same effect as the round before — and a round
+  with a reserved reach always plays the **Reach effect**, even on a
+  milestone round (see [Reach reservation](#reach-reservation)).
 - **Effect** (fixed mode): choose the effect. Some effects show a short
   description — for example, Countdown reveals the result about 3 seconds
   after you stop.
@@ -124,7 +129,9 @@ lets you reserve a special effect for the round right after:
 ## Recovering from problems
 
 - **"The browser blocked the projection window."** Allow pop-ups for the
-  site, then press **Open projection window** again.
+  site, then try again: in the operator window, press **Open projection
+  window** again; in single-screen mode, press **Back to two screens** again
+  (the game stays in single-screen mode until the window opens).
 - **The projection window was closed, or says "Not connected".** Open it
   again from the operator window. It restores the current display on its own;
   the game state is never in the projection window.
@@ -142,18 +149,23 @@ lets you reserve a special effect for the round right after:
 - **"The game could not be saved."** You can keep playing, but the game
   cannot be resumed after closing the window. Free up browser storage or
   check the browser's site-data settings, and start a new game if needed.
-- **"The saved game could not be read."** Start a new game; a copy of the
-  unreadable data is kept.
+- **"The saved game could not be read."** Start a new game. A copy of the
+  unreadable data is kept only when the separate notice **"A copy of the data
+  was kept."** appears; without that notice, starting a new game discards the
+  unreadable data for good.
 - **A shortcut does nothing.** Shortcuts are ignored while the focus is in a
-  text field, and browser combinations such as Ctrl/Cmd+R belong to the
-  browser. Click outside fields and try again.
+  text field or a dropdown, and browser combinations such as Ctrl/Cmd+R
+  belong to the browser. **Space** also activates a focused button or
+  checkbox instead of drawing. After changing settings, click outside those
+  controls and try again.
 - **The projection window will not go fullscreen.** Press **F** while the
   projection window itself is focused: fullscreen needs a key press in the
   window that becomes fullscreen.
 
 ## Control reference
 
-Every control in the app. Shortcuts work unless the focus is in a text field.
+Every control in the app. Shortcuts work unless the focus is in a text field
+or a dropdown; **Space** instead activates a focused button or checkbox.
 
 | Control | Where | What it does |
 | --- | --- | --- |
@@ -170,7 +182,7 @@ Every control in the app. Shortcuts work unless the focus is in a text field.
 | **M** | Keyboard | Toggles mute |
 | **Mute** | Settings | The same switch as M |
 | **Volume** | Settings | Sound level slider |
-| **F** | Keyboard (projection window) | Fullscreens the projection window |
+| **F** | Keyboard (projection / single-screen window) | Toggles fullscreen of that window |
 | **Open projection window** | Operator | Opens (or focuses) the projection window |
 | Projection status | Operator | Shows connected, not connected, or the blocked pop-up notice |
 | Draw status, next effect | Operator | Shows Waiting / Spinning / Revealing and the next round's effect |
@@ -185,13 +197,18 @@ Every control in the app. Shortcuts work unless the focus is in a text field.
 | **Milestone effect** | Settings | The effect milestone rounds play |
 | **Reach effect** | Settings | The effect a reserved reach round plays |
 | **Minimum spin time (seconds)** | Settings | How long an effect must spin before a stop takes effect |
-| **Start new game** | Operator | Asks for confirmation, then clears the numbers and starts over |
+| **Start new game** | Operator | Opens the confirmation dialog; its **Start new game** button clears the numbers and starts over |
+| **Cancel** | New-game confirmation dialog | Closes the dialog; the game is unchanged |
 | **Undo** | Operator | Disabled; planned for a later version |
 | History | Operator | Round, number, effect, and time of every draw |
 | **Draw** | Single-screen toolbar | Starts or stops the draw |
 | **Back to two screens** | Single-screen toolbar | Returns to the two-window layout |
 | Toolbar marks | Single-screen | A dot while a reach is reserved; a **Muted** badge while muted |
 | Display only | Projection window | Effect, number board, round and remaining count, recent numbers |
+
+**Space**, **R**, **B**, and **M** also work while the projection window has
+focus: it forwards them to the operator window, which applies them, so you can
+draw without clicking back into the operator window first.
 
 The single-screen toolbar hides after a moment without input and reappears on
 mouse movement.
