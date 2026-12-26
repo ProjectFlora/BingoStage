@@ -6,13 +6,20 @@
  * The window owns the game state itself, like the operator window, and drives the projection
  * renderer directly with the same draw controller, so no second window and no window messaging
  * are involved. The draw button starts a draw and stops it, and each draw plays its sounds and is
- * saved. The keyboard shortcuts (#10) draw, reserve reach, mute, and fullscreen this window; B
- * does nothing here, so it changes neither the screen nor the saved display mode (#76 owns the
- * board view in single-screen mode). The toolbar shows the reach reservation and the mute state
+ * saved. The keyboard shortcuts (#10) draw, reserve reach, toggle the display mode, mute, and
+ * fullscreen this window; B and its toolbar button switch between the draw effect and the
+ * full-screen number board (#76). The toolbar shows the reach reservation and the mute state
  * while they are on. "Back to two screens" opens the projection window through a new
  * operator link and swaps this page to the operator screen in place, keeping the same state.
  */
-import { createGameState, type GameState, setReachReserved, updateSettings } from '../core';
+import {
+  createGameState,
+  type DisplayMode,
+  type GameState,
+  setDisplayMode,
+  setReachReserved,
+  updateSettings,
+} from '../core';
 import type { Messages } from '../i18n';
 import { toggleFullscreen } from './fullscreen';
 import { createProjectionWindowLink, mountOperatorView } from './operatorView';
@@ -78,6 +85,7 @@ export function mountSingleView(
     saveGame(services, next);
     syncState();
     updateStatus();
+    updateDisplayButton();
   };
   const controller = createSessionDrawController(services, {
     getState: () => gameState,
@@ -96,6 +104,13 @@ export function mountSingleView(
   drawButton.className = 'single-toolbar-button';
   drawButton.textContent = messages.singleDraw;
 
+  // The display button switches the screen between the draw effect and the full-screen number
+  // board (#76), like the operator window's own display button. Its label is the view it switches
+  // to, set by `updateDisplayButton`.
+  const displayButton = document.createElement('button');
+  displayButton.type = 'button';
+  displayButton.className = 'single-toolbar-button';
+
   const backButton = document.createElement('button');
   backButton.type = 'button';
   backButton.className = 'single-toolbar-button';
@@ -103,7 +118,7 @@ export function mountSingleView(
 
   const toolbar = document.createElement('div');
   toolbar.className = 'single-toolbar';
-  toolbar.append(drawButton, backButton, reachMark, muteMark);
+  toolbar.append(drawButton, displayButton, backButton, reachMark, muteMark);
   root.append(toolbar);
 
   // Shown when the browser blocks the projection window; outside the toolbar, so hiding the
@@ -127,12 +142,27 @@ export function mountSingleView(
   const draw = () => controller.press();
   drawButton.addEventListener('click', draw);
 
-  // The shortcut keys (#10) through the shared mapping. `display` is not registered: B does
-  // nothing here, so it changes neither the screen nor the saved display mode (#10; the board
-  // view in single-screen mode is #76).
+  /** Switches the screen between the draw effect and the full-screen number board (#76). */
+  const toggleDisplayMode = () => {
+    const mode: DisplayMode = gameState.displayMode === 'board' ? 'effect' : 'board';
+    // The window owns the state: applying it switches the screen (through the renderer's state
+    // sync) and saves the mode with the game, like the operator window's toggle.
+    applyState(setDisplayMode(gameState, mode));
+  };
+  /** The display button offers the view the operator can switch to, like the operator window's. */
+  const updateDisplayButton = () => {
+    displayButton.textContent =
+      gameState.displayMode === 'board' ? messages.showEffect : messages.showBoard;
+  };
+  displayButton.addEventListener('click', toggleDisplayMode);
+  updateDisplayButton();
+
+  // The shortcut keys (#10) through the shared mapping. B toggles the display mode (#76): the
+  // button and the key run the same toggle.
   const handleShortcut = createShortcutHandlers({
     draw,
     reach: () => applyState(setReachReserved(gameState, !gameState.reachReserved)),
+    display: toggleDisplayMode,
     mute: () => {
       const next = updateSettings(gameState, { muted: !gameState.settings.muted });
       applySoundSettings(services.sound, next.settings);
