@@ -115,6 +115,7 @@ on Windows 11, in two-window mode and single-screen mode.
 
 Coding agents and contributors follow the rules in [AGENTS.md](AGENTS.md).
 To add a draw effect, see [docs/effects.md](docs/effects.md).
+To prepare for a real event, follow the [event checklist](docs/event-checklist.md).
 
 ## License
 
