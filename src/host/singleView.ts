@@ -21,6 +21,7 @@ import {
   updateSettings,
 } from '../core';
 import type { Messages } from '../i18n';
+import { boardColorProperties } from './boardColors';
 import { toggleFullscreen } from './fullscreen';
 import { createProjectionWindowLink, mountOperatorView } from './operatorView';
 import { createWindowEffectStage } from './effectStage';
@@ -46,6 +47,12 @@ export function mountSingleView(
 ): void {
   document.title = messages.singleWindowTitle;
   root.classList.add('projection', 'single');
+  // The board's state colors, as CSS custom properties for the stylesheet, as the projection
+  // window sets them: the board shows here too (#76), and its drawn and latest states must tell
+  // apart from the rest of the pool.
+  for (const [name, value] of boardColorProperties()) {
+    root.style.setProperty(name, value);
+  }
 
   // This window is the single source of truth for the game, like the operator window. The given
   // state is the one the startup screen chose; a new game otherwise.

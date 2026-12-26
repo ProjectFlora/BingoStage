@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGameState, type GameState, setDisplayMode } from '../core';
 import { en } from '../i18n/messages/en';
+import { boardColorProperties } from './boardColors';
 import type { SessionServices } from './session';
 import { mountSingleView } from './singleView';
 
@@ -231,6 +232,13 @@ describe('mountSingleView display mode (#76)', () => {
     expect(root.dataset.displayMode).toBe('effect');
     expect(displayModeLabel()?.textContent).toBe(en.projectionDisplayMode.effect);
     expect(displayButton()?.textContent).toBe(en.showBoard);
+  });
+
+  it('sets the board state colors the stylesheet reads, as the projection window does', () => {
+    const { root } = setup();
+    for (const [name, value] of boardColorProperties()) {
+      expect(root.style.properties.get(name)).toBe(value);
+    }
   });
 
   it('switches the view, the label, and the saved mode with B, both ways', () => {
