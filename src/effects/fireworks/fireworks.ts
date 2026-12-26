@@ -110,11 +110,14 @@ export interface FireworksSystem {
    * Advance the world by `dt` seconds: the bounded parts (the suspense, the
    * small rockets, sparks, flashes) in steps past a catch-up cap advance only
    * the cap, and every climbing shell advances by `shellElapsed` (the frame's
-   * elapsed time by default, and never more than `dt`), so its burst keeps
-   * the wall-clock schedule of the boom and the result. The caller passes a
-   * smaller `shellElapsed` when part of the frame's time is before the
-   * shell's scheduled launch, so the climb excludes the time the shell has
-   * not flown yet. Burst and cull as their time comes.
+   * elapsed time by default), on the wall-clock schedule of the boom and the
+   * result and never limited by `dt` or the cap: the first frame after a
+   * canvas that initialized without frames carries `dt` 0, yet its launch
+   * timer has already started the climb, so the shell counts the time since
+   * the scheduled launch. The caller passes a smaller `shellElapsed` when
+   * part of the frame's time is before the shell's scheduled launch, so the
+   * climb excludes the time the shell has not flown yet. Burst and cull as
+   * their time comes.
    */
   update(dt: number, shellElapsed?: number): void;
   /** Draw the flashes, the spark streaks, and the rocket heads with the 2D context, in CSS pixels. */
@@ -462,16 +465,18 @@ export function createFireworksSystem(deps: FireworksSystemDeps): FireworksSyste
       // the result glow, and the settle are timers and the burst has to stay on
       // their schedule. A caller reporting time that spans the shell's launch
       // passes the time past the launch as `shellElapsed`, so the shell does
-      // not climb time it has not flown.
+      // not climb time it has not flown. The shells advance even when the
+      // bounded parts have nothing to do: the first frame after a canvas that
+      // initialized without frames carries `dt` 0, yet the launch timer has
+      // already started the climb, and the burst keeps the boom's moment.
       const elapsed = Math.max(0, dt);
       const total = Math.min(elapsed, MAX_CATCH_UP_S);
-      if (total <= 0) {
-        return;
-      }
-      const steps = Math.ceil(total / MAX_STEP_S);
-      const step = total / steps;
-      for (let i = 0; i < steps; i++) {
-        advance(step);
+      if (total > 0) {
+        const steps = Math.ceil(total / MAX_STEP_S);
+        const step = total / steps;
+        for (let i = 0; i < steps; i++) {
+          advance(step);
+        }
       }
       advanceShells(shellElapsed === undefined ? elapsed : Math.max(0, shellElapsed), total);
     },

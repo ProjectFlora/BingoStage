@@ -203,14 +203,20 @@ export function createFireworksEffect(deps: FireworksEffectDeps = DEFAULT_DEPS):
         // gap spanning the launch carries time before it, and charging the
         // shell the full gap would burst it before the boom. A launch whose
         // timer fired after a frame already passed the scheduled moment is
-        // picked up here at its elapsed position.
+        // picked up here at its elapsed position. With no frame before this
+        // one — the canvas initialized while the shell was already climbing —
+        // the climb counts from the scheduled launch, not from this frame's
+        // time: the launch timer started the shell at age zero then, and the
+        // boom is on the wall clock, so the first update must not restart the
+        // climb here.
         let shellElapsed: number | undefined;
         if (shellLaunchAtMs !== null) {
           if (!shellLaunched && time >= shellLaunchAtMs) {
             launchShellOnce((time - shellLaunchAtMs) / 1000);
             shellElapsed = 0;
           } else {
-            shellElapsed = Math.max(0, time - Math.max(prev ?? time, shellLaunchAtMs)) / 1000;
+            shellElapsed =
+              Math.max(0, time - Math.max(prev ?? shellLaunchAtMs, shellLaunchAtMs)) / 1000;
           }
         }
         lastFrameAt = time;

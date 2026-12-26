@@ -459,6 +459,96 @@ describe('fireworksEffect', () => {
     expect(state.settled).toBe(true);
   });
 
+  it('counts the climb from the scheduled launch on the first frame after a hidden-start sizing', async () => {
+    const { timers, frames, container, effect } = setup(false, true);
+    effect.start();
+    // The projection view shows the container after start() returned: the
+    // sizing probe initializes the canvas at 0 ms while the suspense runs,
+    // and no frame runs again until the stop's shell launch is behind.
+    container.clientWidth = 800;
+    container.clientHeight = 600;
+    frames.run(0);
+    // Frames stay paused: the stop at 800 ms schedules the launch for
+    // 920 ms, and the launch timer fires with no frame in between, starting
+    // the shell at age zero on the wall-clock schedule.
+    timers.advance(800);
+    const state = stop(effect, G47);
+    timers.advance(FIREWORKS_SHELL_DELAY_MS);
+    // The first frame after the resume lands 500 ms into the climb. It counts
+    // the time since the scheduled launch instead of restarting the climb at
+    // the frame's own time: the boom's moment is on the wall clock, and the
+    // 90-unit flash belongs there.
+    const canvas = container.find('fireworks-canvas');
+    const SHELL_FLASH = 90;
+    const boomAt = 800 + FIREWORKS_BURST_MS; // 1820 ms
+    let burstAt: number | null = null;
+    let time = 1420;
+    frames.run(time);
+    if (canvas.context.gradientRadii.includes(SHELL_FLASH)) {
+      burstAt = time;
+    }
+    while (time < boomAt) {
+      time += 100;
+      timers.advance(100);
+      frames.run(time);
+      if (burstAt === null && canvas.context.gradientRadii.includes(SHELL_FLASH)) {
+        burstAt = time;
+      }
+    }
+    // The first flash lands exactly on the boom's moment. With the climb
+    // restarted at the first frame it would appear at 2320 ms, 500 ms late.
+    expect(burstAt).toBe(boomAt);
+
+    // The timeline still completes: the settle, scheduled on the timer clock
+    // at the stop (800 ms) plus FIREWORKS_STOP_MS, resolves the stop.
+    while (timers.nowMs() < 800 + FIREWORKS_STOP_MS) {
+      timers.advance(100);
+      time += 100;
+      frames.run(time);
+    }
+    await flush();
+    expect(state.settled).toBe(true);
+  });
+
+  it('counts the climb from the scheduled launch on the first frame when the canvas sized at start', async () => {
+    const { timers, frames, container, effect } = setup();
+    effect.start();
+    // The container is visible: start() sized the canvas synchronously and
+    // began the suspense, but no frame ran yet, so the first frame carries
+    // no previous time to charge.
+    timers.advance(800);
+    const state = stop(effect, G47);
+    timers.advance(FIREWORKS_SHELL_DELAY_MS); // the launch timer fires at 920 ms
+    const canvas = container.find('fireworks-canvas');
+    const boomAt = 800 + FIREWORKS_BURST_MS; // 1820 ms
+    let burstAt: number | null = null;
+    let time = 1420;
+    frames.run(time);
+    if (canvas.context.gradientRadii.includes(90)) {
+      burstAt = time;
+    }
+    while (time < boomAt) {
+      time += 100;
+      timers.advance(100);
+      frames.run(time);
+      if (burstAt === null && canvas.context.gradientRadii.includes(90)) {
+        burstAt = time;
+      }
+    }
+    // The first flash lands exactly on the boom's moment, as in the
+    // hidden-start sequence above.
+    expect(burstAt).toBe(boomAt);
+
+    // The timeline still completes: the settle resolves the stop.
+    while (timers.nowMs() < 800 + FIREWORKS_STOP_MS) {
+      timers.advance(100);
+      time += 100;
+      frames.run(time);
+    }
+    await flush();
+    expect(state.settled).toBe(true);
+  });
+
   it('preserves the stop phase when the canvas initializes after the stop', async () => {
     const { timers, frames, container, effect } = setup(false, true);
     effect.start();

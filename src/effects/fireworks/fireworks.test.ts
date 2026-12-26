@@ -310,6 +310,21 @@ describe('the frame steps', () => {
     expect(system.climbing).toBe(false);
     expect(system.live).toBeGreaterThan(0);
   });
+
+  it('advances the climbing shell on a zero-dt update', () => {
+    const system = setup();
+    system.launchShell();
+    // The first frame after a canvas that initialized without frames: dt is 0,
+    // there is no previous frame to charge, but the launch timer already
+    // started the climb at its scheduled moment, so the shell counts the time
+    // since the launch instead of waiting for a frame with a dt to climb on.
+    system.update(0, 0.5);
+    expect(system.climbing).toBe(true);
+    system.update(0, 0.45);
+    // 0.95 s of climb past the 0.9 s rise: the shell burst, on its schedule.
+    expect(system.climbing).toBe(false);
+    expect(system.live).toBeGreaterThan(0);
+  });
 });
 
 describe('the particle cap', () => {
