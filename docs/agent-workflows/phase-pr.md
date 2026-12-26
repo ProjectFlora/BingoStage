@@ -73,7 +73,7 @@ Where to report:
 
 There are two reviewers, and they arrive at different times.
 - **Copilot**: reviews automatically when the PR is created (usually within a few minutes)
-- **Orca Bot**: the current rotation visits each repository every three hours. Check the actual next scheduled run for BingoStage
+- **Orca Bot**: check the current review schedule for BingoStage to find its next run. If you cannot determine the next run, follow the rules for your mode below
   - It posts from the same account as the agent and me (`saitomarch`). Identify its posts by the `<!-- orca-bot -->` marker (see "Post Markers" in [common-rules.md](common-rules.md))
 
 How the two reviewers interact:
@@ -89,7 +89,7 @@ How the two reviewers interact:
 
 ### Re-review (after pushing)
 - Copilot: if no re-review of the latest SHA arrives automatically, re-request it
-- Orca Bot: apply the same rotation and targeted review rules to the new head
+- Orca Bot: check the next scheduled review again and apply the same targeted review rules to the new head
 
 ### Waiting in scheduled mode
 - Handle available CI and feedback now. If step 7 is still blocked, hand off with `agent-in-progress` without waiting (use `--waited` only for a wait-only run)
