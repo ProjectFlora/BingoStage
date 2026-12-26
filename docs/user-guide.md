@@ -1,0 +1,206 @@
+# BingoStage User Guide
+
+BingoStage is a bingo caller for parties and events. The organizer runs the
+game from a laptop (the **operator window**), and the audience watches each
+draw as an animation on the projector (the **projection window**). The game
+uses the numbers 1 through 75 and works fully offline once it has been opened
+online once.
+
+[日本語のユーザーガイドはこちら](user-guide.ja.md)
+
+## Overview
+
+- **Two windows**: the operator window has every control; the projection
+  window only shows the current effect, the number board, and the drawn
+  numbers. You can also run everything in one window with
+  **single-screen mode**.
+- **Fair draws**: no number repeats, and the animation never decides the
+  number — it only presents the number the game has already drawn.
+- **Offline**: the app caches itself on the first online visit, so a full
+  game runs with no network at the venue.
+- **Saved automatically**: the game is saved after every draw. If a window is
+  closed by accident, you can resume where you left off.
+- **Language**: the interface follows the browser's language (English or
+  Japanese). See [Language](#language).
+
+## Before the event
+
+1. **Open the app** at <https://projectflora.github.io/BingoStage/>. As a
+   backup, a local build works the same way: run `npm run build` and then
+   `npm run preview` (see the [README](../README.md)).
+2. **Visit it online once, in the browser profile you will use at the
+   venue.** The first online visit downloads the app for offline use. A
+   private or incognito window forgets it when closed.
+3. **Allow pop-ups for the site.** The projection window opens as a pop-up;
+   if the browser blocks it, the app tells you to allow pop-ups and try again.
+4. **Connect the projector** to the laptop as an extended display.
+5. **Start the game** with the **Start** button. Pressing it also unlocks
+   sound and fullscreen, because browsers require one deliberate click first.
+6. **Open the projection window** with the **Open projection window** button,
+   move it onto the projector, and press **F** to make it fullscreen.
+7. With only one screen available, use **single-screen mode** instead
+   (the **Single-screen mode** button, or **Start in single-screen mode** on
+   the startup screen).
+
+## Running the game
+
+### The startup screen
+
+- **Resume** continues a saved game and shows its progress (round, last
+  number, save time).
+- **Start new** discards the saved game and starts a fresh one.
+- **Start** begins a new game when none is saved.
+- **Start in single-screen mode** (always shown) runs the game in the
+  one-window layout: it continues the saved game when there is one, and
+  starts a new game otherwise.
+
+### Drawing numbers
+
+- Press **Space** or click **Draw** to start a draw. The effect spins while
+  you build suspense — wait as long as the room needs.
+- Press **Space** again (or click **Stop**) on cue. The effect then lands on
+  the number and reveals it. If the **Minimum spin time** setting has not
+  elapsed yet, the effect keeps spinning until it has.
+- The status line shows **Waiting**, **Spinning**, or **Revealing**, and the
+  projection window shows the round and how many numbers are left.
+- When every number has been drawn, the game tells you so and no further
+  draws are possible.
+
+### The number board and history
+
+- **B** (or the **Show number board** button) switches the projection window
+  to the number board, which marks every number as drawn or latest.
+  **Show draw effect** switches back. In single-screen mode the board is not
+  available.
+- The operator window keeps a **History** table: round, number, effect, and
+  time of every draw, including whether it was normal, a milestone, or a
+  reserved reach.
+
+### Other controls
+
+- **Start new game** asks for confirmation, then clears the drawn numbers and
+  starts over.
+- **Undo** is disabled: undoing a draw is planned for a later version.
+- **M** toggles mute at any time.
+
+## Effect settings
+
+Open them with the **Settings** button in the operator window.
+
+- **Effect mode**: **Fixed** always plays the effect you pick; **Random**
+  picks an effect each round from the ones you check, and with two or more
+  checked it never plays the same effect in two rounds in a row.
+- **Effect** (fixed mode): choose the effect. Some effects show a short
+  description — for example, Countdown reveals the result about 3 seconds
+  after you stop.
+- **Effects to pick at random** (random mode): check the effects each round
+  may use.
+- **Use a milestone effect**: turn this on to play a special effect every
+  **Milestone interval** rounds (every 5, 10, or 25 rounds), chosen with
+  **Milestone effect**.
+- **Reach effect**: the effect played on a round where you reserved a reach
+  (see below).
+- **Volume** and **Mute**: set the sound level, or silence the app.
+- **Minimum spin time (seconds)**: how long an effect must spin before a stop
+  takes effect. It paces the draws; a stop requested earlier waits.
+
+Available effects: Simple, Slot, Lottery drum, Card flip, Roulette, Number
+shuffle, Split-flap display, Kusudama, Countdown, Fireworks.
+
+## Reach reservation
+
+In bingo, a player who is one number away from a win calls "reach". BingoStage
+lets you reserve a special effect for the round right after:
+
+- Press **R** or click **Reserve reach effect** to reserve it for the next
+  round. The operator window shows that the reach effect is reserved, and the
+  next draw plays your chosen **Reach effect**.
+- Press **R** again or click **Cancel reach effect** to give the reservation
+  up.
+- The history marks the draw with the reason **Reach**, and in
+  single-screen mode a small dot in the toolbar shows the reservation is on
+  (without spelling it out to the audience).
+
+## Recovering from problems
+
+- **"The browser blocked the projection window."** Allow pop-ups for the
+  site, then press **Open projection window** again.
+- **The projection window was closed, or says "Not connected".** Open it
+  again from the operator window. It restores the current display on its own;
+  the game state is never in the projection window.
+- **The projection window says "Open this window from the operator
+  window."** It was opened directly (for example from a bookmark) instead of
+  from the operator window. Close it and use the button.
+- **The app does not work offline.** The first visit must happen online, in
+  the same browser profile you use at the venue (private windows discard the
+  cache). The app needs `https://` (or `localhost`); opening the build files
+  directly from disk (`file://`) does not work — serve the folder or use the
+  deployed URL.
+- **No sound.** Sound is unlocked by the **Start** button, so start the game
+  from there; check **Mute** (**M**), the **Volume** slider, and the system
+  volume.
+- **"The game could not be saved."** You can keep playing, but the game
+  cannot be resumed after closing the window. Free up browser storage or
+  check the browser's site-data settings, and start a new game if needed.
+- **"The saved game could not be read."** Start a new game; a copy of the
+  unreadable data is kept.
+- **A shortcut does nothing.** Shortcuts are ignored while the focus is in a
+  text field, and browser combinations such as Ctrl/Cmd+R belong to the
+  browser. Click outside fields and try again.
+- **The projection window will not go fullscreen.** Press **F** while the
+  projection window itself is focused: fullscreen needs a key press in the
+  window that becomes fullscreen.
+
+## Control reference
+
+Every control in the app. Shortcuts work unless the focus is in a text field.
+
+| Control | Where | What it does |
+| --- | --- | --- |
+| **Resume** | Startup screen | Continues the saved game |
+| **Start new** | Startup screen | Discards the saved game, starts a new one |
+| **Start** | Startup screen | Starts a new game; unlocks sound and fullscreen |
+| **Start in single-screen mode** | Startup screen | Runs the game in the one-window layout; continues the saved game when there is one |
+| **Space** | Keyboard | Starts a draw, or stops it on cue |
+| **Draw** / **Stop** | Operator, single-screen | The same action as Space |
+| **R** | Keyboard | Reserves, then cancels, the reach effect for the next round |
+| **Reserve reach effect** / **Cancel reach effect** | Operator | The same action as R |
+| **B** | Keyboard | Shows the number board, then the effect again (not in single-screen mode) |
+| **Show number board** / **Show draw effect** | Operator | The same action as B |
+| **M** | Keyboard | Toggles mute |
+| **Mute** | Settings | The same switch as M |
+| **Volume** | Settings | Sound level slider |
+| **F** | Keyboard (projection window) | Fullscreens the projection window |
+| **Open projection window** | Operator | Opens (or focuses) the projection window |
+| Projection status | Operator | Shows connected, not connected, or the blocked pop-up notice |
+| Draw status, next effect | Operator | Shows Waiting / Spinning / Revealing and the next round's effect |
+| Projection preview | Operator | A small live mirror of the projection window |
+| **Single-screen mode** | Operator | Switches this window to the one-window layout |
+| **Settings** | Operator | Shows or hides the effect settings |
+| **Effect mode** (Fixed / Random) | Settings | Always the chosen effect, or a random pick each round |
+| **Effect** | Settings | The fixed effect, with its description |
+| **Effects to pick at random** | Settings | Checkboxes for random mode |
+| **Use a milestone effect** | Settings | Turns milestone rounds on |
+| **Milestone interval** | Settings | Every 5, 10, or 25 rounds |
+| **Milestone effect** | Settings | The effect milestone rounds play |
+| **Reach effect** | Settings | The effect a reserved reach round plays |
+| **Minimum spin time (seconds)** | Settings | How long an effect must spin before a stop takes effect |
+| **Start new game** | Operator | Asks for confirmation, then clears the numbers and starts over |
+| **Undo** | Operator | Disabled; planned for a later version |
+| History | Operator | Round, number, effect, and time of every draw |
+| **Draw** | Single-screen toolbar | Starts or stops the draw |
+| **Back to two screens** | Single-screen toolbar | Returns to the two-window layout |
+| Toolbar marks | Single-screen | A dot while a reach is reserved; a **Muted** badge while muted |
+| Display only | Projection window | Effect, number board, round and remaining count, recent numbers |
+
+The single-screen toolbar hides after a moment without input and reappears on
+mouse movement.
+
+## Language
+
+The interface language follows the browser's preferred language: English or
+Japanese. The app has no in-app language switcher — to change the
+interface language, move the target language to the top of the browser's
+language settings (for example, in Chrome: Settings → Languages) and reload
+the app. This guide is available in
+[English](user-guide.md) and [日本語](user-guide.ja.md).
