@@ -7,6 +7,9 @@ The organizer runs the game from a laptop. The audience watches the number
 appear on the projector with an animated effect: a slot machine, a lottery
 drum, a kusudama, fireworks, and more.
 
+Operator guides: [English](docs/user-guide.md) ·
+[日本語](docs/user-guide.ja.md).
+
 ## Status
 
 In development, not usable yet: the repository has no application code so
