@@ -31,14 +31,20 @@ online once.
 2. **Visit it online once, in the browser profile you will use at the
    venue.** The first online visit downloads the app for offline use. A
    private or incognito window forgets it when closed.
-3. **Allow pop-ups for the site.** The projection window opens as a pop-up;
+3. **Verify it works offline.** While you still have a reliable connection,
+   disconnect from the network, reopen the URL in that browser profile, and
+   confirm that the game and the projection window load in the layout you
+   plan to use. The offline download keeps running in the background after
+   the first visit, and if any single part of it fails the whole download is
+   rejected — this check catches that before the event, not at the venue.
+4. **Allow pop-ups for the site.** The projection window opens as a pop-up;
    if the browser blocks it, the app tells you to allow pop-ups and try again.
-4. **Connect the projector** to the laptop as an extended display.
-5. **Start the game** with the **Start** button. Pressing it also unlocks
+5. **Connect the projector** to the laptop as an extended display.
+6. **Start the game** with the **Start** button. Pressing it also unlocks
    sound and fullscreen, because browsers require one deliberate click first.
-6. **Open the projection window** with the **Open projection window** button,
+7. **Open the projection window** with the **Open projection window** button,
    move it onto the projector, and press **F** to make it fullscreen.
-7. With only one screen available, use **single-screen mode** instead
+8. With only one screen available, use **single-screen mode** instead
    (the **Single-screen mode** button, or **Start in single-screen mode** on
    the startup screen).
 
@@ -146,9 +152,14 @@ lets you reserve a special effect for the round right after:
 - **No sound.** Sound is unlocked by the **Start** button, so start the game
   from there; check **Mute** (**M**), the **Volume** slider, and the system
   volume.
-- **"The game could not be saved."** You can keep playing, but the game
-  cannot be resumed after closing the window. Free up browser storage or
-  check the browser's site-data settings, and start a new game if needed.
+- **"The game could not be saved."** You can keep playing, but a failed save
+  leaves the previous save in place. After closing the window, **Resume** can
+  then offer that older round: the draws since the last successful save are
+  missing, and numbers already called can come up again. Keep the current
+  window open while the problem persists. If you close the window and resume
+  anyway, compare the resumed round with the numbers already called before
+  continuing. Free up browser storage or check the browser's site-data
+  settings, and start a new game if needed.
 - **"The saved game could not be read."** A copy of the unreadable data is
   kept only when the separate notice **"A copy of the data was kept."**
   appears. Without that notice, the unreadable data is still in the
