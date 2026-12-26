@@ -110,10 +110,18 @@ const FILE_NAMES = [
   'beep-high.wav',
   'applause.wav',
   'flap.wav',
+  'distant-pops.wav',
+  'whistle.wav',
+  'boom.wav',
 ] as const;
 
 /** The files the host repeats as a loop cue: their boundary cannot click. */
-const LOOP_FILE_NAMES = ['drum-roll.wav', 'heartbeat.wav', 'murmur.wav'] as const;
+const LOOP_FILE_NAMES = [
+  'drum-roll.wav',
+  'heartbeat.wav',
+  'murmur.wav',
+  'distant-pops.wav',
+] as const;
 
 describe('BUNDLED_SOUNDS', () => {
   it('registers the bundled sounds with URLs', () => {
@@ -121,7 +129,9 @@ describe('BUNDLED_SOUNDS', () => {
       'applause',
       'beep',
       'beep-high',
+      'boom',
       'chime',
+      'distant-pops',
       'drum-roll',
       'flap',
       'flip',
@@ -130,6 +140,7 @@ describe('BUNDLED_SOUNDS', () => {
       'pop',
       'stop',
       'tick',
+      'whistle',
       'whoosh',
     ]);
     for (const url of Object.values(BUNDLED_SOUNDS)) {

@@ -24,6 +24,9 @@ import beepUrl from '../../assets/sounds/beep.wav?url';
 import beepHighUrl from '../../assets/sounds/beep-high.wav?url';
 import applauseUrl from '../../assets/sounds/applause.wav?url';
 import flapUrl from '../../assets/sounds/flap.wav?url';
+import distantPopsUrl from '../../assets/sounds/distant-pops.wav?url';
+import whistleUrl from '../../assets/sounds/whistle.wav?url';
+import boomUrl from '../../assets/sounds/boom.wav?url';
 
 /** Sound URLs by sound id. Only URLs of bundled assets belong here. */
 export type SoundRegistry = Readonly<Record<string, string>>;
@@ -45,6 +48,9 @@ export type SoundRegistry = Readonly<Record<string, string>>;
  * - `beep-high`: the Countdown effect's high tone at the result
  * - `flap`: the Split-flap display effect's stop clacks, a dry flap clack
  * - `applause`: the Kusudama effect's reveal cue, a swell of applause
+ * - `distant-pops`: the Fireworks effect's loop cue, distant firework pops over a night bed
+ * - `whistle`: the Fireworks effect's stop cue, the large shell's launch whistle
+ * - `boom`: the Fireworks effect's stop cue, the shell's burst
  */
 export const BUNDLED_SOUNDS: SoundRegistry = Object.freeze({
   'drum-roll': drumRollUrl,
@@ -60,4 +66,7 @@ export const BUNDLED_SOUNDS: SoundRegistry = Object.freeze({
   'beep-high': beepHighUrl,
   applause: applauseUrl,
   flap: flapUrl,
+  'distant-pops': distantPopsUrl,
+  whistle: whistleUrl,
+  boom: boomUrl,
 });

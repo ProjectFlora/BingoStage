@@ -13,6 +13,7 @@ import { splitFlapEffect } from './splitFlap/splitFlapEffect';
 import { simpleEffect } from './simple/simpleEffect';
 import { shuffleEffect } from './shuffle/shuffleEffect';
 import { slotEffect } from './slot/slotEffect';
+import { fireworksEffect } from './fireworks/fireworksEffect';
 import type { EffectDefinition } from './types';
 
 export const EFFECTS: readonly EffectDefinition[] = Object.freeze([
@@ -24,6 +25,7 @@ export const EFFECTS: readonly EffectDefinition[] = Object.freeze([
   rouletteEffect,
   countdownEffect,
   splitFlapEffect,
+  fireworksEffect,
 ]);
 
 /** The registered effect with the given id, or `undefined` if none is registered. */

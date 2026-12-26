@@ -561,6 +561,144 @@ def generate_applause() -> list[float]:
     return samples
 
 
+def generate_distant_pops() -> list[float]:
+    """Distant firework pops for the Fireworks loop cue (#26): a quiet night bed
+    under a handful of muffled pops.
+
+    Each pop is a low-passed noise burst with a fast attack plus a low sine
+    thump whose pitch drops slightly, like a firework bursting far away. The
+    bed carries enough level, and the attacks enough softness, that the file's
+    crest factor stays inside the loudness targets. The pops sit away from both
+    file edges, so the loop boundary falls in bed only, like the heartbeat's
+    beat gap; the bed is the loopable filtered noise from ``loopable_bed``, so
+    the wrap-around step stays within the interior steps.
+    """
+    rng = random.Random(2908)
+    seconds = 5.0
+    count = duration_samples(seconds)
+    bed = loopable_bed(count, rng, 380.0, 45.0, fade=duration_samples(1.5))
+    samples = [0.18 * value for value in bed]
+
+    attack = duration_samples(0.004)
+    for _ in range(14):
+        # Pops stay at least 0.4 s from the edges: their longest tail is 0.12 s.
+        t = rng.uniform(0.4, seconds - 0.5)
+        start = int(t * SAMPLE_RATE)
+        # The muffled burst: dark noise with a fast attack and a short decay.
+        burst_length = duration_samples(0.05)
+        burst = band_limited_noise(burst_length, rng, 500.0, 60.0)
+        burst_decay = 0.016
+        amplitude = rng.uniform(0.2, 0.34)
+        for j in range(burst_length):
+            index = start + j
+            if index >= count:
+                break
+            tt = j / SAMPLE_RATE
+            envelope = math.exp(-tt / burst_decay)
+            if j < attack:
+                envelope *= j / attack
+            samples[index] += amplitude * burst[j] * envelope
+        # The thump under the burst: a low sine dropping as it decays.
+        thump_length = duration_samples(0.12)
+        hz = rng.uniform(65.0, 105.0)
+        thump_decay = 0.045
+        phase = 0.0
+        for j in range(thump_length):
+            index = start + j
+            if index >= count:
+                break
+            tt = j / SAMPLE_RATE
+            frequency = hz * (1.0 - 0.25 * min(1.0, tt / 0.05))
+            phase += 2.0 * math.pi * frequency / SAMPLE_RATE
+            envelope = math.exp(-tt / thump_decay)
+            if j < attack:
+                envelope *= j / attack
+            samples[index] += 0.8 * amplitude * math.sin(phase) * envelope
+    return samples
+
+
+def generate_whistle() -> list[float]:
+    """A rocket whistle for the Fireworks stop cue (#26): a rising whine with a
+    breathy noise edge.
+
+    The tone climbs from 650 Hz to 1450 Hz over the first 0.5 s and eases back
+    down, with a slight vibrato; band-passed noise gives it the breath of a real
+    whistle. The envelope decays exponentially through the end of the file, so
+    the file ends with signal and the whole-file RMS stays measurable.
+    """
+    rng = random.Random(2909)
+    seconds = 0.85
+    count = duration_samples(seconds)
+    noise = band_limited_noise(count, rng, 4200.0, 950.0)
+    start_hz = 650.0
+    peak_hz = 1450.0
+    rise_seconds = 0.5
+    attack_samples = duration_samples(0.004)
+    decay = 0.3
+    samples = []
+    phase = 0.0
+    for i in range(count):
+        t = i / SAMPLE_RATE
+        if t < rise_seconds:
+            frequency = start_hz + (peak_hz - start_hz) * (t / rise_seconds)
+        else:
+            frequency = peak_hz - 260.0 * ((t - rise_seconds) / (seconds - rise_seconds))
+        frequency *= 1.0 + 0.012 * math.sin(2.0 * math.pi * 26.0 * t)
+        phase += 2.0 * math.pi * frequency / SAMPLE_RATE
+        tone = math.sin(phase) + 0.35 * noise[i]
+        envelope = math.exp(-t / decay)
+        if i < attack_samples:
+            envelope *= i / attack_samples
+        samples.append(tone * envelope * 0.55)
+    return samples
+
+
+def generate_boom() -> list[float]:
+    """An explosion for the Fireworks stop cue (#26): a low pitch-drop thump under
+    a noise burst.
+
+    The thump's pitch drops from 95 Hz to 38 Hz as it decays, like a firework
+    burst heard across the room; the noise burst carries the crack. A quiet
+    noise bed runs under the whole file, so the file starts and ends with signal
+    (the edge-silence criterion) and the whole-file RMS stays measurable.
+    """
+    rng = random.Random(2910)
+    seconds = 1.2
+    count = duration_samples(seconds)
+    bed = band_limited_noise(count, rng, 900.0, 120.0)
+    samples = [0.035 * value for value in bed]
+
+    # The crack: bright-ish noise with a fast attack and a short decay.
+    burst_length = duration_samples(0.4)
+    burst = band_limited_noise(burst_length, rng, 2600.0, 250.0)
+    attack = duration_samples(0.003)
+    burst_decay = 0.1
+    for j in range(burst_length):
+        tt = j / SAMPLE_RATE
+        envelope = math.exp(-tt / burst_decay)
+        if j < attack:
+            envelope *= j / attack
+        samples[j] += 0.9 * burst[j] * envelope
+
+    # The thump: a low sine dropping from 95 Hz to 38 Hz as it decays.
+    thump_length = duration_samples(0.5)
+    start_hz = 95.0
+    end_hz = 38.0
+    drop_seconds = 0.16
+    decay = 0.24
+    thump_attack = duration_samples(0.004)
+    phase = 0.0
+    for j in range(thump_length):
+        tt = j / SAMPLE_RATE
+        frequency = end_hz + (start_hz - end_hz) * max(0.0, 1.0 - tt / drop_seconds)
+        phase += 2.0 * math.pi * frequency / SAMPLE_RATE
+        envelope = math.exp(-tt / decay)
+        if j < thump_attack:
+            envelope *= j / thump_attack
+        samples[j] += 0.85 * math.sin(phase) * envelope
+    return samples
+
+
 def loop_boundary_ok(samples: list[float]) -> bool:
     """The wrap-around step must not exceed the largest interior step."""
     boundary_step = abs(samples[0] - samples[-1])
@@ -613,6 +751,9 @@ def main() -> int:
         ("beep-high.wav", generate_beep_high(), False),
         ("applause.wav", generate_applause(), False),
         ("flap.wav", generate_flap(), False),
+        ("distant-pops.wav", generate_distant_pops(), True),
+        ("whistle.wav", generate_whistle(), False),
+        ("boom.wav", generate_boom(), False),
     ]
     all_ok = True
     print(f"{'file':<16} {'seconds':>8} {'peak dBFS':>10} {'RMS dBFS':>9}  status")

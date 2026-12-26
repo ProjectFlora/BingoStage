@@ -41,6 +41,7 @@ describe('EFFECTS', () => {
       'roulette',
       'countdown',
       'split-flap',
+      'fireworks',
     ]);
     expect(new Set(ids).size).toBe(ids.length);
   });
