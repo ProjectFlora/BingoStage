@@ -311,14 +311,14 @@ body {
 }
 
 /*
- * The full-screen board: the main column gives way and each label becomes a row. The single-screen
- * window has no board, so it keeps the main column in every display mode.
+ * The full-screen board: the main column gives way and each label becomes a row. This applies to
+ * the two-window projection and to the single-screen window (#76) alike.
  */
 .projection[data-display-mode='board'] {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.projection:not(.single)[data-display-mode='board'] .projection-main {
+.projection[data-display-mode='board'] .projection-main {
   display: none;
 }
 
@@ -353,13 +353,15 @@ body {
 
 /*
  * The single-screen window has no board beside the projection (#12 fills the slot in the projection
- * window only), so the layout takes the full width instead of reserving the board column.
+ * window only), so the layout takes the full width instead of reserving the board column. In the
+ * `board` display mode the full-screen board takes the window in place of the main column (#76);
+ * in every other mode the board stays hidden.
  */
 .projection.single {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.projection.single .projection-board {
+.projection.single:not([data-display-mode='board']) .projection-board {
   display: none;
 }
 .single-toolbar {

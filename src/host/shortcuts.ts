@@ -126,9 +126,10 @@ export type ShortcutHandler = () => void;
 
 /**
  * Creates a dispatcher that runs the handler registered for an action. An action without a handler
- * does nothing, so a window leaves out the actions it does not handle: the single-screen mode
- * registers no `display` handler, so B changes neither the screen nor the saved display mode
- * (#10; the board view there is #76).
+ * does nothing, so a window leaves out the actions it does not handle: the operator window leaves
+ * out `fullscreen` (the projection window, which becomes fullscreen, handles F itself), and the
+ * projection window does not use this dispatcher at all, forwarding its keys to the operator
+ * window as `shortcut` messages instead.
  */
 export function createShortcutHandlers(
   handlers: Partial<Record<ShortcutAction, ShortcutHandler>>,
