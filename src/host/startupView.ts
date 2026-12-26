@@ -1,7 +1,7 @@
 /**
  * The startup screen (#27): the first screen of the operator and single-screen views. It shows the
  * app name and the offline note, offers to resume the saved game or start a new one, and starts a
- * session from one user gesture that unlocks audio and asks for fullscreen.
+ * session from one user gesture that unlocks audio; single-screen mode also asks for fullscreen.
  *
  * The decisions about what to show and what a choice means live in `startupScreen.ts`; this module
  * builds the DOM and wires the browser services: the game store, the sound manager, and
@@ -132,8 +132,8 @@ function requestFullscreenBestEffort(): void {
 /**
  * Mounts the startup screen with the browser services wired: the saved game is read from
  * `localStorage` through the game store, the sound manager is created and preloaded, and a start
- * choice unlocks audio, asks for fullscreen, and mounts the operator or single-screen view with
- * the chosen state.
+ * choice unlocks audio and mounts the operator view — opening the projection window its hint
+ * promises (#77) — or the single-screen view with the chosen state, asking for fullscreen.
  */
 export function mountStartupFlow(root: HTMLElement, messages: Messages, locale: Locale): void {
   const storage = getBrowserStorage();
@@ -156,9 +156,9 @@ export function mountStartupFlow(root: HTMLElement, messages: Messages, locale: 
       formatSavedAt: (savedAt) => new Date(savedAt).toLocaleString(locale),
       clearFailed,
       onStart: (choice) => {
-        // One user gesture unlocks audio and asks for fullscreen, before anything else runs.
+        // One user gesture unlocks audio, before anything else runs. The unlock does not consume
+        // the gesture's activation, so the projection pop-up (#77) still opens.
         void sound.unlock();
-        requestFullscreenBestEffort();
 
         const decision = resolveStartupChoice(choice, load);
         // A "Start new" whose discard failed leaves the old save in storage: starting anyway
@@ -173,9 +173,16 @@ export function mountStartupFlow(root: HTMLElement, messages: Messages, locale: 
         const state = decision.state ?? undefined;
         const services = { store, sound, locale };
         if (decision.mode === 'single') {
+          // Single-screen mode opens no pop-up, so its start gesture still asks for fullscreen
+          // (best effort): this window is the display.
+          requestFullscreenBestEffort();
           mountSingleView(root, messages, services, state);
         } else {
-          mountOperatorView(root, messages, services, state);
+          // #77: the screen's hint promises the projection window opens next, so open it from
+          // this gesture, while the browser still allows the pop-up. Fullscreen would consume
+          // the same gesture's activation and block the pop-up, so the two-window start does not
+          // ask for it; the projection window takes fullscreen with F (#10).
+          mountOperatorView(root, messages, services, { state, openProjectionOnMount: true });
         }
       },
     });

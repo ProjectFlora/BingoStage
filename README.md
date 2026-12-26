@@ -48,8 +48,8 @@ Planned setup at the venue:
 
 1. Connect the projector to the laptop as an extended display
 2. Open BingoStage and start (or resume) a game. The start button also
-   enables sound and fullscreen
-3. The projection window opens. Move it to the projector and press **F** to
+   enables sound and opens the projection window
+3. Move the projection window to the projector and press **F** to
    make it fullscreen
 4. Press **Space** to start a draw and **Space** again to stop it. Press
    **R** to reserve the reach effect for the next round

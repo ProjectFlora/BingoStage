@@ -112,6 +112,15 @@ export function createProjectionWindowLink(getState: () => GameState): OperatorL
   );
 }
 
+/**
+ * Opens the projection window, or focuses it when it is already open, and shows the existing
+ * notice when the browser refused the pop-up. Shared by the header button and the startup
+ * flow's auto-open (#77).
+ */
+export function openProjectionWindow(link: OperatorLink, blockedNotice: HTMLElement): void {
+  blockedNotice.hidden = link.open() !== 'blocked';
+}
+
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className = '',
@@ -156,18 +165,35 @@ function checkbox(): HTMLInputElement {
   return el;
 }
 
+/** The options of {@link mountOperatorView} beyond the window services. */
+export interface OperatorViewOptions {
+  /**
+   * The game to open with, when the caller has one, such as a game resumed from the startup
+   * screen or handed over by the single-screen mode; a new game otherwise.
+   */
+  readonly state?: GameState | undefined;
+  /** An already opened projection window link, when the caller has one. */
+  readonly existingLink?: OperatorLink;
+  /**
+   * Opens the projection window during the mount (#77): the startup screen promises the window
+   * opens next, and the mount runs inside the start gesture, while the browser still allows the
+   * pop-up. A blocked open shows the same notice as the header button.
+   */
+  readonly openProjectionOnMount?: boolean;
+}
+
 /**
  * Opens the operator window with a game: the given `state` when the caller has one, such as a
  * game resumed from the startup screen or handed over by the single-screen mode, and a new game
- * otherwise. `link` is an already opened projection window link, when the caller has one.
+ * otherwise. `existingLink` is an already opened projection window link, when the caller has one.
  */
 export function mountOperatorView(
   root: HTMLElement,
   messages: Messages,
   services: SessionServices,
-  state?: GameState,
-  existingLink?: OperatorLink,
+  options: OperatorViewOptions = {},
 ): void {
+  const { state, existingLink, openProjectionOnMount = false } = options;
   // The operator window is the single source of truth for the game.
   let gameState = state ?? createGameState();
   const getState = () => gameState;
@@ -514,7 +540,7 @@ export function mountOperatorView(
   controller.onChange(refresh);
 
   openButton.addEventListener('click', () => {
-    blocked.hidden = link.open() !== 'blocked';
+    openProjectionWindow(link, blocked);
   });
   settingsButton.addEventListener('click', () => {
     settings.hidden = !settings.hidden;
@@ -651,6 +677,11 @@ export function mountOperatorView(
   if (existingLink !== undefined) {
     // The projection window may already show another state (for example after single-screen mode).
     link.syncState();
+  }
+  if (openProjectionOnMount) {
+    // #77: the startup screen promises the projection window opens next. Open it here, still
+    // inside the start gesture; the window gets its state from its own `hello`.
+    openProjectionWindow(link, blocked);
   }
   refresh();
 }
