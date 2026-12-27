@@ -389,31 +389,64 @@ def generate_whoosh() -> list[float]:
 
 
 def generate_pop() -> list[float]:
-    """A balloon pop for the Kusudama stop cue (#24): a short bright click plus a fast rising blip.
+    """A balloon pop for the Kusudama stop cue (#24, reworked for #80): a
+    rubber snap plus a short resonant membrane decay over a soft air tail.
 
-    The blip's decay runs through the end of the file, like the stop cue's
-    sweep, so the file ends with signal and the whole-file RMS stays
-    measurable.
+    The snap is the rupture crack: a few milliseconds of bright band-passed
+    noise with a near-instant attack. The membrane is the torn rubber and the
+    air column ringing together: a fundamental whose pitch relaxes downward
+    as the tension releases, a faster overtone, and a little band-passed noise
+    for a rubbery texture instead of a pure tone. A low thump and an airy
+    noise tail run through the last sample, so the file ends with signal (the
+    edge-silence criterion) and the whole-file RMS stays measurable.
     """
     rng = random.Random(2905)
     seconds = 0.3
     count = duration_samples(seconds)
-    click_count = duration_samples(0.006)
-    click = band_limited_noise(click_count, rng, low_hz=7000.0, high_hz=800.0)
-    start_hz = 180.0
-    end_hz = 900.0
-    rise_seconds = 0.06
-    decay = 0.07
+    # The snap: the rupture crack, the loudest transient in the file.
+    snap_length = duration_samples(0.003)
+    snap_attack = duration_samples(0.0003)
+    snap = band_limited_noise(snap_length, rng, low_hz=9000.0, high_hz=1200.0)
+    snap_decay = 0.001
+    # The membrane: fundamental and overtone relax downward together as the
+    # rubber's tension releases over the first 60 ms.
+    fundamental_hz = 430.0
+    relax_depth = 0.15
+    relax_seconds = 0.06
+    membrane_decay = 0.045
+    overtone_ratio = 2.05
+    overtone_decay = 0.02
+    membrane_noise = band_limited_noise(count, rng, low_hz=4500.0, high_hz=2000.0)
+    # The body: a low thump, and an airy tail that carries the sound to the
+    # last sample.
+    thump_hz = 160.0
+    thump_decay = 0.03
+    air = band_limited_noise(count, rng, low_hz=6000.0, high_hz=1500.0)
+    air_decay = 0.11
+    attack_seconds = 0.001
+
     samples = []
-    phase = 0.0
+    membrane_phase = 0.0
+    overtone_phase = 0.0
+    thump_phase = 0.0
     for i in range(count):
         t = i / SAMPLE_RATE
         value = 0.0
-        if i < click_count:
-            value += click[i] * (1.0 - i / click_count) * 0.9
-        frequency = start_hz + (end_hz - start_hz) * min(1.0, t / rise_seconds)
-        phase += 2.0 * math.pi * frequency / SAMPLE_RATE
-        value += math.sin(phase) * math.exp(-t / decay)
+        if i < snap_length:
+            envelope = math.exp(-t / snap_decay)
+            if i < snap_attack:
+                envelope *= i / snap_attack
+            value += snap[i] * envelope * 0.9
+        attack = min(1.0, t / attack_seconds)
+        glide = 1.0 - relax_depth * min(1.0, t / relax_seconds)
+        membrane_phase += 2.0 * math.pi * fundamental_hz * glide / SAMPLE_RATE
+        overtone_phase += 2.0 * math.pi * fundamental_hz * overtone_ratio * glide / SAMPLE_RATE
+        thump_phase += 2.0 * math.pi * thump_hz / SAMPLE_RATE
+        value += 0.8 * math.sin(membrane_phase) * math.exp(-t / membrane_decay) * attack
+        value += 0.35 * math.sin(overtone_phase) * math.exp(-t / overtone_decay) * attack
+        value += 0.15 * membrane_noise[i] * math.exp(-t / membrane_decay) * attack
+        value += 0.3 * math.sin(thump_phase) * math.exp(-t / thump_decay) * attack
+        value += 0.12 * air[i] * math.exp(-t / air_decay)
         samples.append(value)
     return samples
 
@@ -518,46 +551,107 @@ def generate_flap() -> list[float]:
 
 
 def generate_applause() -> list[float]:
-    """Applause for the Kusudama reveal cue (#24): a swell of many short noise bursts.
+    """Applause for the Kusudama reveal cue (#24, reworked for #80): layered
+    crowds of varied claps over a quiet bed.
 
-    Each clap is a few tens of milliseconds of band-passed noise with a fast
-    attack and an exponential decay. Onsets cluster toward the middle of the
-    file under a swell envelope that rises over the first 0.4 s. A quiet
-    noise bed runs under the whole file, so the file starts and ends with
-    signal (the edge-silence criterion) and the whole-file RMS stays
-    measurable.
+    The main crowd is a dense stream of claps whose density swells toward the
+    middle of the file. Every clap draws its own length, bandwidth, decay,
+    amplitude, and attack from the seeded rng, so no two claps are alike and
+    individual claps stay audible instead of summing to a uniform hiss. A
+    sparser, darker back layer with a flatter density runs under it for depth,
+    as if the back of the room keeps clapping after the front thins. Each
+    clap's window is several decay constants long, so every tail dies softly
+    inside the window instead of being cut off. The overall level swells in
+    over the first 0.4 s and sustains; the claps thin toward the end and their
+    tails die into a quiet noise bed that runs under the whole file, so the
+    file fades gently to that bed and still starts and ends with signal (the
+    edge-silence criterion), with the whole-file RMS measurable.
     """
     rng = random.Random(2906)
     seconds = 2.4
     count = duration_samples(seconds)
-    bed = band_limited_noise(count, rng, low_hz=4000.0, high_hz=800.0)
-    samples = [0.05 * value for value in bed]
+    bed = band_limited_noise(count, rng, low_hz=3500.0, high_hz=450.0)
+    samples = [0.055 * value for value in bed]
 
-    clap_length = duration_samples(0.045)
-    attack = duration_samples(0.002)
-    clap_decay = 0.008
-    t = 0.02
-    while t < seconds - 0.12:
-        # Density envelope: 1.0 at the middle of the file, 0.35 at the edges.
-        center = t / seconds
-        density = 1.0 - 0.65 * abs(2.0 * center - 1.0)
-        if rng.random() < density:
-            clap = band_limited_noise(clap_length, rng, low_hz=5000.0, high_hz=1200.0)
-            amplitude = rng.uniform(0.5, 1.0)
-            # Swell: rises over the first 0.4 s, then sustains.
-            swell = min(1.0, 0.45 + 0.55 * (t / 0.4))
-            start = int(t * SAMPLE_RATE)
-            for j in range(clap_length):
-                index = start + j
-                if index >= count:
-                    break
-                if j < attack:
-                    envelope = j / attack
-                else:
-                    envelope = math.exp(-(j - attack) / SAMPLE_RATE / clap_decay)
-                samples[index] += amplitude * swell * clap[j] * envelope
-        # The next onset comes sooner where the density is higher.
-        t += rng.uniform(0.004, 0.012) / max(density, 0.3)
+    def level_at(t: float) -> float:
+        """The swell applied to every clap; the bed carries the level to the end."""
+        if t < 0.4:
+            return 0.6 + 0.4 * (t / 0.4)
+        return 1.0
+
+    def add_claps(
+        onsets: tuple[float, float],
+        density: tuple[float, float],
+        length: tuple[float, float],
+        decay_ratio: tuple[float, float],
+        band_low: tuple[float, float],
+        band_high: tuple[float, float],
+        amplitude: tuple[float, float],
+        last_onset: float,
+    ) -> None:
+        """Adds one clap layer to ``samples``.
+
+        Onsets sit on a jittered grid: the step comes from ``onsets`` and
+        shrinks where the density is higher, and a clap fires when the rng
+        beats the density. The density falls from ``density[0]`` at the file
+        middle to ``density[1]`` at the edges. Every clap draws its own length
+        (``length``), decay (``length`` divided by a factor from
+        ``decay_ratio``, so the window is several decay constants long and the
+        tail dies softly inside it), bandwidth (``band_low``/``band_high``),
+        amplitude (``amplitude``), and attack (1-2 ms). No onset starts after
+        ``last_onset``, so even the longest window ends inside the file.
+        """
+        t = rng.uniform(0.02, 0.06)
+        while t < last_onset:
+            center = t / seconds
+            level = density[0] - (density[0] - density[1]) * abs(2.0 * center - 1.0)
+            if rng.random() < level:
+                length_seconds = rng.uniform(*length)
+                length_samples = duration_samples(length_seconds)
+                decay = length_seconds / rng.uniform(*decay_ratio)
+                clap = band_limited_noise(
+                    length_samples,
+                    rng,
+                    low_hz=rng.uniform(*band_high),
+                    high_hz=rng.uniform(*band_low),
+                )
+                clap_amplitude = rng.uniform(*amplitude)
+                attack = rng.randint(duration_samples(0.001), duration_samples(0.002))
+                swell = level_at(t)
+                start = int(t * SAMPLE_RATE)
+                for j in range(length_samples):
+                    index = start + j
+                    if index >= count:
+                        break
+                    if j < attack:
+                        envelope = j / attack
+                    else:
+                        envelope = math.exp(-(j - attack) / SAMPLE_RATE / decay)
+                    samples[index] += clap_amplitude * swell * clap[j] * envelope
+            t += rng.uniform(*onsets) / max(level, 0.25)
+
+    # The main crowd: dense, bright, and swelled toward the middle of the file.
+    add_claps(
+        onsets=(0.008, 0.020),
+        density=(1.0, 0.35),
+        length=(0.035, 0.075),
+        decay_ratio=(4.0, 5.5),
+        band_low=(650.0, 1300.0),
+        band_high=(3200.0, 6800.0),
+        amplitude=(0.45, 1.0),
+        last_onset=seconds - 0.12,
+    )
+    # The back layer: sparser, darker, longer-ringing, flatter across the file.
+    add_claps(
+        onsets=(0.045, 0.110),
+        density=(0.75, 0.55),
+        length=(0.045, 0.095),
+        decay_ratio=(3.8, 5.0),
+        band_low=(300.0, 700.0),
+        band_high=(1800.0, 3000.0),
+        amplitude=(0.25, 0.55),
+        last_onset=seconds - 0.14,
+    )
     return samples
 
 
