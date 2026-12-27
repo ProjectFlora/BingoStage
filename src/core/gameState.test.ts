@@ -62,6 +62,16 @@ describe('createGameState', () => {
     });
   });
 
+  it('defaults the milestone effect to Kusudama and the other effect defaults to the reference effect', () => {
+    const { milestoneEffect, fixedEffect, reachEffect, enabledEffects, milestoneInterval } =
+      createGameState().settings;
+    expect(milestoneEffect).toBe('kusudama');
+    expect(fixedEffect).toBe('simple');
+    expect(reachEffect).toBe('simple');
+    expect(enabledEffects).toEqual(['simple']);
+    expect(milestoneInterval).toBeNull();
+  });
+
   it('merges the given settings over the defaults', () => {
     const state = createGameState({ settings: { effectMode: 'random', volume: 0.5 } });
     expect(state.settings).toEqual({ ...DEFAULT_SETTINGS, effectMode: 'random', volume: 0.5 });

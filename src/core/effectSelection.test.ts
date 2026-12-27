@@ -239,7 +239,10 @@ describe('selectEffect: priority', () => {
 describe('selectEffect: history', () => {
   it('records the selected effect and its reason when passed to recordDraw', () => {
     const state = play(
-      setReachReserved(game({ milestoneInterval: 5, reachEffect: 'kusudama' }), true),
+      setReachReserved(
+        game({ milestoneInterval: 5, reachEffect: 'kusudama', milestoneEffect: 'simple' }),
+        true,
+      ),
       5,
       unusedRandom,
     );

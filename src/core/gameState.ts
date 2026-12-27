@@ -66,7 +66,8 @@ export const DEFAULT_SETTINGS: GameSettings = Object.freeze({
   fixedEffect: DEFAULT_EFFECT,
   enabledEffects: Object.freeze([DEFAULT_EFFECT]),
   milestoneInterval: null,
-  milestoneEffect: DEFAULT_EFFECT,
+  // Kusudama is the default milestone effect by the maintainer's decision (#81, from #24 / PR #79).
+  milestoneEffect: 'kusudama',
   reachEffect: DEFAULT_EFFECT,
   minSpinMs: 2000,
   volume: 1,
