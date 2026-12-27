@@ -30,7 +30,8 @@ describe('effectChoices', () => {
   });
 
   it('always offers the default effect, even with nothing registered', () => {
-    expect(effectChoices([], createGameState().settings)).toEqual(['simple']);
+    const settings = createGameState({ settings: { milestoneEffect: 'simple' } }).settings;
+    expect(effectChoices([], settings)).toEqual(['simple']);
   });
 });
 
