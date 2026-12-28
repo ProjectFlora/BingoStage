@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { en } from '../i18n/messages/en';
+import { ja } from '../i18n/messages/ja';
 import { EFFECTS, findEffect } from './registry';
 import type { EffectDefinition } from './types';
 
@@ -45,5 +47,17 @@ describe('EFFECTS', () => {
       'fireworks',
     ]);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  // `effectName` falls back to the id, so a key that does not match an effect's id shows the raw id
+  // to the operator.
+  it.each([
+    ['en', en],
+    ['ja', ja],
+  ])('has a display name for every effect in %s', (_locale, messages) => {
+    const unnamed = EFFECTS.map((effect) => effect.id).filter(
+      (id) => messages.effectName(id) === id,
+    );
+    expect(unnamed).toEqual([]);
   });
 });

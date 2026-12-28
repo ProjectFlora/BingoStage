@@ -4,7 +4,7 @@ import type { Messages } from './en';
 const EFFECT_NAMES_JA: Readonly<Record<string, string>> = {
   simple: 'シンプル',
   slot: 'スロット',
-  drum: '抽選器',
+  'lottery-drum': '抽選器',
   card: 'カードめくり',
   roulette: 'ルーレット',
   shuffle: 'ナンバーシャッフル',

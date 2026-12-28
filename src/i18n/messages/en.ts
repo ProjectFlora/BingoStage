@@ -163,7 +163,7 @@ export interface Messages {
 const EFFECT_NAMES_EN: Readonly<Record<string, string>> = {
   simple: 'Simple',
   slot: 'Slot',
-  drum: 'Lottery drum',
+  'lottery-drum': 'Lottery drum',
   card: 'Card flip',
   roulette: 'Roulette',
   shuffle: 'Number shuffle',
