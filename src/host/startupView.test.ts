@@ -9,7 +9,7 @@ import {
 } from '../core';
 import { en } from '../i18n/messages/en';
 import { mountOperatorView } from './operatorView';
-import type { SessionServices } from './session';
+import { saveGame, saveSettings, type SessionServices } from './session';
 import { mountSingleView } from './singleView';
 import { mountStartupFlow } from './startupView';
 
@@ -284,6 +284,31 @@ describe('mountStartupFlow settings (#95)', () => {
     vi.clearAllMocks();
     start(storage, en.startupStart);
     expect(operatorSession().state?.settings).toEqual(settings);
+  });
+
+  it('keeps a settings change that only the game could store, after a reload and "Start new"', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const storage = memoryStorage();
+    createSettingsStore({ storage }).save(createGameState().settings);
+    const noSettings: KeyValueStorage = {
+      ...storage,
+      setItem: (key, value) => {
+        if (key === SETTINGS_STORAGE_KEY) {
+          throw new Error('the storage is full');
+        }
+        storage.setItem(key, value);
+      },
+    };
+    start(noSettings, en.startupStart);
+    // What both views do on a settings change.
+    const { services } = operatorSession();
+    saveSettings(services, settings);
+    expect(saveGame(services, createGameState({ settings }))).toBe(true);
+
+    vi.clearAllMocks();
+    start(storage, en.startupStartNew);
+    expect(operatorSession().state).toEqual(createGameState({ settings }));
+    expect(createSettingsStore({ storage }).load()).toEqual({ status: 'loaded', settings });
   });
 
   it('starts with the defaults when the browser storage is unavailable', () => {

@@ -31,22 +31,44 @@ export interface SessionServices {
   readonly locale: Locale;
 }
 
-/** Saves the game. Returns `false` if it could not be saved (no storage counts as a failure). */
+/** The settings stores whose last save failed, so that they may still hold older settings. */
+const outdatedSettings = new WeakSet<SettingsStore>();
+
+/**
+ * Saves the game. Returns `false` if it could not be saved (no storage counts as a failure).
+ *
+ * The next startup prefers the stored settings to those of the game. When the last save of the
+ * settings failed, the saved game holds the newer ones, so the settings are saved again, or else
+ * the older ones are removed and the game stays as the only copy (#95).
+ */
 export function saveGame(services: SessionServices, state: GameState): boolean {
-  return services.store?.save(state).ok ?? false;
+  const { store, settingsStore } = services;
+  const saved = store?.save(state).ok ?? false;
+  if (saved && settingsStore !== null && outdatedSettings.has(settingsStore)) {
+    if (settingsStore.save(state.settings).ok || settingsStore.clear()) {
+      outdatedSettings.delete(settingsStore);
+    }
+  }
+  return saved;
 }
 
 /**
  * Saves the settings for the games to come. A failure is only logged: the settings stay in effect
- * in this game, and the save of the game itself, in the same storage, reports the problem. Returns
- * `false` if they could not be saved (no storage counts as a failure).
+ * in this game, and the next successful {@link saveGame} keeps them with the game. Returns `false`
+ * if they could not be saved (no storage counts as a failure).
  */
 export function saveSettings(services: SessionServices, settings: GameSettings): boolean {
-  const saved = services.settingsStore?.save(settings).ok;
-  if (saved === false) {
-    console.warn(LOG_PREFIX, 'The settings could not be saved; a new game may not keep them.');
+  const { settingsStore } = services;
+  if (settingsStore === null) {
+    return false;
   }
-  return saved ?? false;
+  if (settingsStore.save(settings).ok) {
+    outdatedSettings.delete(settingsStore);
+    return true;
+  }
+  outdatedSettings.add(settingsStore);
+  console.warn(LOG_PREFIX, 'The settings could not be saved; a new game may not keep them.');
+  return false;
 }
 
 /**
