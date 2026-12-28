@@ -272,6 +272,13 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
     // #105: a hidden projection window runs its effect timers throttled, so `effect-settled` can
     // be very late. End the round by itself when the settle does not arrive in time, with the
     // sounds a normal settle plays; a late report for the round is ignored once it has ended.
+    // `send` can settle the round synchronously (the single-screen renderer settles a round whose
+    // effect could not play at once): the round has then already ended, and arming a timer now
+    // would leave it orphaned — it could end a later round that reuses the number, or drop the
+    // handle of that round's timer, so reset and dispose could no longer cancel it.
+    if (phase !== 'revealing' || round !== current) {
+      return;
+    }
     settleTimer = deps.setTimeout(() => {
       settleTimer = null;
       if (phase === 'revealing' && round === current) {

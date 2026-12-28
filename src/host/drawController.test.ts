@@ -727,4 +727,48 @@ describe('createDrawController settle timeout (#105)', () => {
     expect(h.controller.phase).toBe('spinning');
     expect(h.sent).toHaveLength(1);
   });
+
+  it('does not arm the timeout when send settles the round synchronously', () => {
+    // The single-screen renderer settles a round whose effect could not play right away, inside
+    // `send`, before it returns. Only the first draw's effect fails; later ones play normally.
+    let controller: ReturnType<typeof createDrawController> | null = null;
+    let failedEffect = true;
+    const h = harness({
+      settings: { minSpinMs: 0 },
+      onSend: (message) => {
+        if (message.type === 'effect-stop-request' && failedEffect) {
+          failedEffect = false;
+          controller?.settled(message.payload.round);
+        }
+      },
+    });
+    controller = h.controller;
+    h.controller.press();
+    h.controller.press();
+    // The round ended inside `send`: no timeout may be armed for it.
+    expect(h.controller.phase).toBe('waiting');
+    // A new game reuses the round numbers. Move past the old deadline before it can matter, so
+    // an orphaned timer would fire while the new game's first round is revealing.
+    h.advance(SETTLE_TIMEOUT_MS - 500);
+    h.replace(createGameState({ pool: { min: 1, max: 3 }, settings: { minSpinMs: 0 } }));
+    h.controller.reset();
+    h.controller.press();
+    h.controller.press();
+    expect(h.controller.phase).toBe('revealing');
+    // The old deadline has no effect on the new round; only its own timeout ends it.
+    h.advance(500);
+    expect(h.controller.phase).toBe('revealing');
+    h.advance(SETTLE_TIMEOUT_MS);
+    expect(h.controller.phase).toBe('waiting');
+    expect(h.cues).toEqual([
+      'loop:roll',
+      'end:roll',
+      'play:hit',
+      'play:chime',
+      'loop:roll',
+      'end:roll',
+      'play:hit',
+      'play:chime',
+    ]);
+  });
 });
