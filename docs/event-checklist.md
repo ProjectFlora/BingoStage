@@ -84,8 +84,8 @@ this checklist verifies.
 
 ## Recording results
 
-One table per tested setup. Mark each section pass or fail, and note
-anything unexpected. The results come from running the checks above on real
+One table per tested setup. Mark each section pass or fail, or partial when
+some of its items were not checked, and note anything unexpected. The results come from running the checks above on real
 hardware: at least one Windows and one macOS laptop, in Chrome or Edge, and
 in Safari or Firefox where possible. If a check ran without a projector,
 for example on an external monitor or a TV, say so in the notes.
@@ -109,10 +109,10 @@ monitor as the second screen.
 | Section | Result | Date | Tester | Notes |
 |---|---|---|---|---|
 | 1 Preparation | Pass | 2026-12-28 | Claude | The service worker cached the app, and the pop-up was not blocked |
-| 2 Venue setup: projector | Pass, no projector | 2026-12-28 | saitomarch, Claude | Projection window fullscreen on a 2560×1440 external monitor, text readable. Projector, its resolution, and the view from the back of a room not tested |
-| 3 Sound | Pass | 2026-12-28 | saitomarch | Sounds audible on the computer. Venue speakers not tested |
-| 4 Gameplay rehearsal | Pass | 2026-12-28 | Claude | 75 draws, no repeats, and every number matched on the operator window, the projection window, and the board. Minimum spin time 0.5 s. While another window covered the projection window (rounds 2–34), draws became slow: one effect took 18 s to stop, and the next draw started about a minute after it. Rounds 35–73, with the window visible, stopped within about 4 s |
-| 5 Failure and recovery drills | Pass | 2026-12-28 | saitomarch, Claude | Accidental close, projection window reload and close, and offline start in both modes. Power not checked |
+| 2 Venue setup: projector | Partial | 2026-12-28 | saitomarch, Claude | Projection window fullscreen on a 2560×1440 external monitor, text readable. Projector, its resolution, and the view from the back of a room not tested |
+| 3 Sound | Partial | 2026-12-28 | saitomarch | Sounds audible on the computer. Venue speakers not tested |
+| 4 Gameplay rehearsal | Pass | 2026-12-28 | Claude | 75 draws, no repeats, and every number matched on the operator window, the projection window, and the board. Minimum spin time 0.5 s. While another window covered the projection window (rounds 2–34), draws became slow ([#105](https://github.com/ProjectFlora/BingoStage/issues/105)): one effect took 18 s to stop, and the next draw started about a minute after it. Rounds 35–73, with the window visible, stopped within about 4 s |
+| 5 Failure and recovery drills | Partial | 2026-12-28 | saitomarch, Claude | Accidental close, projection window reload and close, and offline start in both modes passed. **Start new** on the startup screen reset the settings to the defaults ([#95](https://github.com/ProjectFlora/BingoStage/issues/95)). Power not checked |
 | 6 Single-screen fallback | Pass | 2026-12-28 | Claude | 5 draws, reach reservation, and the number board with **B** and the toolbar button |
 
 ### macOS + Safari
@@ -134,11 +134,11 @@ macOS 27.3, Chrome 159, the GitHub Pages build of `a327f0d`, with an iPad
 | Section | Result | Date | Tester | Notes |
 |---|---|---|---|---|
 | 1 Preparation | Pass | 2026-12-28 | Claude | The app cached by an earlier version was still used on the first visit; the new version took over after every BingoStage window was closed |
-| 2 Venue setup: projector | Pass, no projector | 2026-12-28 | saitomarch, Claude | Projection window fullscreen on the iPad as an extended display, text readable. Projector, its resolution, and the view from the back of a room not tested |
-| 3 Sound | Pass | 2026-12-28 | saitomarch | Sounds audible on the computer. Venue speakers not tested |
+| 2 Venue setup: projector | Partial | 2026-12-28 | saitomarch, Claude | Projection window fullscreen on the iPad as an extended display, text readable. Projector, its resolution, and the view from the back of a room not tested |
+| 3 Sound | Partial | 2026-12-28 | saitomarch | Sounds audible on the computer. Venue speakers not tested |
 | 4 Gameplay rehearsal | Pass | 2026-12-28 | saitomarch, Claude | 75 draws, no repeats, and every number matched on the operator window, the projection window, and the board. Minimum spin time 0.5 s. Rounds 42–75 on the iPad, animations smooth |
-| 5 Failure and recovery drills | Pass | 2026-12-28 | saitomarch, Claude | Accidental close, projection window reload and close, and offline start in both modes. Power not checked |
-| 6 Single-screen fallback | Pass | 2026-12-28 | Claude | 10 draws, reach reservation, milestone effect, and the number board with **B** and the toolbar button. After Fireworks, switching from the board back to the effect hides the number for about 1.4 s |
+| 5 Failure and recovery drills | Partial | 2026-12-28 | saitomarch, Claude | Accidental close, projection window reload and close, and offline start in both modes passed. Power not checked |
+| 6 Single-screen fallback | Pass | 2026-12-28 | Claude | 10 draws, reach reservation, milestone effect, and the number board with **B** and the toolbar button. After Fireworks, switching from the board back to the effect hides the number for about 1.4 s ([#106](https://github.com/ProjectFlora/BingoStage/issues/106)) |
 
 ### macOS + Firefox
 
