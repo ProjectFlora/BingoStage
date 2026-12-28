@@ -161,6 +161,7 @@ describe('parseMessage to the projection window', () => {
     ],
     ['effect-stop-request with a string round', envelope('effect-stop-request', { round: '1' })],
     ['display-mode with an unknown mode', envelope('display-mode', { mode: 'fullscreen' })],
+    ['a visibility report', envelope('visibility', { hidden: true })],
     ['an unknown type', envelope('reload', {})],
     ['an operator-bound type', envelope('hello', {})],
   ])('rejects %s', (_name, data) => {
@@ -211,6 +212,19 @@ describe('parseMessage to the operator window', () => {
     expect(parseMessage(envelope('shortcut', { action: 'display' }), 'to-operator').ok).toBe(true);
   });
 
+  it('accepts a visibility report and drops its payload fields', () => {
+    expect(
+      parseMessage(envelope('visibility', { hidden: true, extra: 1 }), 'to-operator'),
+    ).toEqual({
+      ok: true,
+      message: { type: 'visibility', payload: { hidden: true } },
+    });
+    expect(parseMessage(envelope('visibility', { hidden: false }), 'to-operator')).toEqual({
+      ok: true,
+      message: { type: 'visibility', payload: { hidden: false } },
+    });
+  });
+
   it.each([
     ['effect-settled without a round', envelope('effect-settled', {})],
     ['effect-settled with a negative round', envelope('effect-settled', { round: -1 })],
@@ -230,6 +244,8 @@ describe('parseMessage to the operator window', () => {
       envelope('shortcut', { action: 'fullscreen' }),
     ],
     ['a shortcut without an action', envelope('shortcut', {})],
+    ['visibility without hidden', envelope('visibility', {})],
+    ['visibility with a text hidden', envelope('visibility', { hidden: 'yes' })],
     ['an unknown type', envelope('goodbye', {})],
   ])('rejects %s', (_name, data) => {
     expect(parseMessage(data, 'to-operator').ok).toBe(false);

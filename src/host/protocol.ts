@@ -10,8 +10,9 @@
  * commands; the projection window only says it is ready (`hello`), that it has asked an effect to
  * land (`effect-stopping`, so the operator window times the `stop` sounds from the real landing),
  * that an effect has landed (`effect-settled`), that it is going away (`bye`, on close or reload),
- * and forwards a shortcut key the organizer pressed in it (`shortcut`, #10), which the operator
- * window validates and applies.
+ * whether its window is hidden (`visibility`, #105, so the operator window can warn that its
+ * throttled timers slow the effects down), and forwards a shortcut key the organizer pressed in it
+ * (`shortcut`, #10), which the operator window validates and applies.
  */
 import {
   type DisplayMode,
@@ -55,6 +56,14 @@ export type ToOperatorMessage =
       readonly payload: { readonly round: number; readonly at: number };
     }
   | { readonly type: 'effect-settled'; readonly payload: { readonly round: number } }
+  | {
+      /**
+       * Whether this window is hidden right now (covered by another window, or a background tab),
+       * #105: Chrome throttles the timers of a hidden page, so its effects settle late.
+       */
+      readonly type: 'visibility';
+      readonly payload: { readonly hidden: boolean };
+    }
   | { readonly type: 'shortcut'; readonly payload: { readonly action: ForwardedShortcutAction } }
   | { readonly type: 'bye'; readonly payload: Record<string, never> };
 
@@ -215,6 +224,12 @@ function parseToOperator(
     case 'effect-settled': {
       const result = parseRoundPayload(type, payload);
       return result.ok ? { ok: true, message: { type, payload: result.message } } : result;
+    }
+    case 'visibility': {
+      if (typeof payload.hidden !== 'boolean') {
+        return reject('visibility: hidden must be a boolean');
+      }
+      return { ok: true, message: { type, payload: { hidden: payload.hidden } } };
     }
     case 'shortcut': {
       if (!SHORTCUT_ACTIONS.includes(payload.action)) {
