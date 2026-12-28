@@ -55,6 +55,14 @@ export function mountProjectionView(
     onMessage: (message) => renderer.render(message),
   });
 
+  // #105: Chrome throttles the timers of a hidden page, so its effects settle late. Report the
+  // visibility right away (a window opened as a background tab starts hidden) and on every change,
+  // so the operator window can warn next to its connection status. The listener lives as long as
+  // the page, like the keydown listener below, and needs no cleanup.
+  const reportVisibility = () => link.visibility(document.visibilityState === 'hidden');
+  document.addEventListener('visibilitychange', reportVisibility);
+  reportVisibility();
+
   // Closing or reloading this window: let the operator window know at once. A page restored from
   // the back/forward cache asks for the state again, since it may have missed messages. The
   // operator window settled any effect that was running when this window left, so drop it first.
