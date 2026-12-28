@@ -29,10 +29,12 @@ this checklist verifies.
   mirroring
 - [ ] Set the extended display to the projector's resolution, and check
   that text is sharp on the projected screen
-- [ ] Open BingoStage and start (or resume) a game: the start button also
-  enables sound and fullscreen
-- [ ] Open the projection window, move it onto the projector screen, and
-  press **F** to make it fullscreen
+- [ ] Open BingoStage and press **Start** or, when a saved game exists,
+  **Resume** or **Start new**: each also enables sound and opens the
+  projection window. If the browser blocks the pop-up, allow it and press
+  **Open projection window**
+- [ ] Move the projection window onto the projector screen, and press **F**
+  in it to make it fullscreen
 - [ ] From the back of the room, check that the drawn number and its label
   are readable at the projected size
 
@@ -76,13 +78,17 @@ this checklist verifies.
 
 - [ ] With only one screen available, open the app in single-screen mode
   and play a game: draws, effects, and the reach reservation work
+- [ ] In single-screen mode, show the number board and switch back, once
+  with **B** and once with the toolbar button (**Show number board** /
+  **Show draw effect**)
 
 ## Recording results
 
 One table per tested setup. Mark each section pass or fail, and note
 anything unexpected. The results come from running the checks above on real
 hardware: at least one Windows and one macOS laptop, in Chrome or Edge, and
-in Safari or Firefox where possible.
+in Safari or Firefox where possible. If a check ran without a projector,
+for example on an external monitor or a TV, say so in the notes.
 
 ### Windows + Edge
 

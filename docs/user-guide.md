@@ -40,10 +40,13 @@ online once.
 4. **Allow pop-ups for the site.** The projection window opens as a pop-up;
    if the browser blocks it, the app tells you to allow pop-ups and try again.
 5. **Connect the projector** to the laptop as an extended display.
-6. **Start the game** with the **Start** button. Pressing it also unlocks
-   sound and fullscreen, because browsers require one deliberate click first.
-7. **Open the projection window** with the **Open projection window** button,
-   move it onto the projector, and press **F** to make it fullscreen.
+6. **Start the game** with the **Start** button or, when a saved game
+   exists, with **Resume** or **Start new**. Pressing any of them also
+   unlocks sound and opens the projection window, because browsers require
+   one deliberate click first. If the browser blocks the window, allow
+   pop-ups and press **Open projection window**.
+7. **Move the projection window** onto the projector, and press **F** in it
+   to make it fullscreen.
 8. With only one screen available, use **single-screen mode** instead
    (the **Single-screen mode** button, or **Start in single-screen mode** on
    the startup screen).
@@ -78,7 +81,7 @@ online once.
   to the number board: every number of the pool is shown, the drawn ones are
   highlighted, and the latest drawn number stands out from the rest. Before
   the first draw every number is unmarked. **Show draw effect** switches
-  back. In single-screen mode the board is not available.
+  back. In single-screen mode the same key and button switch that window.
 - The operator window keeps a **History** table: round, number, effect, and
   time of every draw, including whether it was normal, a milestone, or a
   reserved reach.
@@ -149,9 +152,9 @@ lets you reserve a special effect for the round right after:
   cache). The app needs `https://` (or `localhost`); opening the build files
   directly from disk (`file://`) does not work — serve the folder or use the
   deployed URL.
-- **No sound.** Sound is unlocked by the **Start** button, so start the game
-  from there; check **Mute** (**M**), the **Volume** slider, and the system
-  volume.
+- **No sound.** Sound is unlocked by the buttons on the startup screen, so
+  start or resume the game from there; check **Mute** (**M**), the
+  **Volume** slider, and the system volume.
 - **"The game could not be saved."** You can keep playing, but a failed save
   leaves the previous save in place. After closing the window, **Resume** can
   then offer that older round: the draws since the last successful save are
@@ -183,16 +186,16 @@ or a dropdown; **Space** instead activates a focused button or checkbox.
 
 | Control | Where | What it does |
 | --- | --- | --- |
-| **Resume** | Startup screen | Continues the saved game |
-| **Start new** | Startup screen | Discards the saved game, starts a new one |
-| **Start** | Startup screen | Starts a new game; unlocks sound and fullscreen |
+| **Resume** | Startup screen | Continues the saved game; unlocks sound and opens the projection window |
+| **Start new** | Startup screen | Discards the saved game, starts a new one; unlocks sound and opens the projection window |
+| **Start** | Startup screen | Starts a new game; unlocks sound and opens the projection window |
 | **Start in single-screen mode** | Startup screen | Runs the game in the one-window layout; continues the saved game when there is one |
 | **Space** | Keyboard | Starts a draw, or stops it on cue |
 | **Draw** / **Stop** | Operator, single-screen | The same action as Space |
 | **R** | Keyboard | Reserves, then cancels, the reach effect for the next round |
 | **Reserve reach effect** / **Cancel reach effect** | Operator | The same action as R |
-| **B** | Keyboard | Shows the number board, then the effect again (not in single-screen mode) |
-| **Show number board** / **Show draw effect** | Operator | The same action as B |
+| **B** | Keyboard | Shows the number board, then the effect again |
+| **Show number board** / **Show draw effect** | Operator, single-screen | The same action as B |
 | **M** | Keyboard | Toggles mute |
 | **Mute** | Settings | The same switch as M |
 | **Volume** | Settings | Sound level slider |

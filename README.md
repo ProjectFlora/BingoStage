@@ -12,9 +12,10 @@ Operator guides: [English](docs/user-guide.md) ·
 
 ## Status
 
-In development, not usable yet: the repository has no application code so
-far. The sections below describe the planned design for 1.0, not features
-that exist today. See the
+In development toward 1.0. The app is playable at
+<https://projectflora.github.io/BingoStage/>, and testing on real event
+hardware is still in progress
+([#31](https://github.com/ProjectFlora/BingoStage/issues/31)). See the
 [issues](https://github.com/ProjectFlora/BingoStage/issues) for the plan.
 
 ## Goals
@@ -32,7 +33,7 @@ that exist today. See the
 
 ## How it works: two windows
 
-BingoStage will use two browser windows:
+BingoStage uses two browser windows:
 
 | Window | Shown on | Purpose |
 | --- | --- | --- |
@@ -47,11 +48,12 @@ Space, R, B, and M are posted to the operator window, which validates and
 applies them; F fullscreens the projection window itself, because fullscreen
 needs a gesture in the window that becomes fullscreen.
 
-Planned setup at the venue:
+Setup at the venue:
 
 1. Connect the projector to the laptop as an extended display
-2. Open BingoStage and start (or resume) a game. The start button also
-   enables sound and opens the projection window
+2. Open BingoStage and press **Start** or, when a saved game exists,
+   **Resume** or **Start new**. Each also enables sound and opens the
+   projection window
 3. Move the projection window to the projector and press **F** to
    make it fullscreen
 4. Press **Space** to start a draw and **Space** again to stop it. Press
