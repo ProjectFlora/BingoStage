@@ -209,6 +209,11 @@ function testServices(): SessionServices {
       load: () => ({ status: 'empty' }),
       clear: () => true,
     },
+    settingsStore: {
+      save: () => ({ ok: true }),
+      load: () => ({ status: 'empty' }),
+      clear: () => true,
+    },
     sound: {
       preload: () => Promise.resolve(),
       unlock: () => Promise.resolve(),

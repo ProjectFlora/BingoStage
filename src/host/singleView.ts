@@ -31,6 +31,7 @@ import {
   applySoundSettings,
   createSessionDrawController,
   saveGame,
+  saveSettings,
   type SessionServices,
 } from './session';
 import { createShortcutHandlers, shortcutFromEvent } from './shortcuts';
@@ -189,6 +190,7 @@ export function mountSingleView(
     mute: () => {
       const next = updateSettings(gameState, { muted: !gameState.settings.muted });
       applySoundSettings(services.sound, next.settings);
+      saveSettings(services, next.settings);
       applyState(next);
     },
     fullscreen: () => {

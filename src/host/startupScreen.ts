@@ -3,7 +3,13 @@
  * what the screen shows about a saved game, and what a button choice means for the session that
  * starts. The DOM builder and the browser wiring live in `startupView.ts`.
  */
-import type { GameResetReason, GameState, LoadResult } from '../core';
+import {
+  createGameState,
+  type GameResetReason,
+  type GameState,
+  type LoadResult,
+  type SettingsLoadResult,
+} from '../core';
 
 /** What the screen shows about a saved game that can be resumed. */
 export interface SavedGameProgress {
@@ -77,7 +83,10 @@ export function startupContent(load: LoadResult): StartupContent {
 
 /** What the start button's handler accomplished before the session could start. */
 export type StartOutcome =
-  /** The session starts: storage no longer holds a save the decision discards. */
+  /**
+   * The session starts: storage no longer holds a save the decision discards, unless that save is
+   * the only copy of the operator's settings and the storage rejects every write (#95).
+   */
   | 'started'
   /** The saved game could not be discarded; the screen stays so the choice can be retried. */
   | 'clear-failed';
@@ -85,7 +94,8 @@ export type StartOutcome =
 /**
  * Brings storage into the state the decision requires before the session starts. A choice that
  * discards the saved game only starts when the discard succeeded: starting anyway would leave the
- * old save resumable after a reload, against the operator's choice.
+ * old save resumable after a reload, against the operator's choice. `clear` decides what counts as
+ * discarded (see `discardSavedGame` in `session.ts`).
  */
 export function applyStartupDecision(
   decision: StartupDecision,
@@ -116,4 +126,26 @@ export function resolveStartupChoice(choice: StartupChoice, load: LoadResult): S
     case 'two-window':
       return { mode: 'two-window', state: saved, cleared: false };
   }
+}
+
+/**
+ * The state the session starts with: the game the decision continues, or a new game that keeps the
+ * operator's settings (#95). The saved settings come first, then those of the loaded game (it may
+ * have been saved before the settings had their own store), then the defaults.
+ */
+export function resolveStartupState(
+  decision: StartupDecision,
+  load: LoadResult,
+  settingsLoad: SettingsLoadResult,
+): GameState {
+  if (decision.state !== null) {
+    return decision.state;
+  }
+  if (settingsLoad.status === 'loaded') {
+    return createGameState({ settings: settingsLoad.settings });
+  }
+  if (load.status === 'loaded') {
+    return createGameState({ settings: load.state.settings });
+  }
+  return createGameState();
 }

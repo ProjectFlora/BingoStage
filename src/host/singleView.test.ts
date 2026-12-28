@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createGameState, type GameState, setDisplayMode } from '../core';
+import { createGameState, type GameSettings, type GameState, setDisplayMode } from '../core';
 import { en } from '../i18n/messages/en';
 import { boardColorProperties } from './boardColors';
 import type { SessionServices } from './session';
@@ -126,6 +126,8 @@ interface Harness {
   readonly root: FakeElement;
   /** Every state handed to the store, in order. */
   readonly saved: GameState[];
+  /** Every settings record handed to the settings store, in order. */
+  readonly savedSettings: GameSettings[];
   /** Presses a key on the window, as `keydown` from the browser. */
   pressKey(code: string): void;
   /** The toolbar button that switches the display mode, found by its label. */
@@ -176,11 +178,20 @@ function setup(state?: GameState, options: { saveOk?: boolean } = {}): Harness {
   const saved: GameState[] = [];
   // Whether the saves that follow fail; the tests flip it to exercise the save-failure badge (#97).
   const saveOk = { value: options.saveOk ?? true };
+  const savedSettings: GameSettings[] = [];
   const services: SessionServices = {
     store: {
       save: (next: GameState) => {
         saved.push(next);
         return saveOk.value ? { ok: true, savedAt: 0 } : { ok: false, reason: 'unavailable' };
+      },
+      load: () => ({ status: 'empty' }),
+      clear: () => true,
+    },
+    settingsStore: {
+      save: (settings: GameSettings) => {
+        savedSettings.push(settings);
+        return { ok: true };
       },
       load: () => ({ status: 'empty' }),
       clear: () => true,
@@ -211,6 +222,7 @@ function setup(state?: GameState, options: { saveOk?: boolean } = {}): Harness {
   return {
     root,
     saved,
+    savedSettings,
     pressKey: (code: string) => {
       const event = {
         code,
@@ -393,5 +405,22 @@ describe('mountSingleView save-failure badge (#97)', () => {
     expect(mountOperatorView).toHaveBeenCalledOnce();
     const options = mountOperatorView.mock.calls[0]?.[3] as { saveFailed?: boolean } | undefined;
     expect(options?.saveFailed).toBe(false);
+  });
+});
+
+describe('mountSingleView settings (#95)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('saves the settings when M toggles mute, and only then', () => {
+    const { savedSettings, pressKey } = setup();
+
+    pressKey('KeyB');
+    expect(savedSettings).toEqual([]);
+
+    pressKey('KeyM');
+    pressKey('KeyM');
+    expect(savedSettings.map((settings) => settings.muted)).toEqual([true, false]);
   });
 });
