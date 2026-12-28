@@ -213,12 +213,12 @@ describe('parseMessage to the operator window', () => {
   });
 
   it('accepts a visibility report and drops its payload fields', () => {
-    expect(
-      parseMessage(envelope('visibility', { hidden: true, extra: 1 }), 'to-operator'),
-    ).toEqual({
-      ok: true,
-      message: { type: 'visibility', payload: { hidden: true } },
-    });
+    expect(parseMessage(envelope('visibility', { hidden: true, extra: 1 }), 'to-operator')).toEqual(
+      {
+        ok: true,
+        message: { type: 'visibility', payload: { hidden: true } },
+      },
+    );
     expect(parseMessage(envelope('visibility', { hidden: false }), 'to-operator')).toEqual({
       ok: true,
       message: { type: 'visibility', payload: { hidden: false } },

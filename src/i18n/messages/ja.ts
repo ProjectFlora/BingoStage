@@ -25,6 +25,7 @@ export const ja: Messages = {
   openProjection: 'プロジェクション画面を開く',
   projectionConnected: 'プロジェクション接続中',
   projectionNotConnected: '未接続',
+  projectionHidden: 'プロジェクションウィンドウが非表示',
   projectionBlocked:
     'ブラウザーがプロジェクション画面をブロックしました。このサイトのポップアップを許可してから、もう一度お試しください。',
   projectionWindowTitle: 'BingoStage – プロジェクション',

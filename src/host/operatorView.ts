@@ -121,6 +121,19 @@ export function openProjectionWindow(link: OperatorLink, blockedNotice: HTMLElem
   blockedNotice.hidden = link.open() !== 'blocked';
 }
 
+/**
+ * Shows the notice while the projection window reports itself hidden (#105), and hides it again
+ * when the window is visible or goes away: the link resets the hidden flag when the window
+ * disconnects, so the notice cannot outlive the window it describes.
+ */
+export function bindProjectionHidden(link: OperatorLink, notice: HTMLElement): void {
+  const show = (hidden: boolean) => {
+    notice.hidden = !hidden;
+  };
+  show(link.projectionHidden);
+  link.onProjectionHiddenChange(show);
+}
+
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className = '',
@@ -233,13 +246,22 @@ export function mountOperatorView(
   const heading = element('h1', 'operator-title', messages.appName);
   const status = element('p', 'connection-status');
   status.setAttribute('role', 'status');
+  // #105: a hidden projection window runs its effects on throttled timers, so warn beside the
+  // connection status while it is hidden.
+  const hiddenNotice = element(
+    'p',
+    'connection-status projection-hidden',
+    messages.projectionHidden,
+  );
+  hiddenNotice.setAttribute('role', 'status');
+  hiddenNotice.hidden = true;
   const openButton = button(messages.openProjection);
   const singleButton = button(messages.operatorSingleScreen);
   const settingsButton = button(messages.operatorSettings);
   settingsButton.setAttribute('aria-expanded', 'false');
   settingsButton.setAttribute('aria-controls', 'operator-settings');
   const headerActions = element('div', 'operator-header-actions');
-  headerActions.append(status, openButton, singleButton, settingsButton);
+  headerActions.append(status, hiddenNotice, openButton, singleButton, settingsButton);
   const header = element('header', 'operator-header');
   header.append(heading, headerActions);
 
@@ -532,6 +554,7 @@ export function mountOperatorView(
   };
   showStatus(link.status);
   link.onStatusChange(showStatus);
+  bindProjectionHidden(link, hiddenNotice);
   // The projection window settles a round, except one whose stop only the preview received.
   bindDrawToLink(controller, link, { settles: drawSender.projectionSettles });
   // A preview that loads mid-spin needs the running round too. It settles a round only when it

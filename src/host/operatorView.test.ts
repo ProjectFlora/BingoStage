@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createGameState } from '../core';
 import { createOperatorLink, type OperatorLink, type ProjectionWindowHandle } from './operatorLink';
-import { openProjectionWindow } from './operatorView';
+import { bindProjectionHidden, openProjectionWindow } from './operatorView';
+import { createMessage } from './protocol';
+import type { MessageEventLike } from './windowMessaging';
 
 class FakeWindow implements ProjectionWindowHandle {
   closed = false;
@@ -26,6 +28,44 @@ function linkWith(openWindow: () => ProjectionWindowHandle | null): OperatorLink
 /** The notice element the helper toggles: `hidden` starts as the markup leaves it. */
 function fakeNotice(): HTMLElement {
   return { hidden: true } as HTMLElement;
+}
+
+/**
+ * A link whose messages the test can deliver and whose polling it can tick, as the tests in
+ * `operatorLink.test.ts` drive one.
+ */
+function deliverableLink(): {
+  link: OperatorLink;
+  projection: FakeWindow;
+  receive: (data: unknown, event?: Partial<MessageEventLike>) => void;
+  tick: () => void;
+} {
+  const projection = new FakeWindow();
+  let listener: ((event: MessageEventLike) => void) | null = null;
+  const timers = new Map<number, () => void>();
+  let nextTimer = 1;
+  const link = createOperatorLink({
+    origin: 'https://example.test',
+    projectionUrl: '?view=projection',
+    openWindow: () => projection,
+    addMessageListener: (l) => {
+      listener = l;
+      return () => {
+        listener = null;
+      };
+    },
+    getState: () => createGameState(),
+    logger: { warn: vi.fn() },
+    setInterval: (callback) => {
+      timers.set(nextTimer, callback);
+      return nextTimer++;
+    },
+    clearInterval: (id) => timers.delete(id as number),
+  });
+  const receive = (data: unknown, event: Partial<MessageEventLike> = {}) =>
+    listener?.({ data, origin: 'https://example.test', source: projection, ...event });
+  const tick = () => [...timers.values()].forEach((callback) => callback());
+  return { link, projection, receive, tick };
 }
 
 describe('openProjectionWindow', () => {
@@ -57,5 +97,50 @@ describe('openProjectionWindow', () => {
       notice,
     );
     expect(notice.hidden).toBe(false);
+  });
+});
+
+describe('bindProjectionHidden', () => {
+  const hello = createMessage({ type: 'hello', payload: {} });
+  const visibility = (hidden: boolean) =>
+    createMessage({ type: 'visibility', payload: { hidden } });
+
+  function connected() {
+    const t = deliverableLink();
+    t.link.open();
+    t.receive(hello);
+    return t;
+  }
+
+  it('shows the notice while the window reports hidden, and hides it again', () => {
+    const { link, receive } = connected();
+    const notice = fakeNotice();
+    bindProjectionHidden(link, notice);
+    expect(notice.hidden).toBe(true);
+    receive(visibility(true));
+    expect(notice.hidden).toBe(false);
+    receive(visibility(false));
+    expect(notice.hidden).toBe(true);
+  });
+
+  it('hides the notice when the window says bye', () => {
+    const { link, receive } = connected();
+    const notice = fakeNotice();
+    bindProjectionHidden(link, notice);
+    receive(visibility(true));
+    expect(notice.hidden).toBe(false);
+    receive(createMessage({ type: 'bye', payload: {} }));
+    expect(notice.hidden).toBe(true);
+  });
+
+  it('hides the notice when the poll finds the window closed', () => {
+    const { link, projection, receive, tick } = connected();
+    const notice = fakeNotice();
+    bindProjectionHidden(link, notice);
+    receive(visibility(true));
+    expect(notice.hidden).toBe(false);
+    projection.closed = true;
+    tick();
+    expect(notice.hidden).toBe(true);
   });
 });

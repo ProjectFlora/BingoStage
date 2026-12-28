@@ -12,6 +12,8 @@ export interface Messages {
   openProjection: string;
   projectionConnected: string;
   projectionNotConnected: string;
+  /** Shown in the operator window while the projection window is hidden: its throttled timers slow the effects down. */
+  projectionHidden: string;
   /** Shown when the browser blocks the projection window from opening. */
   projectionBlocked: string;
   /** The projection window's title, to tell it apart from the operator window. */
@@ -184,6 +186,7 @@ export const en: Messages = {
   openProjection: 'Open projection window',
   projectionConnected: 'Projection connected',
   projectionNotConnected: 'Not connected',
+  projectionHidden: 'Projection window hidden',
   projectionBlocked:
     'The browser blocked the projection window. Allow pop-ups for this site, then try again.',
   projectionWindowTitle: 'BingoStage – Projection',

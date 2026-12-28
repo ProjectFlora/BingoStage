@@ -375,4 +375,54 @@ describe('createOperatorLink', () => {
     expect(t.hasListener()).toBe(false);
     expect(t.timers.size).toBe(0);
   });
+
+  describe('projection hidden tracking (#105)', () => {
+    const hidden = (value: boolean) =>
+      createMessage({ type: 'visibility', payload: { hidden: value } });
+
+    it('starts not hidden', () => {
+      expect(t.link.projectionHidden).toBe(false);
+    });
+
+    it('tracks the hidden flag from visibility reports and notifies listeners', () => {
+      t.link.open();
+      t.receive(hello);
+      const changes: boolean[] = [];
+      t.link.onProjectionHiddenChange((value) => changes.push(value));
+      t.receive(hidden(true));
+      expect(t.link.projectionHidden).toBe(true);
+      // A repeated report changes nothing.
+      t.receive(hidden(true));
+      t.receive(hidden(false));
+      expect(t.link.projectionHidden).toBe(false);
+      expect(changes).toEqual([true, false]);
+    });
+
+    it('resets the flag when the window says bye', () => {
+      t.link.open();
+      t.receive(hello);
+      t.receive(hidden(true));
+      expect(t.link.projectionHidden).toBe(true);
+      t.receive(createMessage({ type: 'bye', payload: {} }));
+      expect(t.link.projectionHidden).toBe(false);
+      expect(t.link.status).toBe('not-connected');
+    });
+
+    it('resets the flag when the window is found closed', () => {
+      t.link.open();
+      t.receive(hello);
+      t.receive(hidden(true));
+      t.projection.closed = true;
+      t.tick();
+      expect(t.link.projectionHidden).toBe(false);
+      expect(t.link.status).toBe('not-connected');
+    });
+
+    it('does not track a report from another window', () => {
+      t.link.open();
+      t.receive(hello);
+      t.receive(hidden(true), { source: {} });
+      expect(t.link.projectionHidden).toBe(false);
+    });
+  });
 });
