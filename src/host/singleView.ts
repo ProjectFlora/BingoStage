@@ -8,9 +8,9 @@
  * are involved. The draw button starts a draw and stops it, and each draw plays its sounds and is
  * saved. The keyboard shortcuts (#10) draw, reserve reach, toggle the display mode, mute, and
  * fullscreen this window; B and its toolbar button switch between the draw effect and the
- * full-screen number board (#76). The toolbar shows the reach reservation and the mute state
- * while they are on. "Back to two screens" opens the projection window through a new
- * operator link and swaps this page to the operator screen in place, keeping the same state.
+ * full-screen number board (#76). The toolbar shows the reach reservation, the mute state, and a
+ * save failure (#97) while they apply. "Back to two screens" opens the projection window through
+ * a new operator link and swaps this page to the operator screen in place, keeping the same state.
  */
 import {
   createGameState,
@@ -80,6 +80,14 @@ export function mountSingleView(
   muteMark.className = 'single-toolbar-mark single-toolbar-mute';
   muteMark.textContent = messages.singleMuted;
   muteMark.hidden = true;
+  // The save-failure badge (#97): the projected screen must not carry operator-facing text, so a
+  // failed save shows here instead, and the handoff to the operator screen carries it on.
+  const saveMark = document.createElement('span');
+  saveMark.className = 'single-toolbar-mark single-toolbar-save-failed';
+  saveMark.textContent = messages.singleSaveFailed;
+  saveMark.hidden = true;
+  /** Whether the last save failed, for the badge and the handoff to the operator screen. */
+  let saveFailed = false;
   /** Shows the reach reservation and the mute state in the toolbar (#10). */
   const updateStatus = () => {
     reachMark.hidden = !gameState.reachReserved;
@@ -88,8 +96,10 @@ export function mountSingleView(
   /** Stores a new state: keeps the save, the projected screen, and the toolbar in step with it. */
   const applyState = (next: GameState) => {
     gameState = next;
-    // A failed save cannot be shown on the projected screen; the operator screen shows it.
-    saveGame(services, next);
+    // A failed save cannot be shown on the projected screen: the toolbar badge shows it here
+    // (#97), hidden again once a save succeeds, like the operator screen's notice.
+    saveFailed = !saveGame(services, next);
+    saveMark.hidden = !saveFailed;
     syncState();
     updateStatus();
     updateDisplayButton();
@@ -125,7 +135,7 @@ export function mountSingleView(
 
   const toolbar = document.createElement('div');
   toolbar.className = 'single-toolbar';
-  toolbar.append(drawButton, displayButton, backButton, reachMark, muteMark);
+  toolbar.append(drawButton, displayButton, backButton, reachMark, muteMark, saveMark);
   root.append(toolbar);
 
   // Shown when the browser blocks the projection window; outside the toolbar, so hiding the
@@ -243,6 +253,7 @@ export function mountSingleView(
       return;
     }
     // Swap this page to the operator screen in place: no reload, so the game state carries over.
+    // The last save result carries over too, so a failed save shows its notice at once (#97).
     window.removeEventListener('mousemove', onPointerMove);
     window.removeEventListener('keydown', onKeyDown);
     document.removeEventListener('mousedown', onMouseDown);
@@ -255,7 +266,11 @@ export function mountSingleView(
     root.classList.remove('projection', 'single');
     root.style.removeProperty('--digits');
     delete root.dataset.displayMode;
-    mountOperatorView(root, messages, services, { state: gameState, existingLink: link });
+    mountOperatorView(root, messages, services, {
+      state: gameState,
+      existingLink: link,
+      saveFailed,
+    });
   };
   backButton.addEventListener('click', backToTwoScreens);
 }

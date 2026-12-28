@@ -408,9 +408,10 @@ body {
 }
 
 /*
- * The reach reservation and the mute state in the toolbar (#10), shown while they are on and
- * hidden otherwise (.projection [hidden]). The reach mark is a discreet dot without a label, so
- * it does not spell out "reach" to the audience; the mute mark is a small text badge.
+ * The reach reservation, the mute state, and the save failure in the toolbar (#10, #97), shown
+ * while they apply and hidden otherwise (.projection [hidden]). The reach mark is a discreet dot
+ * without a label, so it does not spell out "reach" to the audience; the mute mark is a small text
+ * badge; the save-failure mark is a small text badge in the accent color, so it reads as a problem.
  */
 .single-toolbar-mark {
   align-self: center;
@@ -426,6 +427,11 @@ body {
 .single-toolbar-mute {
   font-size: calc(var(--u) * 1.3);
   color: var(--muted);
+}
+
+.single-toolbar-save-failed {
+  font-size: calc(var(--u) * 1.3);
+  color: var(--accent);
 }
 
 /* Why the switch to two screens did not happen; above the toolbar, so hiding it cannot hide this. */

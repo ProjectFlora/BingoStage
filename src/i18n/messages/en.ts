@@ -44,6 +44,8 @@ export interface Messages {
   singleBackToTwoScreens: string;
   /** The single-screen toolbar's badge, shown while the game is muted (#10). */
   singleMuted: string;
+  /** The single-screen toolbar's badge, shown while the last game save failed (#97). */
+  singleSaveFailed: string;
   /** The accessible name of a draw effect's waiting animation, while the number is not shown yet. */
   effectDrawing: string;
   /** The Countdown effect's waiting text, pulsing while the draw waits (#25). */
@@ -201,6 +203,7 @@ export const en: Messages = {
   singleDraw: 'Draw',
   singleBackToTwoScreens: 'Back to two screens',
   singleMuted: 'Muted',
+  singleSaveFailed: 'Save failed',
   effectDrawing: 'Drawing…',
   effectCountdownReady: 'READY?',
   startupOffline: 'Works offline',
