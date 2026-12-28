@@ -73,6 +73,20 @@ describe('createProjectionLink', () => {
     });
   });
 
+  it('reports whether the window is hidden', () => {
+    const t = setup();
+    t.link.visibility(true);
+    expect(t.posted.at(-1)).toEqual({
+      message: createMessage({ type: 'visibility', payload: { hidden: true } }),
+      targetOrigin: ORIGIN,
+    });
+    t.link.visibility(false);
+    expect(t.posted.at(-1)).toEqual({
+      message: createMessage({ type: 'visibility', payload: { hidden: false } }),
+      targetOrigin: ORIGIN,
+    });
+  });
+
   it('forwards a shortcut key to the operator window', () => {
     const t = setup();
     t.link.shortcut('draw');
@@ -134,6 +148,7 @@ describe('createProjectionLink', () => {
     expect(() => t.link.hello()).not.toThrow();
     expect(() => t.link.goodbye()).not.toThrow();
     expect(() => t.link.shortcut('mute')).not.toThrow();
+    expect(() => t.link.visibility(true)).not.toThrow();
   });
 
   it('logs instead of throwing when the operator window cannot be reached', () => {
