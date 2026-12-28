@@ -5,6 +5,7 @@ import {
   createSettingsStore,
   type GameState,
   type KeyValueStorage,
+  SETTINGS_STORAGE_KEY,
 } from '../core';
 import { en } from '../i18n/messages/en';
 import { mountOperatorView } from './operatorView';
@@ -148,10 +149,60 @@ describe('mountStartupFlow settings (#95)', () => {
     expect(operatorSession().state).toEqual(createGameState({ settings }));
   });
 
-  it('still starts a new game with the settings when they cannot be saved', () => {
+  it('keeps the settings when their first write fails and the app reloads at once', () => {
+    const storage = memoryStorage();
+    const games = createGameStore({ storage, now: () => 0 });
+    games.save(createGameState({ settings }));
+    let writes = 0;
+    const fullAtFirst: KeyValueStorage = {
+      ...storage,
+      setItem: (key, value) => {
+        writes += 1;
+        if (writes === 1) {
+          throw new Error('the storage is full');
+        }
+        storage.setItem(key, value);
+      },
+    };
+
+    start(fullAtFirst, en.startupStartNew);
+    expect(operatorSession().state).toEqual(createGameState({ settings }));
+    expect(games.load()).toEqual({ status: 'empty' });
+
+    vi.clearAllMocks();
+    start(storage, en.startupStart);
+    expect(operatorSession().state).toEqual(createGameState({ settings }));
+  });
+
+  it('keeps the settings in the new game when the settings store rejects every write', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const storage = memoryStorage();
+    const games = createGameStore({ storage, now: () => 0 });
+    games.save({ ...createGameState({ settings }), reachReserved: true });
+    const noSettings: KeyValueStorage = {
+      ...storage,
+      setItem: (key, value) => {
+        if (key === SETTINGS_STORAGE_KEY) {
+          throw new Error('the storage is full');
+        }
+        storage.setItem(key, value);
+      },
+    };
+
+    start(noSettings, en.startupStartNew);
+    // The old game is gone; the new one stands in for it, with the settings.
+    expect(games.load()).toMatchObject({ status: 'loaded', state: createGameState({ settings }) });
+
+    vi.clearAllMocks();
+    start(storage, en.startupStartNew);
+    expect(operatorSession().state).toEqual(createGameState({ settings }));
+  });
+
+  it('still starts a new game, and keeps the old save, when the storage rejects every write', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const storage = memoryStorage();
-    createGameStore({ storage, now: () => 0 }).save(createGameState({ settings }));
+    const games = createGameStore({ storage, now: () => 0 });
+    games.save(createGameState({ settings }));
     const full: KeyValueStorage = {
       ...storage,
       setItem: () => {
@@ -162,6 +213,25 @@ describe('mountStartupFlow settings (#95)', () => {
     start(full, en.startupStartNew);
     expect(operatorSession().state).toEqual(createGameState({ settings }));
     expect(warn).toHaveBeenCalledOnce();
+    // The old save holds the only copy of the settings, so the next start still finds them.
+    expect(games.load()).toMatchObject({ status: 'loaded', state: { settings } });
+  });
+
+  it('discards the saved game when the settings are already stored, even if writes fail', () => {
+    const storage = memoryStorage();
+    const games = createGameStore({ storage, now: () => 0 });
+    games.save(createGameState());
+    createSettingsStore({ storage }).save(settings);
+    const full: KeyValueStorage = {
+      ...storage,
+      setItem: () => {
+        throw new Error('the storage is full');
+      },
+    };
+
+    start(full, en.startupStartNew);
+    expect(games.load()).toEqual({ status: 'empty' });
+    expect(createSettingsStore({ storage }).load()).toEqual({ status: 'loaded', settings });
   });
 
   it('keeps the settings on "Start" without a saved game', () => {

@@ -15,7 +15,7 @@ import {
 } from '../core';
 import type { Locale, Messages } from '../i18n';
 import { mountOperatorView } from './operatorView';
-import { saveSettings } from './session';
+import { discardSavedGame } from './session';
 import { mountSingleView } from './singleView';
 import { browserSoundDeps, createSoundManager } from './soundManager';
 import { BUNDLED_SOUNDS } from './sounds';
@@ -174,14 +174,11 @@ export function mountStartupFlow(root: HTMLElement, messages: Messages, locale: 
         const decision = resolveStartupChoice(choice, load);
         const state = resolveStartupState(decision, load, settingsLoad);
         const services = { store, settingsStore, sound, locale };
-        if (decision.cleared) {
-          // The saved game may hold the only copy of the settings (it may have been saved before
-          // they had their own store), so save them before it is discarded (#95).
-          saveSettings(services, state.settings);
-        }
         // A "Start new" whose discard failed leaves the old save in storage: starting anyway
         // would offer it as resumable after a reload. Keep the screen and let the choice retry.
-        const outcome = applyStartupDecision(decision, () => store === null || store.clear());
+        const outcome = applyStartupDecision(decision, () =>
+          discardSavedGame(services, state, settingsLoad.status === 'loaded'),
+        );
         if (outcome === 'clear-failed') {
           showScreen(true);
           return;
