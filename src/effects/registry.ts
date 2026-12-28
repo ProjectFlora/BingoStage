@@ -5,6 +5,7 @@
  * Add each new effect here once it is implemented.
  */
 import type { EffectId } from '../core';
+import { cardEffect } from './card/cardEffect';
 import { lotteryDrumEffect } from './lotteryDrum/lotteryDrumEffect';
 import { countdownEffect } from './countdown/countdownEffect';
 import { kusudamaEffect } from './kusudama/kusudamaEffect';
@@ -20,6 +21,7 @@ export const EFFECTS: readonly EffectDefinition[] = Object.freeze([
   simpleEffect,
   lotteryDrumEffect,
   slotEffect,
+  cardEffect,
   shuffleEffect,
   kusudamaEffect,
   rouletteEffect,
