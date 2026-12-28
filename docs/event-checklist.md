@@ -76,8 +76,10 @@ this checklist verifies.
 ## 6. Single-screen fallback
 
 - [ ] With only one screen available, open the app in single-screen mode
-  and play a game: draws, effects, the reach reservation, and the number
-  board (**B**) work
+  and play a game: draws, effects, and the reach reservation work
+- [ ] In single-screen mode, show the number board and switch back, once
+  with **B** and once with the toolbar button (**Show number board** /
+  **Show draw effect**)
 
 ## Recording results
 
