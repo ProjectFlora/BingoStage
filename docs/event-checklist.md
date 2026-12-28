@@ -29,9 +29,10 @@ this checklist verifies.
   mirroring
 - [ ] Set the extended display to the projector's resolution, and check
   that text is sharp on the projected screen
-- [ ] Open BingoStage and start (or resume) a game: the start button also
-  enables sound and opens the projection window. If the browser blocks the
-  pop-up, allow it and press **Open projection window**
+- [ ] Open BingoStage and press **Start** or, when a saved game exists,
+  **Resume** or **Start new**: each also enables sound and opens the
+  projection window. If the browser blocks the pop-up, allow it and press
+  **Open projection window**
 - [ ] Move the projection window onto the projector screen, and press **F**
   in it to make it fullscreen
 - [ ] From the back of the room, check that the drawn number and its label
