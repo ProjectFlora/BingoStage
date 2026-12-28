@@ -12,6 +12,11 @@ body {
   color: green;
 }
 
+/* #105: the projection window is hidden, so its throttled timers slow the effects down. */
+.connection-status.projection-hidden {
+  color: orange;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

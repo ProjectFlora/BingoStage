@@ -16,6 +16,10 @@
  * An effect sent while not connected (to a window that is still loading) is not interrupted: it
  * was lost before it started, and the round is still running. The first `hello` of that window
  * does not settle it; its listeners send the round again instead.
+ *
+ * The link also tracks whether the projection window is hidden (#105), from its `visibility`
+ * reports, and resets the flag when the window goes away: Chrome throttles the timers of a
+ * hidden page, so the operator window can warn that its effects settle slowly.
  */
 import type { GameState } from '../core';
 import {
@@ -67,6 +71,11 @@ export interface OperatorLinkOptions {
 
 export interface OperatorLink {
   readonly status: ConnectionStatus;
+  /**
+   * Whether the projection window last reported itself hidden (#105). `false` while no window is
+   * connected: a window that went away cannot be hidden.
+   */
+  readonly projectionHidden: boolean;
   /** Opens the projection window, or focuses it if it is already open. */
   open(): OpenResult;
   /**
@@ -83,6 +92,8 @@ export interface OperatorLink {
    */
   setStateSource(getState: () => GameState): void;
   onStatusChange(listener: (status: ConnectionStatus) => void): () => void;
+  /** Calls `listener` whenever the projection window's hidden flag (#105) changes. */
+  onProjectionHiddenChange(listener: (hidden: boolean) => void): () => void;
   /**
    * Receives valid messages from the projection window, such as `effect-settled`. A `hello` comes
    * before the `state-sync` that answers it, so a listener can send to the new page first. An effect that
@@ -98,8 +109,10 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
   const targetOrigin = targetOriginFor(origin);
   const statusListeners = new Set<(status: ConnectionStatus) => void>();
   const messageListeners = new Set<(message: ToOperatorMessage) => void>();
+  const hiddenListeners = new Set<(hidden: boolean) => void>();
   let projection: ProjectionWindowHandle | null = null;
   let status: ConnectionStatus = 'not-connected';
+  let projectionHidden = false;
   let pollId: unknown = null;
   // The round of the effect sent to the projection window that has not settled yet.
   let pendingRound: number | null = null;
@@ -128,6 +141,17 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
     }
   }
 
+  /** Tracks whether the projection window is hidden (#105), notifying the listeners on change. */
+  function setHidden(next: boolean): void {
+    if (next === projectionHidden) {
+      return;
+    }
+    projectionHidden = next;
+    for (const listener of hiddenListeners) {
+      listener(next);
+    }
+  }
+
   /** Reports a running effect as settled when the window showing it is gone. */
   function settleInterrupted(): void {
     if (pendingRound === null) {
@@ -143,6 +167,7 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
       projection = null;
       stopPolling();
       setStatus('not-connected');
+      setHidden(false);
       settleInterrupted();
     }
   }
@@ -194,12 +219,16 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
         return;
       case 'bye':
         setStatus('not-connected');
+        setHidden(false);
         settleInterrupted();
         break;
       case 'effect-settled':
         if (message.payload.round === pendingRound) {
           pendingRound = null;
         }
+        break;
+      case 'visibility':
+        setHidden(message.payload.hidden);
         break;
     }
     emit(message);
@@ -208,6 +237,9 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
   return {
     get status() {
       return status;
+    },
+    get projectionHidden() {
+      return projectionHidden;
     },
     open() {
       checkClosed();
@@ -232,6 +264,10 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
       statusListeners.add(listener);
       return () => statusListeners.delete(listener);
     },
+    onProjectionHiddenChange(listener) {
+      hiddenListeners.add(listener);
+      return () => hiddenListeners.delete(listener);
+    },
     onMessage(listener) {
       messageListeners.add(listener);
       return () => messageListeners.delete(listener);
@@ -241,6 +277,7 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
       removeListener();
       statusListeners.clear();
       messageListeners.clear();
+      hiddenListeners.clear();
     },
   };
 }

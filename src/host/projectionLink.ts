@@ -1,8 +1,8 @@
 /**
  * The projection window's side of the link: says `hello` to the operator window, passes every
  * valid message on to the renderer, reports when an effect starts landing and when it has settled,
- * forwards a shortcut key the organizer pressed here (#10), and says `bye` when the window closes
- * or reloads.
+ * reports when the window is hidden (#105), forwards a shortcut key the organizer pressed here
+ * (#10), and says `bye` when the window closes or reloads.
  *
  * The projection window keeps no game state of its own; it renders only what it receives, and a
  * forwarded shortcut is only a request the operator window validates and applies.
@@ -48,6 +48,11 @@ export interface ProjectionLink {
   stopping(round: number): void;
   /** Tells the operator window the effect of `round` has landed on its number. */
   settle(round: number): void;
+  /**
+   * Tells the operator window whether this window is hidden right now (#105): Chrome throttles the
+   * timers of a hidden page, so the operator window can warn that its effects settle slowly.
+   */
+  visibility(hidden: boolean): void;
   /**
    * Tells the operator window the organizer pressed a shortcut key in this window (#10). The
    * operator window validates the action and applies it to the game; this window keeps no state
@@ -104,6 +109,9 @@ export function createProjectionLink(options: ProjectionLinkOptions): Projection
     },
     settle(round) {
       post({ type: 'effect-settled', payload: { round } });
+    },
+    visibility(hidden) {
+      post({ type: 'visibility', payload: { hidden } });
     },
     shortcut(action) {
       post({ type: 'shortcut', payload: { action } });
