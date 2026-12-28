@@ -137,6 +137,12 @@ export interface Messages {
   settingsMute: string;
   /** The label of the minimum spin time, in seconds. */
   settingsMinSpin: string;
+  /** The button that resets every setting to its default. */
+  settingsReset: string;
+  /** The confirmation question before the settings are reset. */
+  settingsResetConfirm: string;
+  /** The confirmation button that resets the settings. */
+  settingsResetConfirmYes: string;
   /** The heading of the draw history. */
   historyHeading: string;
   /** The column headings of the draw history. */
@@ -248,6 +254,9 @@ export const en: Messages = {
   settingsVolume: 'Volume',
   settingsMute: 'Mute',
   settingsMinSpin: 'Minimum spin time (seconds)',
+  settingsReset: 'Reset settings to defaults',
+  settingsResetConfirm: 'Reset every setting to its default? The numbers drawn so far are kept.',
+  settingsResetConfirmYes: 'Reset settings',
   historyHeading: 'History',
   historyColumns: { round: 'Round', number: 'Number', effect: 'Effect', time: 'Time' },
   historyEmpty: 'No numbers drawn yet',

@@ -18,6 +18,7 @@
  */
 import {
   createGameState,
+  DEFAULT_SETTINGS,
   type DisplayMode,
   type EffectId,
   type GameSettings,
@@ -165,6 +166,31 @@ function checkbox(): HTMLInputElement {
   const el = element('input');
   el.type = 'checkbox';
   return el;
+}
+
+/** A modal confirmation: Cancel closes it, and the confirm button closes it and runs `onConfirm`. */
+function confirmDialog(
+  textId: string,
+  question: string,
+  confirmText: string,
+  cancelText: string,
+  onConfirm: () => void,
+): HTMLDialogElement {
+  const dialog = element('dialog', 'operator-dialog');
+  const text = element('p', '', question);
+  text.id = textId;
+  dialog.setAttribute('aria-labelledby', textId);
+  const confirmButton = button(confirmText);
+  const cancelButton = button(cancelText);
+  const actions = element('div', 'operator-dialog-actions');
+  actions.append(cancelButton, confirmButton);
+  dialog.append(text, actions);
+  cancelButton.addEventListener('click', () => dialog.close());
+  confirmButton.addEventListener('click', () => {
+    dialog.close();
+    onConfirm();
+  });
+  return dialog;
 }
 
 /** The options of {@link mountOperatorView} beyond the window services. */
@@ -319,6 +345,9 @@ export function mountOperatorView(
   minSpinInput.min = '0';
   minSpinInput.step = '0.5';
   minSpinInput.inputMode = 'decimal';
+  const resetSettingsButton = button(messages.settingsReset);
+  const settingsActions = element('div', 'operator-settings-actions');
+  settingsActions.append(resetSettingsButton);
 
   const settings = element('section', 'operator-settings');
   settings.id = 'operator-settings';
@@ -336,6 +365,7 @@ export function mountOperatorView(
     labeled(messages.settingsVolume, volumeInput),
     labeled(messages.settingsMute, muteCheckbox, 'operator-field operator-check'),
     labeled(messages.settingsMinSpin, minSpinInput),
+    settingsActions,
   );
 
   // ---- History ----
@@ -357,22 +387,36 @@ export function mountOperatorView(
   const history = element('section', 'operator-history-section');
   history.append(historyHeading, historyEmpty, table);
 
-  // ---- New game confirmation ----
-  const dialog = element('dialog', 'operator-dialog');
-  const dialogText = element('p', '', messages.newGameConfirm);
-  dialogText.id = 'operator-dialog-text';
-  dialog.setAttribute('aria-labelledby', dialogText.id);
-  const confirmButton = button(messages.newGameConfirmYes);
-  const cancelButton = button(messages.cancel);
-  const dialogActions = element('div', 'operator-dialog-actions');
-  dialogActions.append(cancelButton, confirmButton);
-  dialog.append(dialogText, dialogActions);
+  // ---- Confirmations: new game, and settings reset (#95) ----
+  const newGameDialog = confirmDialog(
+    'operator-new-game-text',
+    messages.newGameConfirm,
+    messages.newGameConfirmYes,
+    messages.cancel,
+    () => startNewGame(),
+  );
+  const resetSettingsDialog = confirmDialog(
+    'operator-reset-settings-text',
+    messages.settingsResetConfirm,
+    messages.settingsResetConfirmYes,
+    messages.cancel,
+    () => resetSettings(),
+  );
+  const dialogOpen = () => newGameDialog.open || resetSettingsDialog.open;
 
   const main = element('main', 'operator-main');
   main.append(preview, control, settings, history);
   // The footer lists the keyboard shortcuts (#10).
   const footer = element('footer', 'operator-footer', messages.shortcutsHelp);
-  root.replaceChildren(header, blocked, saveNotice, main, footer, dialog);
+  root.replaceChildren(
+    header,
+    blocked,
+    saveNotice,
+    main,
+    footer,
+    newGameDialog,
+    resetSettingsDialog,
+  );
 
   // ---- State ----
   let lastMilestoneInterval: MilestoneInterval =
@@ -601,16 +645,22 @@ export function mountOperatorView(
     changeSettings({ minSpinMs: ms });
   });
 
-  newGameButton.addEventListener('click', () => dialog.showModal());
-  cancelButton.addEventListener('click', () => dialog.close());
-  confirmButton.addEventListener('click', () => {
-    dialog.close();
+  const resetSettings = () => {
+    lastMilestoneInterval = DEFAULT_MILESTONE_INTERVAL;
+    changeSettings(DEFAULT_SETTINGS);
+    // Closing the dialog can give the focus back to this input, which `refresh` then leaves alone.
+    minSpinInput.value = String(minSpinSeconds(gameState.settings));
+  };
+  resetSettingsButton.addEventListener('click', () => resetSettingsDialog.showModal());
+
+  const startNewGame = () => {
     // A new game keeps the settings; the saved game is replaced by the new one.
     services.store?.clear();
     const next = createGameState({ settings: gameState.settings, pool: gameState.pool });
     controller.reset();
     commit(next, true);
-  });
+  };
+  newGameButton.addEventListener('click', () => newGameDialog.showModal());
 
   // ---- Keyboard shortcuts (#10) ----
   // One handler set serves the keys of this window and the shortcut keys the projection window
@@ -624,8 +674,8 @@ export function mountOperatorView(
     // and this window is not it (the projection window handles F itself, see projectionView.ts).
   });
   const onKeyDown = (event: KeyboardEvent) => {
-    // The new-game confirmation is modal: its buttons take the keys until it closes.
-    if (dialog.open) {
+    // A confirmation is modal: its buttons take the keys until it closes.
+    if (dialogOpen()) {
       return;
     }
     const action = shortcutFromEvent(event);
@@ -641,10 +691,10 @@ export function mountOperatorView(
   window.addEventListener('keydown', onKeyDown);
 
   // The shortcut keys pressed in the projection window arrive as `shortcut` messages (#10). They
-  // are held back while the new-game confirmation is open, like the keys of this window. The link
+  // are held back while a confirmation is open, like the keys of this window. The link
   // drops the listener when it is disposed (switching to single-screen mode).
   link.onMessage((message) => {
-    if (message.type !== 'shortcut' || dialog.open) {
+    if (message.type !== 'shortcut' || dialogOpen()) {
       return;
     }
     handleShortcut(message.payload.action);
