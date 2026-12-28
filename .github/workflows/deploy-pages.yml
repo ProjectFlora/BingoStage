@@ -1,6 +1,8 @@
 name: Deploy to GitHub Pages
 
 # Builds the app and publishes it to GitHub Pages on every push to main.
+# The checks job runs the app gates — formatting, lint, type-check, tests —
+# before the build, so a commit that fails them is never published.
 # The site is configured for Actions deploys (build_type=workflow), so the
 # deploy job publishes the dist/ artifact that the build job uploads.
 # The manual trigger (workflow_dispatch) redeploys the current main.
@@ -20,8 +22,37 @@ permissions:
   contents: read
 
 jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
   build:
     name: Build
+    needs: checks
     runs-on: ubuntu-latest
     steps:
       - name: Check out the repository
