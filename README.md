@@ -51,8 +51,9 @@ needs a gesture in the window that becomes fullscreen.
 Setup at the venue:
 
 1. Connect the projector to the laptop as an extended display
-2. Open BingoStage and start (or resume) a game. The start button also
-   enables sound and opens the projection window
+2. Open BingoStage and press **Start** or, when a saved game exists,
+   **Resume** or **Start new**. Each also enables sound and opens the
+   projection window
 3. Move the projection window to the projector and press **F** to
    make it fullscreen
 4. Press **Space** to start a draw and **Space** again to stop it. Press
