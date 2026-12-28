@@ -12,8 +12,9 @@
  * - The shortcut keys the projection window forwards (Space, R, B, M), validated and applied like
  *   the keys of this window (#10): the operator window stays the single source of truth
  *
- * Every state change is saved through the game store, and the sounds of each draw play here (see
- * `drawController.ts`).
+ * Every state change is saved through the game store, and every settings change also through the
+ * settings store, so that a new game keeps the settings (#95). The sounds of each draw play here
+ * (see `drawController.ts`).
  */
 import {
   createGameState,
@@ -46,6 +47,7 @@ import {
   applySoundSettings,
   createSessionDrawController,
   saveGame,
+  saveSettings,
   type SessionServices,
 } from './session';
 import { createShortcutHandlers, shortcutFromEvent } from './shortcuts';
@@ -400,6 +402,7 @@ export function mountOperatorView(
     try {
       const next = updateSettings(gameState, changes);
       applySoundSettings(services.sound, next.settings);
+      saveSettings(services, next.settings);
       commit(next, true);
     } catch {
       // An invalid value (for example an unreadable number) is not applied; show the state again.

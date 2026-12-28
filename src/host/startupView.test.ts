@@ -1,0 +1,159 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  createGameState,
+  createGameStore,
+  createSettingsStore,
+  type GameState,
+  type KeyValueStorage,
+} from '../core';
+import { en } from '../i18n/messages/en';
+import { mountOperatorView } from './operatorView';
+import type { SessionServices } from './session';
+import { mountSingleView } from './singleView';
+import { mountStartupFlow } from './startupView';
+
+// The views need a real browser; these tests check what the startup flow hands them.
+vi.mock('./operatorView', () => ({ mountOperatorView: vi.fn() }));
+vi.mock('./singleView', () => ({ mountSingleView: vi.fn() }));
+vi.mock('./soundManager', () => ({
+  browserSoundDeps: () => ({}),
+  createSoundManager: () => ({ preload: () => Promise.resolve(), unlock: () => Promise.resolve() }),
+}));
+
+/** Just enough of an element for the startup screen: children, text, and click listeners. */
+class FakeElement {
+  children: FakeElement[] = [];
+  className = '';
+  type = '';
+  textContent = '';
+  readonly classList = { add: () => {}, remove: () => {} };
+  private readonly clicks: Array<() => void> = [];
+
+  setAttribute(): void {}
+
+  append(...nodes: FakeElement[]): void {
+    this.children.push(...nodes);
+  }
+
+  replaceChildren(...nodes: FakeElement[]): void {
+    this.children = nodes;
+  }
+
+  addEventListener(_type: string, listener: () => void): void {
+    this.clicks.push(listener);
+  }
+
+  click(): void {
+    for (const listener of this.clicks) {
+      listener();
+    }
+  }
+
+  find(text: string): FakeElement | undefined {
+    if (this.textContent === text) {
+      return this;
+    }
+    for (const child of this.children) {
+      const found = child.find(text);
+      if (found !== undefined) {
+        return found;
+      }
+    }
+    return undefined;
+  }
+}
+
+function memoryStorage(): KeyValueStorage {
+  const data = new Map<string, string>();
+  return {
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => {
+      data.set(key, value);
+    },
+    removeItem: (key) => {
+      data.delete(key);
+    },
+  };
+}
+
+/** Opens the startup screen over `storage` and clicks the button labeled `label`. */
+function start(storage: KeyValueStorage | null, label: string): void {
+  vi.stubGlobal('localStorage', storage);
+  vi.stubGlobal('document', {
+    createElement: () => new FakeElement(),
+    documentElement: { requestFullscreen: () => Promise.resolve() },
+  });
+  const root = new FakeElement();
+  mountStartupFlow(root as unknown as HTMLElement, en, 'en');
+  const button = root.find(label);
+  if (button === undefined) {
+    throw new Error(`no "${label}" button`);
+  }
+  button.click();
+}
+
+/** The services and the state the operator view was mounted with. */
+function operatorSession(): { services: SessionServices; state: GameState | undefined } {
+  const call = vi.mocked(mountOperatorView).mock.calls[0];
+  if (call === undefined) {
+    throw new Error('the operator view was not mounted');
+  }
+  return { services: call[2], state: call[3]?.state };
+}
+
+const settings = { ...createGameState().settings, volume: 0.3, minSpinMs: 5000 };
+
+describe('mountStartupFlow settings (#95)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the settings on "Start new" and discards the saved game', () => {
+    const storage = memoryStorage();
+    const games = createGameStore({ storage, now: () => 0 });
+    games.save(createGameState());
+    createSettingsStore({ storage }).save(settings);
+
+    start(storage, en.startupStartNew);
+    expect(operatorSession().state).toEqual(createGameState({ settings }));
+    expect(games.load()).toEqual({ status: 'empty' });
+  });
+
+  it('keeps the settings on "Start" without a saved game', () => {
+    const storage = memoryStorage();
+    createSettingsStore({ storage }).save(settings);
+
+    start(storage, en.startupStart);
+    expect(operatorSession().state).toEqual(createGameState({ settings }));
+  });
+
+  it('keeps the settings in single-screen mode', () => {
+    const storage = memoryStorage();
+    createSettingsStore({ storage }).save(settings);
+
+    start(storage, en.startupStartSingle);
+    expect(vi.mocked(mountSingleView).mock.calls[0]?.[3]).toEqual(createGameState({ settings }));
+  });
+
+  it('hands the view a settings store that the next startup reads', () => {
+    const storage = memoryStorage();
+    start(storage, en.startupStart);
+    operatorSession().services.settingsStore?.save(settings);
+
+    vi.clearAllMocks();
+    start(storage, en.startupStart);
+    expect(operatorSession().state?.settings).toEqual(settings);
+  });
+
+  it('starts with the defaults when the browser storage is unavailable', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    start(null, en.startupStart);
+    expect(operatorSession().state).toEqual(createGameState());
+    expect(operatorSession().services.settingsStore).toBeNull();
+  });
+});

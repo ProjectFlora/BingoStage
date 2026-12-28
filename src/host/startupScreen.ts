@@ -3,7 +3,13 @@
  * what the screen shows about a saved game, and what a button choice means for the session that
  * starts. The DOM builder and the browser wiring live in `startupView.ts`.
  */
-import type { GameResetReason, GameState, LoadResult } from '../core';
+import {
+  createGameState,
+  type GameResetReason,
+  type GameState,
+  type LoadResult,
+  type SettingsLoadResult,
+} from '../core';
 
 /** What the screen shows about a saved game that can be resumed. */
 export interface SavedGameProgress {
@@ -116,4 +122,26 @@ export function resolveStartupChoice(choice: StartupChoice, load: LoadResult): S
     case 'two-window':
       return { mode: 'two-window', state: saved, cleared: false };
   }
+}
+
+/**
+ * The state the session starts with: the game the decision continues, or a new game that keeps the
+ * operator's settings (#95). The saved settings come first, then those of the loaded game (it may
+ * have been saved before the settings had their own store), then the defaults.
+ */
+export function resolveStartupState(
+  decision: StartupDecision,
+  load: LoadResult,
+  settingsLoad: SettingsLoadResult,
+): GameState {
+  if (decision.state !== null) {
+    return decision.state;
+  }
+  if (settingsLoad.status === 'loaded') {
+    return createGameState({ settings: settingsLoad.settings });
+  }
+  if (load.status === 'loaded') {
+    return createGameState({ settings: load.state.settings });
+  }
+  return createGameState();
 }

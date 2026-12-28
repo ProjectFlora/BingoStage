@@ -1,23 +1,31 @@
 /**
  * The browser services a game session uses, shared by the operator window and the single-screen
- * mode: the game store, the sound manager unlocked by the startup screen, and the locale. Both
- * views take them from the startup flow and hand them to each other when the mode switches.
+ * mode: the game store, the settings store, the sound manager unlocked by the startup screen, and
+ * the locale. Both views take them from the startup flow and hand them to each other when the mode
+ * switches.
  */
 import {
   createCryptoRandomSource,
   type GameSettings,
   type GameState,
   type GameStore,
+  type SettingsStore,
 } from '../core';
 import { findEffect } from '../effects';
 import type { Locale } from '../i18n';
 import { createDrawController, type DrawController } from './drawController';
 import type { ToProjectionMessage } from './protocol';
 import type { SoundManager } from './soundManager';
+import { LOG_PREFIX } from './windowMessaging';
 
 export interface SessionServices {
   /** Saves the game, or `null` when the browser storage is unavailable. */
   readonly store: GameStore | null;
+  /**
+   * Saves the settings apart from the game, so that a new game keeps them (#95), or `null` when the
+   * browser storage is unavailable.
+   */
+  readonly settingsStore: SettingsStore | null;
   readonly sound: SoundManager;
   /** The language of the screen, for formatting times. */
   readonly locale: Locale;
@@ -26,6 +34,16 @@ export interface SessionServices {
 /** Saves the game. Returns `false` if it could not be saved (no storage counts as a failure). */
 export function saveGame(services: SessionServices, state: GameState): boolean {
   return services.store?.save(state).ok ?? false;
+}
+
+/**
+ * Saves the settings for the games to come. A failure is only logged: the settings stay in effect
+ * in this game, and the save of the game itself, in the same storage, reports the problem.
+ */
+export function saveSettings(services: SessionServices, settings: GameSettings): void {
+  if (services.settingsStore?.save(settings).ok === false) {
+    console.warn(LOG_PREFIX, 'The settings could not be saved; a new game may not keep them.');
+  }
 }
 
 /** Applies the volume and mute settings to the sound manager. */

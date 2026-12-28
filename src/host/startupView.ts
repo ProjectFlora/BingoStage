@@ -4,10 +4,15 @@
  * session from one user gesture that unlocks audio; single-screen mode also asks for fullscreen.
  *
  * The decisions about what to show and what a choice means live in `startupScreen.ts`; this module
- * builds the DOM and wires the browser services: the game store, the sound manager, and
- * fullscreen.
+ * builds the DOM and wires the browser services: the game store, the settings store, the
+ * sound manager, and fullscreen.
  */
-import { createGameStore, type LoadResult } from '../core';
+import {
+  createGameStore,
+  createSettingsStore,
+  type LoadResult,
+  type SettingsLoadResult,
+} from '../core';
 import type { Locale, Messages } from '../i18n';
 import { mountOperatorView } from './operatorView';
 import { mountSingleView } from './singleView';
@@ -18,6 +23,7 @@ import { LOG_PREFIX } from './windowMessaging';
 import {
   applyStartupDecision,
   resolveStartupChoice,
+  resolveStartupState,
   startupContent,
   type StartupChoice,
   type StartupContent,
@@ -133,12 +139,16 @@ function requestFullscreenBestEffort(): void {
  * Mounts the startup screen with the browser services wired: the saved game is read from
  * `localStorage` through the game store, the sound manager is created and preloaded, and a start
  * choice unlocks audio and mounts the operator view — opening the projection window its hint
- * promises (#77) — or the single-screen view with the chosen state, asking for fullscreen.
+ * promises (#77) — or the single-screen view with the chosen state, asking for fullscreen. A new
+ * game keeps the settings saved in the settings store (#95).
  */
 export function mountStartupFlow(root: HTMLElement, messages: Messages, locale: Locale): void {
   const storage = getBrowserStorage();
   const store = storage === null ? null : createGameStore({ storage, now: () => Date.now() });
   const load: LoadResult = store === null ? { status: 'unavailable' } : store.load();
+  const settingsStore = storage === null ? null : createSettingsStore({ storage });
+  const settingsLoad: SettingsLoadResult =
+    settingsStore === null ? { status: 'unavailable' } : settingsStore.load();
   if (store === null) {
     // Without storage there is no saved game to offer; the screen still starts sessions.
     console.warn(LOG_PREFIX, 'Browser storage is unavailable; games cannot be saved or resumed.');
@@ -170,8 +180,8 @@ export function mountStartupFlow(root: HTMLElement, messages: Messages, locale: 
         }
         // The session replaces the screen: drop the startup layout before mounting it.
         root.classList.remove('startup');
-        const state = decision.state ?? undefined;
-        const services = { store, sound, locale };
+        const state = resolveStartupState(decision, load, settingsLoad);
+        const services = { store, settingsStore, sound, locale };
         if (decision.mode === 'single') {
           // Single-screen mode opens no pop-up, so its start gesture still asks for fullscreen
           // (best effort): this window is the display.

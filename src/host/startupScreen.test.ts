@@ -6,8 +6,14 @@ import {
   recordDraw,
   type GameState,
   type LoadResult,
+  updateSettings,
 } from '../core';
-import { applyStartupDecision, resolveStartupChoice, startupContent } from './startupScreen';
+import {
+  applyStartupDecision,
+  resolveStartupChoice,
+  resolveStartupState,
+  startupContent,
+} from './startupScreen';
 
 const SAVED_AT = 1_700_000_000_000;
 
@@ -164,5 +170,50 @@ describe('applyStartupDecision', () => {
       'started',
     );
     expect(clear).not.toHaveBeenCalled();
+  });
+});
+
+describe('resolveStartupState (#95)', () => {
+  const settings = { ...createGameState().settings, volume: 0.3, minSpinMs: 5000 };
+  const stored = { status: 'loaded', settings } as const;
+
+  it('continues the saved game with its own settings', () => {
+    const load = loaded(updateSettings(savedGame(), { volume: 0.7 }));
+    const state = resolveStartupState(resolveStartupChoice('resume', load), load, stored);
+    expect(state.history).toHaveLength(1);
+    expect(state.settings.volume).toBe(0.7);
+  });
+
+  it('starts a new game with the saved settings', () => {
+    const load = loaded();
+    const state = resolveStartupState(resolveStartupChoice('new', load), load, stored);
+    expect(state).toEqual(createGameState({ settings }));
+  });
+
+  it.each(['two-window', 'single'] as const)(
+    'keeps the saved settings when the saved game was unreadable (%s)',
+    (choice) => {
+      const load: LoadResult = { status: 'reset', reason: 'corrupt', backedUp: true };
+      const state = resolveStartupState(resolveStartupChoice(choice, load), load, stored);
+      expect(state).toEqual(createGameState({ settings }));
+    },
+  );
+
+  it.each(['empty', 'corrupt', 'unavailable'] as const)(
+    'falls back to the settings of the discarded game when the saved settings are %s',
+    (status) => {
+      const load = loaded(updateSettings(savedGame(), { volume: 0.7 }));
+      const state = resolveStartupState(resolveStartupChoice('new', load), load, { status });
+      expect(state.history).toEqual([]);
+      expect(state.settings.volume).toBe(0.7);
+    },
+  );
+
+  it('uses the defaults when nothing is saved', () => {
+    const load: LoadResult = { status: 'empty' };
+    const state = resolveStartupState(resolveStartupChoice('two-window', load), load, {
+      status: 'empty',
+    });
+    expect(state).toEqual(createGameState());
   });
 });
