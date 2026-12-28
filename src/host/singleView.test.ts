@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createGameState, type GameState, setDisplayMode } from '../core';
+import { createGameState, type GameSettings, type GameState, setDisplayMode } from '../core';
 import { en } from '../i18n/messages/en';
 import { boardColorProperties } from './boardColors';
 import type { SessionServices } from './session';
@@ -112,6 +112,8 @@ interface Harness {
   readonly root: FakeElement;
   /** Every state handed to the store, in order. */
   readonly saved: GameState[];
+  /** Every settings record handed to the settings store, in order. */
+  readonly savedSettings: GameSettings[];
   /** Presses a key on the window, as `keydown` from the browser. */
   pressKey(code: string): void;
   /** The toolbar button that switches the display mode, found by its label. */
@@ -154,11 +156,20 @@ function setup(state?: GameState): Harness {
   );
 
   const saved: GameState[] = [];
+  const savedSettings: GameSettings[] = [];
   const services: SessionServices = {
     store: {
       save: (next: GameState) => {
         saved.push(next);
         return { ok: true, savedAt: 0 };
+      },
+      load: () => ({ status: 'empty' }),
+      clear: () => true,
+    },
+    settingsStore: {
+      save: (settings: GameSettings) => {
+        savedSettings.push(settings);
+        return { ok: true };
       },
       load: () => ({ status: 'empty' }),
       clear: () => true,
@@ -189,6 +200,7 @@ function setup(state?: GameState): Harness {
   return {
     root,
     saved,
+    savedSettings,
     pressKey: (code: string) => {
       const event = {
         code,
@@ -271,5 +283,22 @@ describe('mountSingleView display mode (#76)', () => {
     expect(root.dataset.displayMode).toBe('board');
     expect(displayModeLabel()?.textContent).toBe(en.projectionDisplayMode.board);
     expect(saved.at(-1)?.displayMode).toBe('board');
+  });
+});
+
+describe('mountSingleView settings (#95)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('saves the settings when M toggles mute, and only then', () => {
+    const { savedSettings, pressKey } = setup();
+
+    pressKey('KeyB');
+    expect(savedSettings).toEqual([]);
+
+    pressKey('KeyM');
+    pressKey('KeyM');
+    expect(savedSettings.map((settings) => settings.muted)).toEqual([true, false]);
   });
 });
