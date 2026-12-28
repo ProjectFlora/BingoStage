@@ -54,7 +54,8 @@ online once.
 
 - **Resume** continues a saved game and shows its progress (round, last
   number, save time).
-- **Start new** discards the saved game and starts a fresh one.
+- **Start new** discards the saved game and starts a fresh one. The settings
+  are kept.
 - **Start** begins a new game when none is saved.
 - **Start in single-screen mode** (always shown) runs the game in the
   one-window layout: it continues the saved game when there is one, and
@@ -92,7 +93,9 @@ online once.
 
 ## Effect settings
 
-Open them with the **Settings** button in the operator window.
+Open them with the **Settings** button in the operator window. The browser
+saves them, so you can prepare them before the event: a new game keeps them,
+also after you close and reopen the app.
 
 - **Effect mode**: **Fixed** always plays the effect you pick; **Random**
   picks an effect each round from the ones you check, and with two or more
@@ -114,6 +117,8 @@ Open them with the **Settings** button in the operator window.
 - **Volume** and **Mute**: set the sound level, or silence the app.
 - **Minimum spin time (seconds)**: how long an effect must spin before a stop
   takes effect. It paces the draws; a stop requested earlier waits.
+- **Reset settings to defaults** asks for confirmation, then sets everything
+  in this list back to its default. The numbers drawn so far are kept.
 
 Available effects: Simple, Slot, Lottery drum, Card flip, Roulette, Number
 shuffle, Split-flap display, Kusudama, Countdown, Fireworks.
