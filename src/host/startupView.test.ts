@@ -124,6 +124,46 @@ describe('mountStartupFlow settings (#95)', () => {
     expect(games.load()).toEqual({ status: 'empty' });
   });
 
+  it('saves the settings of a game without stored settings before "Start new" discards it', () => {
+    const storage = memoryStorage();
+    const games = createGameStore({ storage, now: () => 0 });
+    games.save(createGameState({ settings }));
+    const settingsWhenDiscarded: unknown[] = [];
+    const recording: KeyValueStorage = {
+      ...storage,
+      removeItem: (key) => {
+        settingsWhenDiscarded.push(createSettingsStore({ storage }).load());
+        storage.removeItem(key);
+      },
+    };
+
+    start(recording, en.startupStartNew);
+    expect(operatorSession().state).toEqual(createGameState({ settings }));
+    expect(settingsWhenDiscarded).toEqual([{ status: 'loaded', settings }]);
+    expect(games.load()).toEqual({ status: 'empty' });
+
+    // The app is reloaded before anything else is saved.
+    vi.clearAllMocks();
+    start(storage, en.startupStart);
+    expect(operatorSession().state).toEqual(createGameState({ settings }));
+  });
+
+  it('still starts a new game with the settings when they cannot be saved', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const storage = memoryStorage();
+    createGameStore({ storage, now: () => 0 }).save(createGameState({ settings }));
+    const full: KeyValueStorage = {
+      ...storage,
+      setItem: () => {
+        throw new Error('the storage is full');
+      },
+    };
+
+    start(full, en.startupStartNew);
+    expect(operatorSession().state).toEqual(createGameState({ settings }));
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
   it('keeps the settings on "Start" without a saved game', () => {
     const storage = memoryStorage();
     createSettingsStore({ storage }).save(settings);
