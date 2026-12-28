@@ -14,6 +14,9 @@
  *   projection side to send the stop to, the cue starts at once and the round ends with it
  * - `effect-settled` for the round plays the `reveal` cue and ends the round. Timed `stop` sounds
  *   that have not started are dropped then, and on reset and dispose
+ * - A round whose `effect-settled` does not arrive within `SETTLE_TIMEOUT_MS` after a delivered
+ *   stop ends by itself (#105): a hidden projection window runs its effect timers throttled, so
+ *   its settle can be very late, and the next draw must not wait for it
  *
  * This window plays the sounds: the sound manager lives here and is unlocked by the startup
  * gesture, while the projection window never gets a gesture of its own. The clock, the timers, the
@@ -38,6 +41,14 @@ import { type CancelSounds, NOTHING_SCHEDULED, scheduleSounds } from './soundSch
 
 /** Where the current round is. */
 export type DrawPhase = 'waiting' | 'spinning' | 'revealing';
+
+/**
+ * How long the window waits for `effect-settled` after a delivered stop request before it ends
+ * the round by itself (#105). Chrome throttles the timers of a hidden projection window, so its
+ * effects can take minutes to settle; the longest visible landing measured so far is about 4 s
+ * (Split-flap, as designed), so this never fires on a legitimate landing.
+ */
+export const SETTLE_TIMEOUT_MS = 10_000;
 
 export interface DrawControllerDeps {
   /** The current game state. */
@@ -111,6 +122,7 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
   let startedAt = 0;
   let minSpinMs = 0;
   let stopTimer: unknown = null;
+  let settleTimer: unknown = null;
   let stopLoop: (() => void) | null = null;
   let cancelStopSounds: CancelSounds = NOTHING_SCHEDULED;
   // Whether the `stop` cue of the current round has started, so that it starts only once.
@@ -159,6 +171,13 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
     }
   };
 
+  const clearSettleTimer = () => {
+    if (settleTimer !== null) {
+      deps.clearTimeout(settleTimer);
+      settleTimer = null;
+    }
+  };
+
   /** The engine for the current state, created on first use so it sees the whole history. */
   const getEngine = (state: GameState): DrawEngine => {
     engine ??= createDrawEngine(deps.random, state.pool, drawnNumbers(state));
@@ -167,6 +186,7 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
 
   const finish = (reveal: boolean) => {
     clearStopTimer();
+    clearSettleTimer();
     endLoop();
     endStopSounds();
     if (reveal && sounds.reveal !== undefined) {
@@ -247,7 +267,17 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
         startStopSounds();
         finish(true);
       }
+      return;
     }
+    // #105: a hidden projection window runs its effect timers throttled, so `effect-settled` can
+    // be very late. End the round by itself when the settle does not arrive in time, with the
+    // sounds a normal settle plays; a late report for the round is ignored once it has ended.
+    settleTimer = deps.setTimeout(() => {
+      settleTimer = null;
+      if (phase === 'revealing' && round === current) {
+        finish(true);
+      }
+    }, SETTLE_TIMEOUT_MS);
   };
 
   return {
@@ -317,6 +347,7 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
     },
     dispose() {
       clearStopTimer();
+      clearSettleTimer();
       endLoop();
       endStopSounds();
       listeners.clear();

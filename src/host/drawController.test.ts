@@ -7,7 +7,7 @@ import {
   setReachReserved,
 } from '../core';
 import type { EffectSounds } from '../effects';
-import { createDrawController, type DrawControllerDeps } from './drawController';
+import { createDrawController, SETTLE_TIMEOUT_MS, type DrawControllerDeps } from './drawController';
 import type { ToProjectionMessage } from './protocol';
 
 interface Harness {
@@ -556,7 +556,9 @@ describe('createDrawController timed stop sounds', () => {
     const h = harness({ settings: { minSpinMs: 0 }, sounds });
     h.controller.press();
     h.controller.press();
-    h.advance(10_000);
+    // Less than the settle timeout (#105): the round is still revealing, and no landing report
+    // has come, so no timed sound has started.
+    h.advance(5_000);
     expect(h.cues).toEqual(['loop:roll', 'end:roll']);
   });
 
@@ -566,7 +568,7 @@ describe('createDrawController timed stop sounds', () => {
     // A second report, for example from a projection view that replayed the round.
     h.controller.stopping(1);
     h.advance(500);
-    h.advance(10_000);
+    h.advance(500);
     expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:clack-1', 'play:clack-2']);
   });
 
@@ -576,7 +578,7 @@ describe('createDrawController timed stop sounds', () => {
     h.controller.stopping(1);
     h.controller.press();
     h.controller.stopping(2);
-    h.advance(10_000);
+    h.advance(5_000);
     expect(h.cues).toEqual(['loop:roll', 'end:roll']);
     h.controller.settled(1);
     h.controller.stopping(1);
@@ -662,5 +664,67 @@ describe('createDrawController ordering', () => {
     });
     controller.press();
     expect(order).toEqual(['effect-start', 'state']);
+  });
+});
+
+describe('createDrawController settle timeout (#105)', () => {
+  it('ends a revealing round by itself when the settle never arrives', () => {
+    const h = harness({ settings: { minSpinMs: 0 } });
+    h.controller.press();
+    h.controller.press();
+    expect(h.controller.phase).toBe('revealing');
+    h.advance(SETTLE_TIMEOUT_MS - 1);
+    expect(h.controller.phase).toBe('revealing');
+    h.advance(1);
+    expect(h.controller.phase).toBe('waiting');
+    // The forced end plays the reveal cue, like a normal settle.
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:hit', 'play:chime']);
+  });
+
+  it('ignores a late settle for a round it has already ended', () => {
+    const h = harness({ settings: { minSpinMs: 0 } });
+    h.controller.press();
+    h.controller.press();
+    h.advance(SETTLE_TIMEOUT_MS);
+    expect(h.controller.phase).toBe('waiting');
+    h.controller.settled(1);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:hit', 'play:chime']);
+  });
+
+  it('does not force an end after the round settled in time', () => {
+    const h = harness({ settings: { minSpinMs: 0 } });
+    h.controller.press();
+    h.controller.press();
+    h.controller.settled(1);
+    expect(h.controller.phase).toBe('waiting');
+    h.advance(SETTLE_TIMEOUT_MS);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:hit', 'play:chime']);
+  });
+
+  it('cancels the timeout on reset', () => {
+    const h = harness({ settings: { minSpinMs: 0 } });
+    h.controller.press();
+    h.controller.press();
+    h.controller.reset();
+    expect(h.controller.phase).toBe('waiting');
+    h.advance(SETTLE_TIMEOUT_MS);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:hit']);
+  });
+
+  it('cancels the timeout on dispose', () => {
+    const h = harness({ settings: { minSpinMs: 0 } });
+    h.controller.press();
+    h.controller.press();
+    h.controller.dispose();
+    h.advance(SETTLE_TIMEOUT_MS);
+    expect(h.cues).toEqual(['loop:roll', 'end:roll', 'play:hit']);
+  });
+
+  it('does not start the timeout while spinning', () => {
+    const h = harness({ settings: { minSpinMs: 60_000 } });
+    h.controller.press();
+    h.advance(SETTLE_TIMEOUT_MS);
+    expect(h.controller.phase).toBe('spinning');
+    expect(h.sent).toHaveLength(1);
   });
 });
