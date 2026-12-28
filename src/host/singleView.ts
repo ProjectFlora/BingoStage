@@ -100,6 +100,12 @@ export function mountSingleView(
     // (#97), hidden again once a save succeeds, like the operator screen's notice.
     saveFailed = !saveGame(services, next);
     saveMark.hidden = !saveFailed;
+    if (saveFailed) {
+      // A keyboard draw or B saves without revealing the toolbar (#10), so the badge could show
+      // inside the hidden toolbar and the failure would go unseen. Reveal the toolbar, so the
+      // badge is visible whenever a save fails.
+      autoHide.reveal();
+    }
     syncState();
     updateStatus();
     updateDisplayButton();

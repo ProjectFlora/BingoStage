@@ -342,6 +342,36 @@ describe('mountSingleView save-failure badge (#97)', () => {
     expect(saveBadge()?.hidden).toBe(true);
   });
 
+  /**
+   * A keyboard draw or B saves without revealing the toolbar (#10), so a failed save could show its
+   * badge inside the hidden toolbar and go unseen. The auto-hide timer never fires in this
+   * harness, so the test hides the toolbar as the timer would, then triggers the failed save by
+   * key and checks that the warning is visible.
+   */
+  it('reveals the hidden toolbar when a keyboard-triggered save fails', () => {
+    const { root, saveBadge, pressKey, setSaveOk } = setup();
+    const toolbar = [...root.walk()].find((node) => node.className === 'single-toolbar');
+    expect(toolbar).toBeDefined();
+    toolbar!.hidden = true;
+
+    setSaveOk(false);
+    pressKey('KeyB');
+
+    expect(toolbar!.hidden).toBe(false);
+    expect(saveBadge()?.hidden).toBe(false);
+  });
+
+  it('leaves the toolbar hidden when a keyboard-triggered save succeeds', () => {
+    const { root, pressKey } = setup();
+    const toolbar = [...root.walk()].find((node) => node.className === 'single-toolbar');
+    expect(toolbar).toBeDefined();
+    toolbar!.hidden = true;
+
+    pressKey('KeyB');
+
+    expect(toolbar!.hidden).toBe(true);
+  });
+
   it('hands a failed save to the operator screen on the mode switch', () => {
     const { pressKey, setSaveOk, clickBackButton } = setup();
 
