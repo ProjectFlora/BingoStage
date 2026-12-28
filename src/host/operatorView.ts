@@ -654,8 +654,8 @@ export function mountOperatorView(
   resetSettingsButton.addEventListener('click', () => resetSettingsDialog.showModal());
 
   const startNewGame = () => {
-    // A new game keeps the settings; the saved game is replaced by the new one.
-    services.store?.clear();
+    // A new game keeps the settings. Its save replaces the old game in place: clearing first would
+    // lose the only copy of the settings if that save then fails (#95).
     const next = createGameState({ settings: gameState.settings, pool: gameState.pool });
     controller.reset();
     commit(next, true);

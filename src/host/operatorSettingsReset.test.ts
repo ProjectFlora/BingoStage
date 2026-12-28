@@ -94,15 +94,45 @@ function memoryStorage(): KeyValueStorage {
 
 const settings = { ...DEFAULT_SETTINGS, volume: 0.3, minSpinMs: 5000 };
 
-describe('resetting the settings in the operator window (#95)', () => {
+describe('resetting and keeping the settings in the operator window (#95)', () => {
   let storage: KeyValueStorage;
   let state: GameState;
   let root: FakeElement;
-  let dialog: FakeElement;
   const setVolume = vi.fn();
 
   const savedSettings = () => createSettingsStore({ storage }).load();
   const savedGame = () => createGameStore({ storage, now: () => 0 }).load();
+
+  /** Mounts the operator view with the game `state`, over the stores in `over`. */
+  const mount = (over: KeyValueStorage): void => {
+    const services: SessionServices = {
+      store: createGameStore({ storage: over, now: () => 0 }),
+      settingsStore: createSettingsStore({ storage: over }),
+      sound: {
+        preload: () => Promise.resolve(),
+        unlock: () => Promise.resolve(),
+        isUnlocked: () => true,
+        play: () => {},
+        loop: () => () => {},
+        stopAll: () => {},
+        setVolume,
+        setMuted: () => {},
+      },
+      locale: 'en',
+    };
+    root = new FakeElement('div');
+    mountOperatorView(root as unknown as HTMLElement, en, services, { state });
+  };
+
+  /** Clicks the button labeled `label` and returns the confirmation it opens. */
+  const openDialog = (label: string): FakeElement => {
+    root.button(label).click();
+    const opened = root.all().find((node) => node.tag === 'dialog' && node.open);
+    if (opened === undefined) {
+      throw new Error(`the "${label}" button opened no confirmation`);
+    }
+    return opened;
+  };
 
   beforeEach(() => {
     setVolume.mockClear();
@@ -138,32 +168,7 @@ describe('resetting the settings in the operator window (#95)', () => {
       effect: settings.fixedEffect,
       reason: 'normal',
     });
-    const services: SessionServices = {
-      store: createGameStore({ storage, now: () => 0 }),
-      settingsStore: createSettingsStore({ storage }),
-      sound: {
-        preload: () => Promise.resolve(),
-        unlock: () => Promise.resolve(),
-        isUnlocked: () => true,
-        play: () => {},
-        loop: () => () => {},
-        stopAll: () => {},
-        setVolume,
-        setMuted: () => {},
-      },
-      locale: 'en',
-    };
-    services.store?.save(state);
-    services.settingsStore?.save(settings);
-
-    root = new FakeElement('div');
-    mountOperatorView(root as unknown as HTMLElement, en, services, { state });
-    root.button(en.settingsReset).click();
-    const opened = root.all().find((node) => node.tag === 'dialog' && node.open);
-    if (opened === undefined) {
-      throw new Error('the reset button opened no confirmation');
-    }
-    dialog = opened;
+    createGameStore({ storage, now: () => 0 }).save(state);
   });
 
   afterEach(() => {
@@ -171,12 +176,18 @@ describe('resetting the settings in the operator window (#95)', () => {
   });
 
   it('asks first, and changes nothing until it is confirmed', () => {
+    createSettingsStore({ storage }).save(settings);
+    mount(storage);
+    const dialog = openDialog(en.settingsReset);
     expect(dialog.all().map((node) => node.textContent)).toContain(en.settingsResetConfirm);
     expect(savedSettings()).toEqual({ status: 'loaded', settings });
     expect(savedGame()).toMatchObject({ status: 'loaded', state });
   });
 
   it('keeps the settings on Cancel', () => {
+    createSettingsStore({ storage }).save(settings);
+    mount(storage);
+    const dialog = openDialog(en.settingsReset);
     dialog.button(en.cancel).click();
     expect(dialog.open).toBe(false);
     expect(savedSettings()).toEqual({ status: 'loaded', settings });
@@ -185,6 +196,9 @@ describe('resetting the settings in the operator window (#95)', () => {
   });
 
   it('resets the saved settings on confirm and keeps the drawn numbers', () => {
+    createSettingsStore({ storage }).save(settings);
+    mount(storage);
+    const dialog = openDialog(en.settingsReset);
     dialog.button(en.settingsResetConfirmYes).click();
     expect(dialog.open).toBe(false);
     expect(setVolume).toHaveBeenLastCalledWith(DEFAULT_SETTINGS.volume);
@@ -194,5 +208,25 @@ describe('resetting the settings in the operator window (#95)', () => {
       status: 'loaded',
       state: { history: state.history, settings: DEFAULT_SETTINGS },
     });
+  });
+
+  it('replaces the saved game on "Start new game" and keeps the settings with it', () => {
+    mount(storage);
+    openDialog(en.newGame).button(en.newGameConfirmYes).click();
+    expect(savedGame()).toMatchObject({ status: 'loaded', state: createGameState({ settings }) });
+  });
+
+  it('keeps the only copy of the settings when "Start new game" cannot be saved', () => {
+    // A game from before the settings store: nothing else holds its settings.
+    mount({
+      ...storage,
+      setItem: () => {
+        throw new Error('the storage is full');
+      },
+    });
+    openDialog(en.newGame).button(en.newGameConfirmYes).click();
+    // What a reload reads: the old game, still with its settings.
+    expect(savedSettings()).toEqual({ status: 'empty' });
+    expect(savedGame()).toMatchObject({ status: 'loaded', state });
   });
 });

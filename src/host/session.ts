@@ -59,7 +59,7 @@ export function saveSettings(services: SessionServices, settings: GameSettings):
  * space for the settings. If they still cannot be saved, the game in the storage stays as their
  * only copy: the new game, or the old one if the storage rejects every write.
  *
- * Returns `false` if the saved game had to be removed but could not be.
+ * Returns `false` if the old game had to be removed but is still in the storage.
  */
 export function discardSavedGame(
   services: SessionServices,
@@ -71,10 +71,12 @@ export function discardSavedGame(
     return true;
   }
   if (!settingsStored && settingsStore?.save(next.settings).ok !== true) {
-    store.save(next);
+    const replaced = store.save(next).ok;
     if (!saveSettings(services, next.settings)) {
       return true;
     }
+    // The old game is already gone once it is replaced, so a failed removal does not matter then.
+    return store.clear() || replaced;
   }
   return store.clear();
 }

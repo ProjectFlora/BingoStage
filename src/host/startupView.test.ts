@@ -174,6 +174,32 @@ describe('mountStartupFlow settings (#95)', () => {
     expect(operatorSession().state).toEqual(createGameState({ settings }));
   });
 
+  it('starts the new game when it replaced the old one but cannot be removed afterwards', () => {
+    const storage = memoryStorage();
+    const games = createGameStore({ storage, now: () => 0 });
+    games.save({ ...createGameState({ settings }), reachReserved: true });
+    let writes = 0;
+    const failing: KeyValueStorage = {
+      ...storage,
+      setItem: (key, value) => {
+        writes += 1;
+        if (writes === 1) {
+          throw new Error('the storage is full');
+        }
+        storage.setItem(key, value);
+      },
+      removeItem: () => {
+        throw new Error('the storage rejects removals');
+      },
+    };
+
+    start(failing, en.startupStartNew);
+    expect(operatorSession().state).toEqual(createGameState({ settings }));
+    // A reload reads the new game, not the old one, and the settings.
+    expect(games.load()).toMatchObject({ status: 'loaded', state: createGameState({ settings }) });
+    expect(createSettingsStore({ storage }).load()).toEqual({ status: 'loaded', settings });
+  });
+
   it('keeps the settings in the new game when the settings store rejects every write', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const storage = memoryStorage();
