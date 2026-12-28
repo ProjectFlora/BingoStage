@@ -36,6 +36,7 @@ describe('EFFECTS', () => {
       'simple',
       'lottery-drum',
       'slot',
+      'card',
       'shuffle',
       'kusudama',
       'roulette',

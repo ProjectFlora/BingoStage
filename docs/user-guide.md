@@ -115,8 +115,8 @@ Open them with the **Settings** button in the operator window.
 - **Minimum spin time (seconds)**: how long an effect must spin before a stop
   takes effect. It paces the draws; a stop requested earlier waits.
 
-Available effects: Simple, Slot, Lottery drum, Roulette, Number shuffle,
-Split-flap display, Kusudama, Countdown.
+Available effects: Simple, Slot, Lottery drum, Card flip, Roulette, Number
+shuffle, Split-flap display, Kusudama, Countdown, Fireworks.
 
 ## Reach reservation
 
