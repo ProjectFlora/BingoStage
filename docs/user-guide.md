@@ -41,9 +41,11 @@ online once.
    if the browser blocks it, the app tells you to allow pop-ups and try again.
 5. **Connect the projector** to the laptop as an extended display.
 6. **Start the game** with the **Start** button. Pressing it also unlocks
-   sound and fullscreen, because browsers require one deliberate click first.
-7. **Open the projection window** with the **Open projection window** button,
-   move it onto the projector, and press **F** to make it fullscreen.
+   sound and opens the projection window, because browsers require one
+   deliberate click first. If the browser blocks the window, allow pop-ups
+   and press **Open projection window**.
+7. **Move the projection window** onto the projector, and press **F** in it
+   to make it fullscreen.
 8. With only one screen available, use **single-screen mode** instead
    (the **Single-screen mode** button, or **Start in single-screen mode** on
    the startup screen).
@@ -78,7 +80,7 @@ online once.
   to the number board: every number of the pool is shown, the drawn ones are
   highlighted, and the latest drawn number stands out from the rest. Before
   the first draw every number is unmarked. **Show draw effect** switches
-  back. In single-screen mode the board is not available.
+  back. In single-screen mode the same key and button switch that window.
 - The operator window keeps a **History** table: round, number, effect, and
   time of every draw, including whether it was normal, a milestone, or a
   reserved reach.
@@ -185,14 +187,14 @@ or a dropdown; **Space** instead activates a focused button or checkbox.
 | --- | --- | --- |
 | **Resume** | Startup screen | Continues the saved game |
 | **Start new** | Startup screen | Discards the saved game, starts a new one |
-| **Start** | Startup screen | Starts a new game; unlocks sound and fullscreen |
+| **Start** | Startup screen | Starts a new game; unlocks sound and opens the projection window |
 | **Start in single-screen mode** | Startup screen | Runs the game in the one-window layout; continues the saved game when there is one |
 | **Space** | Keyboard | Starts a draw, or stops it on cue |
 | **Draw** / **Stop** | Operator, single-screen | The same action as Space |
 | **R** | Keyboard | Reserves, then cancels, the reach effect for the next round |
 | **Reserve reach effect** / **Cancel reach effect** | Operator | The same action as R |
-| **B** | Keyboard | Shows the number board, then the effect again (not in single-screen mode) |
-| **Show number board** / **Show draw effect** | Operator | The same action as B |
+| **B** | Keyboard | Shows the number board, then the effect again |
+| **Show number board** / **Show draw effect** | Operator, single-screen | The same action as B |
 | **M** | Keyboard | Toggles mute |
 | **Mute** | Settings | The same switch as M |
 | **Volume** | Settings | Sound level slider |
