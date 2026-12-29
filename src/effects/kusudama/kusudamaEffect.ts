@@ -144,6 +144,12 @@ export function createKusudamaEffect(deps: KusudamaEffectDeps = DEFAULT_DEPS): E
         // Hide the decorative stage, or the string of an infinite capped swing
         // stays visible and keeps moving for the rest of the draw.
         stage.hidden = true;
+        // Drop the stopping class with it: the banner's unroll animation has run
+        // to its end, and without the class the sheet rests static, so showing
+        // the slot again cannot replay the unroll. A display-mode switch hides
+        // the main column with `display: none`, which cancels the animation, and
+        // showing it again would restart it from folded away (#106).
+        root.className = baseClass;
         const resolve = finish;
         finish = null;
         resolve?.();
