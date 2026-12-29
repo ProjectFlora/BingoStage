@@ -205,6 +205,17 @@
   }
 }
 
+/*
+ * Settled (#106): the stop sequence is over. The stage and the ball have faded
+ * out, so they leave the rendering entirely, and the result rests static below
+ * without its landing class: no animation is left for a display-mode switch (or
+ * any re-show of the slot) to replay.
+ */
+.lottery-drum--settled .lottery-drum-stage,
+.lottery-drum--settled .lottery-drum-ball {
+  display: none;
+}
+
 .lottery-drum-result {
   display: flex;
   max-width: 100%;

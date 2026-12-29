@@ -182,3 +182,17 @@
 .card-flip--instant .card-flip-inner {
   transform: rotateY(180deg);
 }
+
+/*
+ * Settled (#106): the turn and the glow fade have run to their ends. The turned
+ * card and the gone glow are written as static styles - the same end states the
+ * stopping animations fill to - so showing the card again after a display-mode
+ * switch cannot replay the stop.
+ */
+.card-flip--settled .card-flip-inner {
+  transform: rotateY(180deg);
+}
+
+.card-flip--settled .card-flip-glow {
+  opacity: 0;
+}

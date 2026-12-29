@@ -127,6 +127,20 @@
   opacity: 0.12;
 }
 
+/*
+ * Settled (#106): the reveal has run to its end. The stage stays dimmed and the
+ * cells stand still, and the result rests without its reveal animation: the
+ * static end states, so showing the slot again after a display-mode switch
+ * cannot replay the stop.
+ */
+.shuffle--settled .shuffle-stage {
+  opacity: 0.12;
+}
+
+.shuffle--settled .shuffle-cell {
+  animation: none;
+}
+
 .shuffle--stopping .shuffle-cell {
   animation: none;
 }

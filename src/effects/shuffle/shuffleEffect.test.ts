@@ -306,6 +306,19 @@ describe('shuffleEffect', () => {
     expect(container.find('shuffle-number').textContent).toBe('47');
   });
 
+  it('settles on the static settled state, so showing the slot again replays nothing', async () => {
+    const { timers, container, effect } = setup();
+    effect.start();
+    stop(effect, G47);
+
+    timers.advance(SHUFFLE_LAND_MS);
+    await flush();
+    // The stopping class is replaced by the settled one: the dimmed stage and
+    // the still cells are static styles, and the result rests without its
+    // reveal animation, so a display-mode switch replays nothing (#106).
+    expect(container.find('shuffle').className).toBe('shuffle shuffle--settled');
+  });
+
   it('hides the label badge when the result has no label', () => {
     const { timers, container, effect } = setup();
     effect.start();
