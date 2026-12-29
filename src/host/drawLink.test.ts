@@ -107,6 +107,8 @@ function setup(sounds: EffectSounds = { reveal: 'reveal' }) {
     },
     random: { nextUint32: () => 0 },
     now,
+    // The fake clock never moves in this test, so the same value serves as the monotonic clock.
+    monotonicNow: now,
     setTimeout: () => 1,
     clearTimeout: () => undefined,
     sounds: { play: (id) => played.push(id), loop: () => () => undefined },
