@@ -16,6 +16,10 @@ interface Harness {
   readonly cues: string[];
   state(): GameState;
   advance(ms: number): void;
+  /** Moves the wall clock by `deltaMs` (negative for a correction back) without moving the monotonic clock (#96). */
+  moveWallClock(deltaMs: number): void;
+  /** Moves the monotonic clock by `deltaMs` without moving the wall clock (#96). */
+  moveMonotonicClock(deltaMs: number): void;
   setSendResult(ok: boolean): void;
   replace(state: GameState): void;
 }
@@ -33,6 +37,9 @@ function harness(
     options.state ??
     createGameState({ pool: { min: 1, max: 3 }, settings: options.settings ?? {} });
   let time = 1_000;
+  // The monotonic clock (#96): it advances with the wall clock in `advance`, but a clock
+  // correction moves one clock without the other.
+  let monoTime = 0;
   let timers: { at: number; callback: () => void; id: number }[] = [];
   let nextId = 1;
   let sendResult = true;
@@ -47,6 +54,7 @@ function harness(
     },
     random: { nextUint32: () => 0 },
     now: () => time,
+    monotonicNow: () => monoTime,
     setTimeout: (callback, ms) => {
       const id = nextId++;
       timers.push({ at: time + ms, callback, id });
@@ -78,11 +86,18 @@ function harness(
     state: () => state,
     advance(ms) {
       time += ms;
+      monoTime += ms;
       const due = timers.filter((timer) => timer.at <= time);
       timers = timers.filter((timer) => timer.at > time);
       for (const timer of due) {
         timer.callback();
       }
+    },
+    moveWallClock(deltaMs) {
+      time += deltaMs;
+    },
+    moveMonotonicClock(deltaMs) {
+      monoTime += deltaMs;
     },
     setSendResult(ok) {
       sendResult = ok;
@@ -201,6 +216,53 @@ describe('createDrawController', () => {
     h.controller.press();
     h.advance(1_000);
     h.controller.press();
+    expect(h.controller.phase).toBe('revealing');
+  });
+
+  it('stops on time when the system clock goes back during the spin (#96)', () => {
+    const h = harness({ settings: { minSpinMs: 2_000 } });
+    h.controller.press();
+    h.advance(500);
+    // The wall clock is corrected an hour back; the monotonic clock keeps measuring the spin.
+    h.moveWallClock(-3_600_000);
+    h.controller.press();
+
+    expect(h.controller.phase).toBe('spinning');
+    h.advance(1_499);
+    expect(h.controller.phase).toBe('spinning');
+    h.advance(1);
+    expect(h.controller.phase).toBe('revealing');
+    // The record keeps the wall-clock timestamp of the round's start.
+    expect(h.state().history[0]).toMatchObject({ timestamp: 1_000 });
+  });
+
+  it('keeps the full spin when the system clock jumps forward (#96)', () => {
+    const h = harness({ settings: { minSpinMs: 2_000 } });
+    h.controller.press();
+    h.advance(500);
+    h.moveWallClock(3_600_000);
+    h.controller.press();
+
+    expect(h.controller.phase).toBe('spinning');
+    h.advance(1_499);
+    expect(h.controller.phase).toBe('spinning');
+    h.advance(1);
+    expect(h.controller.phase).toBe('revealing');
+  });
+
+  it('caps the wait at the minimum spin time when the monotonic clock jumps backwards (#96)', () => {
+    const h = harness({ settings: { minSpinMs: 2_000 } });
+    h.controller.press();
+    h.advance(500);
+    // A backwards jump of the monotonic clock, for example across a system sleep, must not
+    // schedule a wait longer than the minimum spin time.
+    h.moveMonotonicClock(-10_000);
+    h.controller.press();
+
+    expect(h.controller.phase).toBe('spinning');
+    h.advance(1_999);
+    expect(h.controller.phase).toBe('spinning');
+    h.advance(1);
     expect(h.controller.phase).toBe('revealing');
   });
 
@@ -653,6 +715,7 @@ describe('createDrawController ordering', () => {
       },
       random: { nextUint32: () => 0 },
       now: () => 0,
+      monotonicNow: () => 0,
       setTimeout: () => 0,
       clearTimeout: () => {},
       sounds: { play: () => {}, loop: () => () => {} },

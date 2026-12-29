@@ -123,6 +123,7 @@ export function createSessionDrawController(
     ...game,
     random: createCryptoRandomSource(crypto),
     now: () => Date.now(),
+    monotonicNow: () => performance.now(),
     setTimeout: (callback, ms) => window.setTimeout(callback, ms),
     clearTimeout: (id) => window.clearTimeout(id as number),
     sounds: services.sound,

@@ -60,8 +60,17 @@ export interface DrawControllerDeps {
   readonly setState: (state: GameState) => void;
   /** The random source for the draw engine and for effect selection. */
   readonly random: RandomSource;
-  /** The current time in milliseconds since the Unix epoch, for the draw time and the spin. */
+  /**
+   * The current time in milliseconds since the Unix epoch, for the recorded draw time and for the
+   * `effect-stopping` comparison with the projection side, whose `at` is a wall-clock time too.
+   */
   readonly now: () => number;
+  /**
+   * Monotonic milliseconds, like `performance.now`, for measuring the spin: setting the system
+   * clock back during a spin must not postpone the stop (#96). Not comparable across windows,
+   * unlike {@link now}.
+   */
+  readonly monotonicNow: () => number;
   readonly setTimeout: (callback: () => void, ms: number) => unknown;
   readonly clearTimeout: (id: unknown) => void;
   readonly sounds: EffectSoundPlayer;
@@ -222,7 +231,8 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
     }
     phase = 'spinning';
     round = record.round;
-    startedAt = timestamp;
+    // The spin is measured with the monotonic clock (#96); the record keeps the wall-clock time.
+    startedAt = deps.monotonicNow();
     minSpinMs = next.settings.minSpinMs;
     // The numbers still in the pool, for effects that show it: this state does not record the draw
     // yet, so the drawn number is still in the pool until the stop lands it.
@@ -302,7 +312,10 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
       if (phase !== 'spinning' || stopTimer !== null) {
         return;
       }
-      const remaining = startedAt + minSpinMs - deps.now();
+      // The monotonic clock keeps the wait from growing when the system clock goes back (#96);
+      // the cap keeps it at `minSpinMs` even if the monotonic clock jumps backwards, for example
+      // across a system sleep.
+      const remaining = Math.min(startedAt + minSpinMs - deps.monotonicNow(), minSpinMs);
       if (remaining > 0) {
         stopTimer = deps.setTimeout(stop, remaining);
       } else {
