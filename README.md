@@ -12,11 +12,11 @@ Operator guides: [English](docs/user-guide.md) ·
 
 ## Status
 
-In development toward 1.0. The app is playable at
-<https://projectflora.github.io/BingoStage/>, and testing on real event
-hardware is still in progress
-([#31](https://github.com/ProjectFlora/BingoStage/issues/31)). See the
-[issues](https://github.com/ProjectFlora/BingoStage/issues) for the plan.
+Version 1.0. The app is available at
+<https://projectflora.github.io/BingoStage/>. Before an event, run through
+the [event checklist](docs/event-checklist.md) on the venue hardware. See the
+[issues](https://github.com/ProjectFlora/BingoStage/issues) for what comes
+next.
 
 ## Goals
 
