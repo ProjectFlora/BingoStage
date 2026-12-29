@@ -383,6 +383,20 @@ describe('the Roulette effect', () => {
     expect(mirrorOf(container).textContent).toBe('G 7');
   });
 
+  it('settles on the static result, so showing the slot again replays nothing', async () => {
+    const { timers, container, effect } = setup({ remaining: twelveNumbers });
+    effect.start();
+    stop(effect, { number: 7, label: 'G', reason: 'normal' });
+    expect(resultOf(container).className).toContain('roulette-result--landing');
+
+    timers.advance(ROULETTE_DECEL_MS + ROULETTE_RESULT_MS);
+    await flush();
+    // The result rests static; the wheel keeps its landed inline transform and
+    // its transition class, which showing the slot again does not restart (#106).
+    expect(resultOf(container).className).toBe('roulette-result');
+    expect(wheelOf(container).className).toContain('roulette-wheel--landing');
+  });
+
   it('lands on a sampled-out result by swapping it into segment 0', () => {
     // 40 remain, so the wheel shows 12 sampled numbers; 40 is not among them.
     const { timers, container, effect } = setup({ remaining: fortyNumbers });
