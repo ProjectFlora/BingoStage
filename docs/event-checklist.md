@@ -21,6 +21,10 @@ this checklist verifies.
 - [ ] Open the app once while online, in the same browser profile you will
   use at the venue, so the service worker caches every file of the app. A
   private window discards the cache when it closes
+- [ ] Reopen the app after an update: the first visit after an update still
+  runs the previous version, and the new version takes over once every
+  BingoStage window is closed. If the app was updated since the last visit,
+  open it online, close every BingoStage window, and open it again
 - [ ] Allow pop-ups for the app's origin, so the projection window can open
 
 ## 2. Venue setup: projector
@@ -33,8 +37,15 @@ this checklist verifies.
   **Resume** or **Start new**: each also enables sound and opens the
   projection window. If the browser blocks the pop-up, allow it and press
   **Open projection window**
+- [ ] If Chrome opened the projection window as a tab, drag the tab out
+  into its own window before moving it to the projector: a tab cannot be
+  moved onto the projector or made fullscreen on its own
 - [ ] Move the projection window onto the projector screen, and press **F**
   in it to make it fullscreen
+- [ ] Keep the projection window visible during the game: while it is
+  covered or in a background tab, its throttled timers make the effects
+  take much longer to stop, and the operator window shows "Projection
+  window hidden"
 - [ ] From the back of the room, check that the drawn number and its label
   are readable at the projected size
 

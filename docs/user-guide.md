@@ -31,23 +31,29 @@ online once.
 2. **Visit it online once, in the browser profile you will use at the
    venue.** The first online visit downloads the app for offline use. A
    private or incognito window forgets it when closed.
-3. **Verify it works offline.** While you still have a reliable connection,
+3. **Reopen the app after an update.** The first visit after an update still
+   runs the previous version: the new version takes over once every
+   BingoStage window is closed. If the app was updated since your last
+   visit, open it online, close every BingoStage window, and open it again.
+4. **Verify it works offline.** While you still have a reliable connection,
    disconnect from the network, reopen the URL in that browser profile, and
    confirm that the game and the projection window load in the layout you
    plan to use. The offline download keeps running in the background after
    the first visit, and if any single part of it fails the whole download is
    rejected — this check catches that before the event, not at the venue.
-4. **Allow pop-ups for the site.** The projection window opens as a pop-up;
+5. **Allow pop-ups for the site.** The projection window opens as a pop-up;
    if the browser blocks it, the app tells you to allow pop-ups and try again.
-5. **Connect the projector** to the laptop as an extended display.
-6. **Start the game** with the **Start** button or, when a saved game
+6. **Connect the projector** to the laptop as an extended display.
+7. **Start the game** with the **Start** button or, when a saved game
    exists, with **Resume** or **Start new**. Pressing any of them also
    unlocks sound and opens the projection window, because browsers require
    one deliberate click first. If the browser blocks the window, allow
    pop-ups and press **Open projection window**.
-7. **Move the projection window** onto the projector, and press **F** in it
-   to make it fullscreen.
-8. With only one screen available, use **single-screen mode** instead
+8. **Move the projection window** onto the projector, and press **F** in it
+   to make it fullscreen. If Chrome opened it as a tab, drag the tab out
+   into its own window first: a tab cannot be moved onto the projector or
+   made fullscreen on its own.
+9. With only one screen available, use **single-screen mode** instead
    (the **Single-screen mode** button, or **Start in single-screen mode** on
    the startup screen).
 
@@ -152,6 +158,11 @@ lets you reserve a special effect for the round right after:
 - **The projection window says "Open this window from the operator
   window."** It was opened directly (for example from a bookmark) instead of
   from the operator window. Close it and use the button.
+- **Effects run slowly while the projection window is hidden.** While the
+  projection window is covered or in a background tab, the browser
+  throttles its timers and the effects take much longer to stop. The
+  operator window shows "Projection window hidden" while this happens.
+  Keep the projection window visible and uncovered during the game.
 - **The app does not work offline.** The first visit must happen online, in
   the same browser profile you use at the venue (private windows discard the
   cache). The app needs `https://` (or `localhost`); opening the build files
@@ -206,7 +217,7 @@ or a dropdown; **Space** instead activates a focused button or checkbox.
 | **Volume** | Settings | Sound level slider |
 | **F** | Keyboard (projection / single-screen window) | Toggles fullscreen of that window |
 | **Open projection window** | Operator | Opens (or focuses) the projection window |
-| Projection status | Operator | Shows connected, not connected, or the blocked pop-up notice |
+| Projection status | Operator | Shows connected, not connected, the blocked pop-up notice, or that the projection window is hidden |
 | Draw status, next effect | Operator | Shows Waiting / Spinning / Revealing and the next round's effect |
 | Projection preview | Operator | A small live mirror of the projection window |
 | **Single-screen mode** | Operator | Switches this window to the one-window layout |
