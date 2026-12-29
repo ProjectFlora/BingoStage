@@ -90,6 +90,14 @@ landing; the effect must then stop at once without throwing.
 - **Never break the draw.** If `requestStop` rejects, the host logs a
   warning and goes on as if the effect had settled, so a broken effect
   cannot block the game. Still, resolve whenever you can
+- **Rest in a static settled state.** The host may hide and show the effect's
+  slot again after the result is on screen: a display-mode switch hides the
+  main column with `display: none`, which cancels CSS animations, and showing
+  it again restarts them. When the stop sequence completes, drop or replace
+  the animation classes so nothing is left to replay, writing an animation's
+  end state as static styles where the fill mode carried it (the `--settled`
+  classes of Card flip and Lottery drum do this). The settled effect then
+  looks the same whenever it is shown
 
 ## DOM/CSS or canvas
 
