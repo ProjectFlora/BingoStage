@@ -12,6 +12,7 @@ import {
   remainingNumbers,
   setDisplayMode,
   setReachReserved,
+  undoLastDraw,
   updateSettings,
 } from './gameState';
 
@@ -180,6 +181,64 @@ describe('recordDraw', () => {
   it('ignores a round passed in by the caller', () => {
     const input = { ...draw(1, 'B'), round: 99 } as DrawInput;
     expect(recordDraw(createGameState(), input).history[0]?.round).toBe(1);
+  });
+});
+
+describe('undoLastDraw', () => {
+  it('removes only the last draw and returns its number to the pool', () => {
+    const one = recordDraw(createGameState(), draw(7, 'B'));
+    const two = recordDraw(one, draw(50, 'G', { effect: 'slot', reason: 'milestone' }));
+    const undone = pure(two, undoLastDraw);
+    expect(undone).toEqual(one);
+    expect(drawnNumbers(undone)).toEqual([7]);
+    expect(remainingCount(undone)).toBe(74);
+    expect(remainingNumbers(undone)).toContain(50);
+  });
+
+  it('takes back one draw per call, down to an empty game', () => {
+    const empty = createGameState();
+    const two = recordDraw(recordDraw(empty, draw(7, 'B')), draw(50, 'G'));
+    expect(undoLastDraw(undoLastDraw(two))).toEqual(empty);
+  });
+
+  it('lets the same number be drawn again, in the same round', () => {
+    const one = recordDraw(createGameState(), draw(7, 'B'));
+    const undone = undoLastDraw(recordDraw(one, draw(50, 'G')));
+    expect(recordDraw(undone, draw(50, 'G')).history.at(-1)).toMatchObject({
+      number: 50,
+      round: 2,
+    });
+  });
+
+  it('restores the reach reservation that a reach draw used up', () => {
+    const reserved = setReachReserved(createGameState(), true);
+    const drawn = recordDraw(reserved, draw(1, 'B', { reason: 'reach', effect: 'fireworks' }));
+    expect(drawn.reachReserved).toBe(false);
+    expect(pure(drawn, undoLastDraw).reachReserved).toBe(true);
+  });
+
+  it('keeps the reach reservation as it is for other draws', () => {
+    for (const reason of ['normal', 'milestone'] as const) {
+      const drawn = recordDraw(createGameState(), draw(1, 'B', { reason }));
+      expect(undoLastDraw(drawn).reachReserved).toBe(false);
+      expect(undoLastDraw(setReachReserved(drawn, true)).reachReserved).toBe(true);
+    }
+  });
+
+  it('keeps the pool, the settings, and the display mode', () => {
+    const start = createGameState({ pool: { min: 1, max: 90 }, settings: { muted: true } });
+    const drawn = setDisplayMode(recordDraw(start, draw(90, null)), 'board');
+    expect(undoLastDraw(drawn)).toEqual(setDisplayMode(start, 'board'));
+  });
+
+  it('gives a state that survives a JSON round trip', () => {
+    const two = recordDraw(recordDraw(createGameState(), draw(7, 'B')), draw(50, 'G'));
+    const undone = undoLastDraw(two);
+    expect(roundTrip(undone)).toEqual(undone);
+  });
+
+  it('rejects a game without draws', () => {
+    expect(() => undoLastDraw(createGameState())).toThrow(RangeError);
   });
 });
 

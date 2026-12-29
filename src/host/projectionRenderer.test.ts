@@ -566,6 +566,54 @@ describe('createProjectionRenderer', () => {
       expect(t.last().message).toBe(en.projectionWaiting);
     });
 
+    it('goes back to the previous number when the last draw is undone (#33)', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      const before = gameWith([[7, 'B']]);
+      t.renderer.render(sync(before));
+      const previous = t.last();
+      t.renderer.render(effectStart(2, 42, 'N'));
+      t.renderer.render(
+        sync(
+          gameWith([
+            [7, 'B'],
+            [42, 'N'],
+          ]),
+        ),
+      );
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 2 } });
+      fake.land();
+      await flush();
+      expect(t.last().effect).toBe(true);
+
+      t.renderer.render(sync(before));
+      expect(fake.clears).toBe(1);
+      // Exactly the screen from before the draw: nothing on it tells that a draw was undone.
+      expect(t.last()).toEqual(previous);
+    });
+
+    it('drops a draw that is undone while its effect is still landing (#33, #105)', async () => {
+      // The operator window ends a round by itself when a hidden projection window lands late, so
+      // the undo can arrive before the landing.
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(effectStart(1, 7, 'B'));
+      t.renderer.render(sync(gameWith([[7, 'B']])));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 1 } });
+      t.renderer.render(sync(createGameState()));
+      await flush();
+      expect(t.settle).not.toHaveBeenCalled();
+      expect(t.last().effect).toBe(false);
+      expect(t.last().message).toBe(en.projectionWaiting);
+
+      // The next draw reuses the round number and plays as usual.
+      t.renderer.render(effectStart(1, 42, 'N'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 1 } });
+      fake.land();
+      await flush();
+      expect(t.settle.mock.calls).toEqual([[1]]);
+    });
+
     it('keeps a landed effect through state syncs of the same game', async () => {
       const fake = createFakeStage();
       const t = setup(en, fake.stage);

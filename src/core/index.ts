@@ -47,6 +47,7 @@ export {
   setDisplayMode,
   setReachReserved,
   type StoredPool,
+  undoLastDraw,
   updateSettings,
 } from './gameState';
 export {

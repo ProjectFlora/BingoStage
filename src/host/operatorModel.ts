@@ -45,6 +45,11 @@ export function nextEffectText(messages: Messages, state: GameState): string {
   return messages.nextEffect(preview.round, effect);
 }
 
+/** A drawn number with its column label, such as "G 47", or without it when the pool has none. */
+export function drawnNumberText(draw: Pick<DrawRecord, 'number' | 'label'>): string {
+  return draw.label === null ? `${draw.number}` : `${draw.label} ${draw.number}`;
+}
+
 /** One row of the history table. */
 export interface HistoryRow {
   readonly round: number;
@@ -67,7 +72,7 @@ export function historyRows(
       const name = messages.effectName(draw.effect);
       return {
         round: draw.round,
-        number: draw.label === null ? `${draw.number}` : `${draw.label} ${draw.number}`,
+        number: drawnNumberText(draw),
         effect: draw.reason === 'normal' ? name : `${name} (${messages.drawReason[draw.reason]})`,
         reason: draw.reason,
         time: formatTime(draw.timestamp),

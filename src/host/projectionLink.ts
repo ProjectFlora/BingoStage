@@ -69,6 +69,9 @@ export interface ProjectionLink {
 export function createProjectionLink(options: ProjectionLinkOptions): ProjectionLink {
   const { origin, opener, logger, now = Date.now } = options;
   const targetOrigin = targetOriginFor(origin);
+  // The `attempt` of the last `effect-start`, repeated in the reports about its effect. The
+  // renderer only reports the effect it was last asked to play.
+  let attempt: { readonly attempt?: number } = {};
 
   function post(message: Parameters<typeof createMessage>[0]): void {
     if (opener === null) {
@@ -93,6 +96,10 @@ export function createProjectionLink(options: ProjectionLinkOptions): Projection
       logger.warn(LOG_PREFIX, 'Ignored a message from the operator window:', result.reason);
       return;
     }
+    if (result.message.type === 'effect-start') {
+      const { payload } = result.message;
+      attempt = payload.attempt === undefined ? {} : { attempt: payload.attempt };
+    }
     options.onMessage(result.message);
   });
 
@@ -105,10 +112,10 @@ export function createProjectionLink(options: ProjectionLinkOptions): Projection
   return {
     hasOperator: opener !== null,
     stopping(round) {
-      post({ type: 'effect-stopping', payload: { round, at: now() } });
+      post({ type: 'effect-stopping', payload: { round, ...attempt, at: now() } });
     },
     settle(round) {
-      post({ type: 'effect-settled', payload: { round } });
+      post({ type: 'effect-settled', payload: { round, ...attempt } });
     },
     visibility(hidden) {
       post({ type: 'visibility', payload: { hidden } });

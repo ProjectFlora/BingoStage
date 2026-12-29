@@ -73,6 +73,38 @@ describe('createProjectionLink', () => {
     });
   });
 
+  it('repeats the attempt of the last effect-start in its reports', () => {
+    const t = setup({ now: () => 12_345 });
+    const start = (attempt?: number) =>
+      createMessage({
+        type: 'effect-start',
+        payload: {
+          round: 3,
+          number: 42,
+          label: null,
+          effect: 'simple',
+          reason: 'normal',
+          ...(attempt === undefined ? {} : { attempt }),
+        },
+      });
+    t.receive(start(1));
+    t.receive(start(2));
+    t.link.stopping(3);
+    expect(t.posted.at(-1)?.message).toEqual(
+      createMessage({ type: 'effect-stopping', payload: { round: 3, attempt: 2, at: 12_345 } }),
+    );
+    t.link.settle(3);
+    expect(t.posted.at(-1)?.message).toEqual(
+      createMessage({ type: 'effect-settled', payload: { round: 3, attempt: 2 } }),
+    );
+    // An operator page from before an update sends no attempt, and gets none back.
+    t.receive(start());
+    t.link.settle(3);
+    expect(t.posted.at(-1)?.message).toEqual(
+      createMessage({ type: 'effect-settled', payload: { round: 3 } }),
+    );
+  });
+
   it('reports whether the window is hidden', () => {
     const t = setup();
     t.link.visibility(true);

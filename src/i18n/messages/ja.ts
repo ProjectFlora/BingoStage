@@ -102,6 +102,8 @@ export const ja: Messages = {
   newGameConfirmYes: '新しいゲームを始める',
   cancel: 'キャンセル',
   undo: '元に戻す',
-  undoUnavailable: '元に戻す機能は今後のバージョンで追加する予定です。',
+  undoConfirm: (round, number) =>
+    `直前の抽選（第${round}回: ${number}）を取り消しますか？この番号は再び抽選の対象になります。`,
+  undoConfirmYes: '抽選を取り消す',
   saveFailed: 'ゲームを保存できませんでした。続行できますが、閉じた後に再開できません。',
 };

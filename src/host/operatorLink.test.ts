@@ -283,6 +283,45 @@ describe('createOperatorLink', () => {
       ]);
     });
 
+    it('numbers every effect it sends', () => {
+      t.link.send(effectStart);
+      t.link.send(effectStart);
+      const starts = t.projection.posted
+        .map(({ message }) => message as { type: string; payload: unknown })
+        .filter((message) => message.type === 'effect-start');
+      expect(starts.map((message) => message.payload)).toEqual([
+        { ...effectStart.payload, attempt: 1 },
+        { ...effectStart.payload, attempt: 2 },
+      ]);
+    });
+
+    it('drops the reports of an earlier effect with the same round (#33)', () => {
+      t.link.send(effectStart);
+      t.link.send(effectStart);
+      received = [];
+      const stopping = (attempt: number) =>
+        createMessage({ type: 'effect-stopping', payload: { round: 3, attempt, at: 0 } });
+      const settled = (attempt: number) =>
+        createMessage({ type: 'effect-settled', payload: { round: 3, attempt } });
+      t.receive(stopping(1));
+      t.receive(settled(1));
+      expect(received).toEqual([]);
+      t.receive(stopping(2));
+      t.receive(settled(2));
+      expect(received).toEqual([
+        { type: 'effect-stopping', payload: { round: 3, attempt: 2, at: 0 } },
+        { type: 'effect-settled', payload: { round: 3, attempt: 2 } },
+      ]);
+    });
+
+    it('does not report a replaced effect when the next one finds the window closed (#33)', () => {
+      t.link.send(effectStart);
+      t.projection.closed = true;
+      expect(t.link.send(effectStart)).toBe(false);
+      expect(t.link.status).toBe('not-connected');
+      expect(settledReports()).toEqual([]);
+    });
+
     it('leaves nothing pending when the effect could not be sent', () => {
       t.projection.closed = true;
       expect(t.link.send(effectStart)).toBe(false);
