@@ -113,8 +113,6 @@ on Windows 11, in two-window mode and single-screen mode.
 - Participant electronic cards: players use paper cards and call reach
   themselves. Phone cards with automatic reach detection are planned after
   1.0 ([#35](https://github.com/ProjectFlora/BingoStage/issues/35))
-- Undoing a draw: a mistaken draw cannot be taken back in 1.0
-  ([#33](https://github.com/ProjectFlora/BingoStage/issues/33))
 
 ## Contributing
 

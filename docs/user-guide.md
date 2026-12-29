@@ -97,7 +97,13 @@ online once.
 
 - **Start new game** asks for confirmation, then clears the drawn numbers and
   starts over; **Cancel** in the dialog closes it without changing the game.
-- **Undo** is disabled: undoing a draw is planned for a later version.
+- **Undo** takes back the last draw, after a confirmation that names its round
+  and number. The number leaves the history and the board and can be drawn
+  again, and the projection window goes back to the previous number without
+  announcing anything. If the draw used a reserved reach, the reservation is
+  back too. Press it again to take back the draw before. It is not available
+  during a draw. Single-screen mode has no **Undo**, because the audience would
+  see the confirmation: use **Back to two screens** first.
 - **M** toggles mute at any time.
 
 ## Effect settings
@@ -231,8 +237,8 @@ or a dropdown; **Space** instead activates a focused button or checkbox.
 | **Reach effect** | Settings | The effect a reserved reach round plays |
 | **Minimum spin time (seconds)** | Settings | How long an effect must spin before a stop takes effect |
 | **Start new game** | Operator | Opens the confirmation dialog; its **Start new game** button clears the numbers and starts over |
-| **Cancel** | New-game confirmation dialog | Closes the dialog; the game is unchanged |
-| **Undo** | Operator | Disabled; planned for a later version |
+| **Cancel** | New-game and undo confirmation dialogs | Closes the dialog; the game is unchanged |
+| **Undo** | Operator | Opens a confirmation dialog; its **Undo the draw** button takes back the last draw |
 | History | Operator | Round, number, effect, and time of every draw |
 | **Draw** | Single-screen toolbar | Starts or stops the draw |
 | **Back to two screens** | Single-screen toolbar | Returns to the two-window layout |
