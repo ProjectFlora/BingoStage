@@ -1,52 +1,49 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createGameState, type GameState } from '../core';
+import { createGameState, type GameState, undoLastDraw } from '../core';
 import { en } from '../i18n/messages/en';
 import type { EffectSounds } from '../effects';
-import { createDrawController } from './drawController';
+import { createDrawController, SETTLE_TIMEOUT_MS } from './drawController';
 import { bindDrawToLink, createDrawSender } from './drawLink';
 import { createOperatorLink, type ProjectionWindowHandle } from './operatorLink';
+import { createProjectionLink, type ProjectionLink } from './projectionLink';
 import { createProjectionRenderer, type ProjectionScreen } from './projectionRenderer';
-import { createMessage, parseMessage } from './protocol';
 import type { MessageEventLike } from './windowMessaging';
 
 const ORIGIN = 'https://example.test';
 
 /**
- * A projection view (renderer) and the operator link to it, joined by queued messages like
+ * A projection view (renderer and its link) and the operator link to it, joined by queued messages like
  * `postMessage`. Nothing is delivered until the queue is flushed, and a message posted before the
  * view has loaded (before `load()`) is lost, as in a browser.
  */
 function view(queue: (() => void)[], getState: () => GameState, now: () => number) {
   let operatorListener: ((event: MessageEventLike) => void) | null = null;
   const screens: ProjectionScreen[] = [];
-  let loaded = false;
+  // The view's side of the link, once its page has loaded.
+  let page: ProjectionLink | null = null;
+  let pageListener: ((event: MessageEventLike) => void) | null = null;
 
   const handle = {
     closed: false,
     focus: vi.fn(),
     postMessage: (data: unknown) => {
-      if (!loaded) {
+      if (page === null) {
         return;
       }
-      queue.push(() => {
-        const result = parseMessage(data, 'to-projection');
-        if (result.ok) {
-          renderer.render(result.message);
-        }
-      });
+      queue.push(() => pageListener?.({ data, origin: ORIGIN, source: opener }));
     },
   };
   const window: ProjectionWindowHandle = handle;
-  const postToOperator = (data: unknown) => {
-    queue.push(() => operatorListener?.({ data, origin: ORIGIN, source: window }));
+  const opener = {
+    postMessage: (data: unknown) => {
+      queue.push(() => operatorListener?.({ data, origin: ORIGIN, source: window }));
+    },
   };
   const renderer = createProjectionRenderer({
     messages: en,
     show: (screen) => screens.push(screen),
-    stopping: (round) =>
-      postToOperator(createMessage({ type: 'effect-stopping', payload: { round, at: now() } })),
-    settle: (round) =>
-      postToOperator(createMessage({ type: 'effect-settled', payload: { round } })),
+    stopping: (round) => page?.stopping(round),
+    settle: (round) => page?.settle(round),
   });
 
   const link = createOperatorLink({
@@ -68,15 +65,24 @@ function view(queue: (() => void)[], getState: () => GameState, now: () => numbe
   /** The view loads and says hello. */
   const load = () => {
     link.open();
-    loaded = true;
-    postToOperator(createMessage({ type: 'hello', payload: {} }));
+    page = createProjectionLink({
+      origin: ORIGIN,
+      opener,
+      addMessageListener: (listener) => {
+        pageListener = listener;
+        return () => undefined;
+      },
+      logger: { warn: vi.fn() },
+      onMessage: (message) => renderer.render(message),
+      now,
+    });
   };
   /** The view's window is closed without a `bye`; its link notices on its next send. */
   const close = () => {
     handle.closed = true;
   };
   /** The view's page goes away and says bye. */
-  const bye = () => postToOperator(createMessage({ type: 'bye', payload: {} }));
+  const bye = () => page?.goodbye();
   return { link, load, close, bye, screen: () => screens.at(-1) };
 }
 
@@ -98,6 +104,9 @@ function setup(sounds: EffectSounds = { reveal: 'reveal' }) {
   const played: string[] = [];
   const sender = createDrawSender(link, preview.link);
 
+  const timers = new Map<number, { callback: () => void; ms: number }>();
+  let nextTimer = 1;
+
   const controller = createDrawController({
     getState: () => state,
     setState: (next) => {
@@ -109,8 +118,11 @@ function setup(sounds: EffectSounds = { reveal: 'reveal' }) {
     now,
     // The fake clock never moves in this test, so the same value serves as the monotonic clock.
     monotonicNow: now,
-    setTimeout: () => 1,
-    clearTimeout: () => undefined,
+    setTimeout: (callback, ms) => {
+      timers.set(nextTimer, { callback, ms });
+      return nextTimer++;
+    },
+    clearTimeout: (id) => timers.delete(id as number),
     sounds: { play: (id) => played.push(id), loop: () => () => undefined },
     soundsFor: () => sounds,
     send: sender.send,
@@ -155,6 +167,22 @@ function setup(sounds: EffectSounds = { reveal: 'reveal' }) {
     screen: projection.screen,
     previewScreen: preview.screen,
     state: () => state,
+    /** Runs the timer that ends a round whose projection window does not settle in time. */
+    settleTimeout: () => {
+      for (const [id, timer] of [...timers]) {
+        if (timer.ms === SETTLE_TIMEOUT_MS) {
+          timers.delete(id);
+          timer.callback();
+        }
+      }
+    },
+    /** Takes back the last draw, as the operator window does. */
+    undo: () => {
+      state = undoLastDraw(state);
+      controller.reset();
+      preview.link.syncState();
+      link.syncState();
+    },
     /** Moves the shared clock forward, without running any timer. */
     tick: (ms: number) => {
       time += ms;
@@ -467,6 +495,68 @@ describe('bindDrawToLink', () => {
     expect(interrupted).toHaveBeenCalledTimes(1);
     expect(t.controller.phase).toBe('waiting');
     expect(t.played).toEqual([]);
+  });
+
+  describe('a round used again after an undo (#33)', () => {
+    /** Round 1 timed out with its stop still unhandled by the projection window, then undone. */
+    const timedOutAndUndone = () => {
+      const t = setup();
+      t.connectPreview();
+      t.connect();
+      t.controller.press();
+      t.flush();
+      t.controller.press();
+      expect(t.controller.phase).toBe('revealing');
+      t.settleTimeout();
+      expect(t.controller.phase).toBe('waiting');
+      t.played.length = 0;
+      return t;
+    };
+
+    it('keeps spinning when the window of the old draw is found closed on the start', () => {
+      const t = timedOutAndUndone();
+      t.undo();
+      t.projection.close();
+      t.controller.press();
+      expect(t.state().history.map((draw) => draw.round)).toEqual([1]);
+      expect(t.link.status).toBe('not-connected');
+      expect(t.controller.phase).toBe('spinning');
+
+      // The preview, now the only display, lands the draw on the operator's stop.
+      t.controller.press();
+      expect(t.controller.phase).toBe('revealing');
+      t.flush();
+      expect(t.controller.phase).toBe('waiting');
+      expect(t.played).toEqual(['reveal']);
+    });
+
+    it('ignores the late reports of the old draw, while spinning and while revealing', () => {
+      for (const stopFirst of [false, true]) {
+        const t = timedOutAndUndone();
+        // The projection window handles the old stop: its two reports are now on the way.
+        t.stepProjection();
+        t.undo();
+        const stopping = vi.spyOn(t.controller, 'stopping');
+        t.controller.press();
+        if (stopFirst) {
+          t.controller.press();
+        }
+        const phase = stopFirst ? 'revealing' : 'spinning';
+        t.stepProjection();
+        t.stepProjection();
+        expect(stopping).not.toHaveBeenCalled();
+        expect(t.controller.phase).toBe(phase);
+
+        // The new draw still settles by its own reports.
+        if (!stopFirst) {
+          t.controller.press();
+        }
+        t.flush();
+        expect(stopping).toHaveBeenCalledTimes(1);
+        expect(t.controller.phase).toBe('waiting');
+        expect(t.played).toEqual(['reveal']);
+      }
+    });
   });
 
   it('settles at once when neither display is connected', () => {

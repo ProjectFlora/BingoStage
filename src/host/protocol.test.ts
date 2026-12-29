@@ -64,6 +64,24 @@ describe('parseMessage to the projection window', () => {
     });
   });
 
+  it('accepts effect-start with its attempt', () => {
+    const payload = {
+      round: 2,
+      number: 20,
+      label: 'I',
+      effect: 'simple',
+      reason: 'normal',
+      attempt: 5,
+    };
+    expect(parseMessage(envelope('effect-start', payload), 'to-projection')).toEqual({
+      ok: true,
+      message: { type: 'effect-start', payload },
+    });
+    expect(
+      parseMessage(envelope('effect-start', { ...payload, attempt: 0 }), 'to-projection').ok,
+    ).toBe(false);
+  });
+
   it('accepts effect-stop-request and display-mode', () => {
     expect(parseMessage(envelope('effect-stop-request', { round: 3 }), 'to-projection')).toEqual({
       ok: true,
@@ -193,6 +211,19 @@ describe('parseMessage to the operator window', () => {
       ok: true,
       message: { type: 'effect-stopping', payload: { round: 4, at: 1_500 } },
     });
+  });
+
+  it.each([
+    ['effect-settled', { round: 4, attempt: 7 }],
+    ['effect-stopping', { round: 4, attempt: 7, at: 1_500 }],
+  ])('accepts %s with its attempt, and rejects an invalid one', (type, payload) => {
+    expect(parseMessage(envelope(type, payload), 'to-operator')).toEqual({
+      ok: true,
+      message: { type, payload },
+    });
+    for (const attempt of [0, 1.5, '7', null]) {
+      expect(parseMessage(envelope(type, { ...payload, attempt }), 'to-operator').ok).toBe(false);
+    }
   });
 
   it('accepts bye and drops its payload fields', () => {

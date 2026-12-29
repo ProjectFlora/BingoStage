@@ -53,9 +53,9 @@ export type ToOperatorMessage =
        * epoch. Both windows run on the same computer and share its clock, so the operator window
        * can subtract the time the report spent on the way.
        */
-      readonly payload: { readonly round: number; readonly at: number };
+      readonly payload: EffectReportPayload & { readonly at: number };
     }
-  | { readonly type: 'effect-settled'; readonly payload: { readonly round: number } }
+  | { readonly type: 'effect-settled'; readonly payload: EffectReportPayload }
   | {
       /**
        * Whether this window is hidden right now (covered by another window, or a background tab),
@@ -81,6 +81,20 @@ export interface EffectStartPayload {
    * back to its waiting state (see `EffectContext.remaining`).
    */
   readonly remaining?: readonly number[];
+  /**
+   * Which `effect-start` of the operator link this is, counted from 1. The link sets it on
+   * sending, and the projection window repeats it in its reports. The round alone does not
+   * identify a draw: an undone draw's round, or a round of a new game, is used again. Optional,
+   * since an operator page loaded before an update does not send it.
+   */
+  readonly attempt?: number;
+}
+
+/** What the projection window reports about the effect of a draw. */
+export interface EffectReportPayload {
+  readonly round: number;
+  /** The `attempt` of the `effect-start` the report is about, if it had one. */
+  readonly attempt?: number;
 }
 
 /** Which window receives the message. */
@@ -137,6 +151,33 @@ function parseRoundPayload(
   return { ok: true, message: { round: payload.round } };
 }
 
+/** Reads the optional `attempt` of a payload: a positive integer when present. */
+function parseAttempt(
+  type: string,
+  payload: Record<string, unknown>,
+): ParseResult<{ attempt?: number }> {
+  const { attempt } = payload;
+  if (attempt === undefined) {
+    return { ok: true, message: {} };
+  }
+  if (!isRound(attempt)) {
+    return reject(`${type}: attempt must be a positive integer`);
+  }
+  return { ok: true, message: { attempt } };
+}
+
+function parseReportPayload(
+  type: string,
+  payload: Record<string, unknown>,
+): ParseResult<EffectReportPayload> {
+  const round = parseRoundPayload(type, payload);
+  if (!round.ok) {
+    return round;
+  }
+  const attempt = parseAttempt(type, payload);
+  return attempt.ok ? { ok: true, message: { ...round.message, ...attempt.message } } : attempt;
+}
+
 function parseToProjection(
   type: unknown,
   payload: Record<string, unknown>,
@@ -173,6 +214,10 @@ function parseToProjection(
       ) {
         return reject('effect-start: remaining must be an array of integers');
       }
+      const attempt = parseAttempt(type, payload);
+      if (!attempt.ok) {
+        return attempt;
+      }
       return {
         ok: true,
         message: {
@@ -184,6 +229,7 @@ function parseToProjection(
             effect,
             reason: reason as DrawReason,
             ...(remaining === undefined ? {} : { remaining: remaining as readonly number[] }),
+            ...attempt.message,
           },
         },
       };
@@ -212,7 +258,7 @@ function parseToOperator(
     case 'bye':
       return { ok: true, message: { type, payload: {} } };
     case 'effect-stopping': {
-      const result = parseRoundPayload(type, payload);
+      const result = parseReportPayload(type, payload);
       if (!result.ok) {
         return result;
       }
@@ -222,7 +268,7 @@ function parseToOperator(
       return { ok: true, message: { type, payload: { ...result.message, at: payload.at } } };
     }
     case 'effect-settled': {
-      const result = parseRoundPayload(type, payload);
+      const result = parseReportPayload(type, payload);
       return result.ok ? { ok: true, message: { type, payload: result.message } } : result;
     }
     case 'visibility': {

@@ -17,6 +17,11 @@
  * was lost before it started, and the round is still running. The first `hello` of that window
  * does not settle it; its listeners send the round again instead.
  *
+ * Rounds are used again after an undo (#33) or a new game, so the link numbers every `effect-start`
+ * it sends (its `attempt`), and the projection window repeats that number in its reports. A report
+ * about an earlier attempt is dropped, and a new effect replaces one that is still pending: neither
+ * may end the new draw that has the same round.
+ *
  * The link also tracks whether the projection window is hidden (#105), from its `visibility`
  * reports, and resets the flag when the window goes away: Chrome throttles the timers of a
  * hidden page, so the operator window can warn that its effects settle slowly.
@@ -24,6 +29,7 @@
 import type { GameState } from '../core';
 import {
   createMessage,
+  type EffectReportPayload,
   parseMessage,
   type ToOperatorMessage,
   type ToProjectionMessage,
@@ -116,6 +122,8 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
   let pollId: unknown = null;
   // The round of the effect sent to the projection window that has not settled yet.
   let pendingRound: number | null = null;
+  // The number of the last `effect-start`; reports about an earlier one are stale.
+  let attempt = 0;
   let getState = options.getState;
 
   function setStatus(next: ConnectionStatus): void {
@@ -173,15 +181,28 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
   }
 
   function send(message: ToProjectionMessage): boolean {
+    let outgoing = message;
+    if (message.type === 'effect-start') {
+      attempt += 1;
+      outgoing = { type: message.type, payload: { ...message.payload, attempt } };
+      // The new effect replaces a pending one. Forget it before `checkClosed`, which would report
+      // it as settled while the new draw, possibly of the same round, is already running.
+      pendingRound = null;
+    }
     checkClosed();
     if (projection === null) {
       return false;
     }
-    projection.postMessage(createMessage(message), targetOrigin);
+    projection.postMessage(createMessage(outgoing), targetOrigin);
     if (message.type === 'effect-start') {
       pendingRound = message.payload.round;
     }
     return true;
+  }
+
+  /** Whether a report is about an effect that a later `effect-start` has replaced. */
+  function isStale(report: EffectReportPayload): boolean {
+    return report.attempt !== undefined && report.attempt !== attempt;
   }
 
   function syncState(): boolean {
@@ -222,7 +243,15 @@ export function createOperatorLink(options: OperatorLinkOptions): OperatorLink {
         setHidden(false);
         settleInterrupted();
         break;
+      case 'effect-stopping':
+        if (isStale(message.payload)) {
+          return;
+        }
+        break;
       case 'effect-settled':
+        if (isStale(message.payload)) {
+          return;
+        }
         if (message.payload.round === pendingRound) {
           pendingRound = null;
         }
