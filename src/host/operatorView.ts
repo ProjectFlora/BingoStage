@@ -5,7 +5,8 @@
  * - Header: title, projection status, "Open projection window", "Single-screen mode", settings
  * - A small preview of the projection, a frame of `?view=preview` that gets the same messages
  * - Draw control: the draw button (start / stop), the status, and the next round's effect
- * - The reach reservation, the projection's display mode, "Start new game", and "Undo" (disabled)
+ * - The reach reservation, the projection's display mode, "Start new game", and "Undo"
+ *   (#33), which takes back the last draw after a confirmation
  * - Effect and sound settings, applied to the state at once and used by the next round
  * - The history table, newest first
  * - The footer, listing the keyboard shortcuts (#10)
@@ -27,6 +28,7 @@ import {
   type MilestoneInterval,
   setDisplayMode,
   setReachReserved,
+  undoLastDraw,
   updateSettings,
 } from '../core';
 import { EFFECTS } from '../effects';
@@ -35,6 +37,7 @@ import type { DrawController } from './drawController';
 import { bindDrawToLink, createDrawSender } from './drawLink';
 import { type ConnectionStatus, createOperatorLink, type OperatorLink } from './operatorLink';
 import {
+  drawnNumberText,
   drawStatusText,
   effectChoices,
   historyRows,
@@ -181,16 +184,18 @@ function checkbox(): HTMLInputElement {
   return el;
 }
 
-/** A modal confirmation: Cancel closes it, and the confirm button closes it and runs `onConfirm`. */
+/**
+ * A modal confirmation: Cancel closes it, and the confirm button closes it and runs `onConfirm`.
+ * `text` holds the question; a caller whose question depends on the game writes it before opening.
+ */
 function confirmDialog(
   textId: string,
-  question: string,
+  text: HTMLElement,
   confirmText: string,
   cancelText: string,
   onConfirm: () => void,
 ): HTMLDialogElement {
   const dialog = element('dialog', 'operator-dialog');
-  const text = element('p', '', question);
   text.id = textId;
   dialog.setAttribute('aria-labelledby', textId);
   const confirmButton = button(confirmText);
@@ -330,8 +335,6 @@ export function mountOperatorView(
   const displayButton = button('');
   const newGameButton = button(messages.newGame);
   const undoButton = button(messages.undo);
-  undoButton.disabled = true;
-  undoButton.title = messages.undoUnavailable;
   const gameActions = element('div', 'operator-game-actions');
   gameActions.append(displayButton, newGameButton, undoButton);
 
@@ -416,22 +419,30 @@ export function mountOperatorView(
   const history = element('section', 'operator-history-section');
   history.append(historyHeading, historyEmpty, table);
 
-  // ---- Confirmations: new game, and settings reset (#95) ----
+  // ---- Confirmations: new game, settings reset (#95), and undo (#33) ----
   const newGameDialog = confirmDialog(
     'operator-new-game-text',
-    messages.newGameConfirm,
+    element('p', '', messages.newGameConfirm),
     messages.newGameConfirmYes,
     messages.cancel,
     () => startNewGame(),
   );
   const resetSettingsDialog = confirmDialog(
     'operator-reset-settings-text',
-    messages.settingsResetConfirm,
+    element('p', '', messages.settingsResetConfirm),
     messages.settingsResetConfirmYes,
     messages.cancel,
     () => resetSettings(),
   );
-  const dialogOpen = () => newGameDialog.open || resetSettingsDialog.open;
+  const undoQuestion = element('p');
+  const undoDialog = confirmDialog(
+    'operator-undo-text',
+    undoQuestion,
+    messages.undoConfirmYes,
+    messages.cancel,
+    () => undoDraw(),
+  );
+  const dialogOpen = () => newGameDialog.open || resetSettingsDialog.open || undoDialog.open;
 
   const main = element('main', 'operator-main');
   main.append(preview, control, settings, history);
@@ -445,6 +456,7 @@ export function mountOperatorView(
     footer,
     newGameDialog,
     resetSettingsDialog,
+    undoDialog,
   );
 
   // ---- State ----
@@ -580,6 +592,9 @@ export function mountOperatorView(
     table.hidden = rows.length === 0;
   };
 
+  /** Whether there is a finished draw to take back: a running round has to end first. */
+  const canUndo = () => controller.phase === 'waiting' && gameState.history.length > 0;
+
   function refresh(): void {
     const phase = controller.phase;
     drawButton.textContent = phase === 'waiting' ? messages.drawStart : messages.drawStop;
@@ -594,6 +609,7 @@ export function mountOperatorView(
     displayButton.textContent =
       gameState.displayMode === 'board' ? messages.showEffect : messages.showBoard;
     newGameButton.disabled = phase !== 'waiting';
+    undoButton.disabled = !canUndo();
     singleButton.disabled = phase !== 'waiting';
 
     refreshSettings();
@@ -691,6 +707,25 @@ export function mountOperatorView(
     commit(next, true);
   };
   newGameButton.addEventListener('click', () => newGameDialog.showModal());
+
+  const undoDraw = () => {
+    if (!canUndo()) {
+      return;
+    }
+    const next = undoLastDraw(gameState);
+    // The draw engine still counts the number as drawn: the next draw creates one from the
+    // shortened history. The state sync alone takes the number off the projection (#33).
+    controller.reset();
+    commit(next, true);
+  };
+  undoButton.addEventListener('click', () => {
+    const last = gameState.history.at(-1);
+    if (last === undefined || !canUndo()) {
+      return;
+    }
+    undoQuestion.textContent = messages.undoConfirm(last.round, drawnNumberText(last));
+    undoDialog.showModal();
+  });
 
   // ---- Keyboard shortcuts (#10) ----
   // One handler set serves the keys of this window and the shortcut keys the projection window

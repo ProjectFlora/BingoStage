@@ -161,10 +161,12 @@ export interface Messages {
   newGameConfirmYes: string;
   /** The button that closes a dialog without doing anything. */
   cancel: string;
-  /** The undo button, which is not available yet. */
+  /** The button that takes back the last draw, after a confirmation. */
   undo: string;
-  /** Why the undo button is disabled. */
-  undoUnavailable: string;
+  /** The confirmation question before an undo, with the round and number, such as "G 47". */
+  undoConfirm: (round: number, number: string) => string;
+  /** The confirmation button that takes back the last draw. */
+  undoConfirmYes: string;
   /** Shown when the game could not be saved. */
   saveFailed: string;
 }
@@ -271,6 +273,8 @@ export const en: Messages = {
   newGameConfirmYes: 'Start new game',
   cancel: 'Cancel',
   undo: 'Undo',
-  undoUnavailable: 'Undo is planned for a later version.',
+  undoConfirm: (round, number) =>
+    `Undo the last draw (round ${round}: ${number})? The number can then be drawn again.`,
+  undoConfirmYes: 'Undo the draw',
   saveFailed: 'The game could not be saved. You can go on, but it cannot be resumed after closing.',
 };
