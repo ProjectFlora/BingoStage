@@ -5,6 +5,20 @@ import { boardColorProperties } from './boardColors';
 import type { SessionServices } from './session';
 import { mountSingleView } from './singleView';
 
+// The operator view is mocked for the handoff tests (#97): its real mount needs a far larger DOM
+// than this harness, and the tests only check what the single-screen mode hands over.
+const { mountOperatorView, createProjectionWindowLink } = vi.hoisted(() => ({
+  mountOperatorView: vi.fn(),
+  createProjectionWindowLink: vi.fn(() => ({
+    open: () => 'opened',
+    dispose: () => {},
+  })),
+}));
+vi.mock('./operatorView', () => ({
+  createProjectionWindowLink,
+  mountOperatorView,
+}));
+
 /**
  * Just enough of a DOM for the single-screen view: a tree of nodes with the attributes, text,
  * styles, classes, and event listeners the view writes, plus stubbed `document`, `window`, and
@@ -122,9 +136,15 @@ interface Harness {
   clickDisplayButton(): void;
   /** The display mode label of the projection layout. */
   displayModeLabel(): FakeElement | undefined;
+  /** Makes the saves that follow fail (`false`) or succeed (`true`) (#97). */
+  setSaveOk(ok: boolean): void;
+  /** The save-failure badge in the toolbar (#97). */
+  saveBadge(): FakeElement | undefined;
+  /** Clicks "Back to two screens" (#97). */
+  clickBackButton(): void;
 }
 
-function setup(state?: GameState): Harness {
+function setup(state?: GameState, options: { saveOk?: boolean } = {}): Harness {
   vi.stubGlobal('document', {
     title: '',
     activeElement: null,
@@ -156,12 +176,14 @@ function setup(state?: GameState): Harness {
   );
 
   const saved: GameState[] = [];
+  // Whether the saves that follow fail; the tests flip it to exercise the save-failure badge (#97).
+  const saveOk = { value: options.saveOk ?? true };
   const savedSettings: GameSettings[] = [];
   const services: SessionServices = {
     store: {
       save: (next: GameState) => {
         saved.push(next);
-        return { ok: true, savedAt: 0 };
+        return saveOk.value ? { ok: true, savedAt: 0 } : { ok: false, reason: 'unavailable' };
       },
       load: () => ({ status: 'empty' }),
       clear: () => true,
@@ -222,6 +244,17 @@ function setup(state?: GameState): Harness {
     },
     displayModeLabel: () =>
       [...root.walk()].find((node) => node.className === 'projection-display-mode'),
+    setSaveOk: (ok: boolean) => {
+      saveOk.value = ok;
+    },
+    saveBadge: () =>
+      [...root.walk()].find(
+        (node) => node.className === 'single-toolbar-mark single-toolbar-save-failed',
+      ),
+    clickBackButton: () => {
+      const back = [...root.walk()].find((node) => node.textContent === en.singleBackToTwoScreens);
+      back?.dispatch('click', {});
+    },
   };
 }
 
@@ -283,6 +316,95 @@ describe('mountSingleView display mode (#76)', () => {
     expect(root.dataset.displayMode).toBe('board');
     expect(displayModeLabel()?.textContent).toBe(en.projectionDisplayMode.board);
     expect(saved.at(-1)?.displayMode).toBe('board');
+  });
+});
+
+describe('mountSingleView save-failure badge (#97)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  /** Any state change saves the game, so a key press drives the save path. */
+  it('shows the badge after a failed save, with its i18n text', () => {
+    const { saveBadge, pressKey, setSaveOk } = setup();
+    expect(saveBadge()?.hidden).toBe(true);
+
+    setSaveOk(false);
+    pressKey('KeyB');
+    expect(saveBadge()?.hidden).toBe(false);
+    expect(saveBadge()?.textContent).toBe(en.singleSaveFailed);
+  });
+
+  it('hides the badge again once a save succeeds', () => {
+    const { saveBadge, pressKey, setSaveOk } = setup();
+
+    setSaveOk(false);
+    pressKey('KeyB');
+    expect(saveBadge()?.hidden).toBe(false);
+
+    setSaveOk(true);
+    pressKey('KeyB');
+    expect(saveBadge()?.hidden).toBe(true);
+  });
+
+  it('keeps the badge hidden while every save succeeds', () => {
+    const { saveBadge, pressKey } = setup();
+    pressKey('KeyB');
+    expect(saveBadge()?.hidden).toBe(true);
+  });
+
+  /**
+   * A keyboard draw or B saves without revealing the toolbar (#10), so a failed save could show its
+   * badge inside the hidden toolbar and go unseen. The auto-hide timer never fires in this
+   * harness, so the test hides the toolbar as the timer would, then triggers the failed save by
+   * key and checks that the warning is visible.
+   */
+  it('reveals the hidden toolbar when a keyboard-triggered save fails', () => {
+    const { root, saveBadge, pressKey, setSaveOk } = setup();
+    const toolbar = [...root.walk()].find((node) => node.className === 'single-toolbar');
+    expect(toolbar).toBeDefined();
+    toolbar!.hidden = true;
+
+    setSaveOk(false);
+    pressKey('KeyB');
+
+    expect(toolbar!.hidden).toBe(false);
+    expect(saveBadge()?.hidden).toBe(false);
+  });
+
+  it('leaves the toolbar hidden when a keyboard-triggered save succeeds', () => {
+    const { root, pressKey } = setup();
+    const toolbar = [...root.walk()].find((node) => node.className === 'single-toolbar');
+    expect(toolbar).toBeDefined();
+    toolbar!.hidden = true;
+
+    pressKey('KeyB');
+
+    expect(toolbar!.hidden).toBe(true);
+  });
+
+  it('hands a failed save to the operator screen on the mode switch', () => {
+    const { pressKey, setSaveOk, clickBackButton } = setup();
+
+    setSaveOk(false);
+    pressKey('KeyB');
+    clickBackButton();
+
+    expect(mountOperatorView).toHaveBeenCalledOnce();
+    const options = mountOperatorView.mock.calls[0]?.[3] as { saveFailed?: boolean } | undefined;
+    expect(options?.saveFailed).toBe(true);
+  });
+
+  it('hands over no save failure when the last save succeeded', () => {
+    const { pressKey, clickBackButton } = setup();
+
+    pressKey('KeyB');
+    clickBackButton();
+
+    expect(mountOperatorView).toHaveBeenCalledOnce();
+    const options = mountOperatorView.mock.calls[0]?.[3] as { saveFailed?: boolean } | undefined;
+    expect(options?.saveFailed).toBe(false);
   });
 });
 

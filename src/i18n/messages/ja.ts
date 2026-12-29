@@ -43,6 +43,7 @@ export const ja: Messages = {
   singleDraw: '抽選',
   singleBackToTwoScreens: '2画面表示に戻る',
   singleMuted: 'ミュート中',
+  singleSaveFailed: '保存失敗',
   effectDrawing: '抽選中…',
   effectCountdownReady: '準備はいい？',
   startupOffline: 'オフラインで動作',

@@ -221,6 +221,12 @@ export interface OperatorViewOptions {
    * pop-up. A blocked open shows the same notice as the header button.
    */
   readonly openProjectionOnMount?: boolean;
+  /**
+   * The last save failed in the view handing this screen over, such as the single-screen mode's
+   * toolbar badge (#97): show the save notice at once, instead of waiting for this window's next
+   * state change.
+   */
+  readonly saveFailed?: boolean;
 }
 
 /**
@@ -234,7 +240,7 @@ export function mountOperatorView(
   services: SessionServices,
   options: OperatorViewOptions = {},
 ): void {
-  const { state, existingLink, openProjectionOnMount = false } = options;
+  const { state, existingLink, openProjectionOnMount = false, saveFailed = false } = options;
   // The operator window is the single source of truth for the game.
   let gameState = state ?? createGameState();
   const getState = () => gameState;
@@ -298,7 +304,8 @@ export function mountOperatorView(
   blocked.hidden = true;
   const saveNotice = element('p', 'notice', messages.saveFailed);
   saveNotice.setAttribute('role', 'status');
-  saveNotice.hidden = true;
+  // A handed-over save failure shows at once (#97); later saves update it in `commit`.
+  saveNotice.hidden = !saveFailed;
 
   // ---- Preview and draw control ----
   const preview = element('div', 'operator-preview');
