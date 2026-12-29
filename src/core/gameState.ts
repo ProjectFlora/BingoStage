@@ -297,6 +297,27 @@ export function recordDraw(state: GameState, draw: DrawInput): GameState {
 }
 
 /**
+ * Takes back the last draw: its number returns to the pool, and its round is the next one again.
+ *
+ * Undoing a draw with reason `reach` restores the reach reservation that the draw used up. Other
+ * reasons keep the reservation as it is. A draw engine created before the undo still counts the
+ * number as drawn, so the caller must create a new one from {@link drawnNumbers}.
+ *
+ * @throws {RangeError} If nothing has been drawn.
+ */
+export function undoLastDraw(state: GameState): GameState {
+  const last = state.history.at(-1);
+  if (last === undefined) {
+    throw new RangeError('there is no draw to undo');
+  }
+  return {
+    ...state,
+    history: state.history.slice(0, -1),
+    reachReserved: last.reason === 'reach' ? true : state.reachReserved,
+  };
+}
+
+/**
  * Reserves the reach effect for the next round, or cancels the reservation.
  *
  * @throws {RangeError} If `reserved` is not a boolean.
