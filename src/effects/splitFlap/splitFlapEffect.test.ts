@@ -348,6 +348,22 @@ describe('splitFlapEffect', () => {
     expect(container.find('split-flap-plain').hidden).toBe(true);
   });
 
+  it('settles on the static settled state, so showing the slot again replays nothing', async () => {
+    const { timers, container, effect } = setup();
+    effect.start();
+    stop(effect, { number: 47, label: 'G', reason: 'normal' });
+
+    timers.advance(SPLITFLAP_SETTLE_MS);
+    await flush();
+    // The glow rests at its static value and the leaves drop their sweep class:
+    // a display-mode switch replays neither (#106).
+    expect(container.find('split-flap').className).toBe('split-flap split-flap--settled');
+    for (const tile of ['label', 'tens', 'ones']) {
+      const leaf = container.find(`split-flap-tile--${tile}`).find('split-flap-leaf');
+      expect(leaf.className).toBe('split-flap-leaf');
+    }
+  });
+
   it('announces the result as one mirror update, empty until it is visible', () => {
     const { timers, container, effect } = setup();
     effect.start();

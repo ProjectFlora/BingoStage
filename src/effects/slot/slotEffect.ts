@@ -177,6 +177,15 @@ export function createSlotEffect(deps: SlotEffectDeps = DEFAULT_DEPS): EffectDef
 
       const settle = () => {
         settleTimer = null;
+        // The badge pop and the stage flash have run to their ends: rest on the
+        // static badge and the invisible flash, so showing the slot again cannot
+        // replay them. A display-mode switch hides the main column with
+        // `display: none`, which cancels the animations, and showing it again would
+        // restart the badge from invisible (#106). The reels' landing is a
+        // transition on their inline transform, which a re-show does not restart,
+        // so their class stays.
+        label.className = 'slot-label';
+        flash.className = 'slot-flash';
         const resolve = finish;
         finish = null;
         resolve?.();

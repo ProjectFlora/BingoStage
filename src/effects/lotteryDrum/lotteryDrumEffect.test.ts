@@ -184,6 +184,20 @@ describe('lotteryDrumEffect', () => {
     expect(container.find('lottery-drum-number').textContent).toBe('47');
   });
 
+  it('settles on the static settled state, so showing the slot again replays nothing', async () => {
+    const { timers, container, effect } = setup();
+    effect.start();
+    stop(effect, G47);
+
+    timers.advance(LOTTERY_DRUM_STOP_MS);
+    await flush();
+    // The stage and the ball have faded out and left the rendering, and the
+    // result rests without its landing class: no animation is left for a
+    // display-mode switch to replay (#106).
+    expect(container.find('lottery-drum').className).toBe('lottery-drum lottery-drum--settled');
+    expect(container.find('lottery-drum-result').className).toBe('lottery-drum-result');
+  });
+
   it('hides the label badge when the result has no label', () => {
     const { timers, container, effect } = setup();
     effect.start();

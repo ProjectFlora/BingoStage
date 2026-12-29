@@ -286,6 +286,20 @@ describe('kusudamaEffect', () => {
     expect(container.find('kusudama-number').textContent).toBe('47');
   });
 
+  it('settles on the static banner, so showing the slot again replays nothing', async () => {
+    const { timers, container, effect } = setup();
+    effect.start();
+    stop(effect, G47);
+
+    timers.advance(KUSUDAMA_STOP_MS);
+    await flush();
+    // The stopping class is gone with the hidden stage: the banner rests
+    // unrolled and static, so a display-mode switch cannot replay the unroll
+    // (#106).
+    expect(container.find('kusudama').className).toBe('kusudama');
+    expect(container.find('kusudama-stage').hidden).toBe(true);
+  });
+
   it('hides the label badge when the result has no label', () => {
     const { container, effect } = setup();
     effect.start();

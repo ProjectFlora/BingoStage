@@ -276,6 +276,22 @@ describe('slotEffect', () => {
     expect(timers.pending).toBe(0);
   });
 
+  it('settles on the static badge and flash, so showing the slot again replays nothing', async () => {
+    const { timers, container, effect } = setup();
+    effect.start();
+    stop(effect, { number: 47, label: 'G', reason: 'normal' });
+    expect(container.find('slot-label').className).toContain('slot-label--pop');
+    expect(container.find('slot-flash').className).toContain('slot-flash--on');
+
+    timers.advance(SLOT_LAND_MS);
+    await flush();
+    // The badge and the flash rest in their base states; the reels keep their
+    // landed inline transforms and transition class, which showing the slot
+    // again does not restart (#106).
+    expect(container.find('slot-label').className).toBe('slot-label');
+    expect(container.find('slot-flash').className).toBe('slot-flash');
+  });
+
   it('starts each landing at the suspense spin speed and only slows down from there', () => {
     // The suspense scrolls one cell per tick, 25 cells/s on average. Pressing Stop must not make
     // the reels burst faster: each landing easing cubic-bezier(x1, 1, 1, 1) starts at an initial

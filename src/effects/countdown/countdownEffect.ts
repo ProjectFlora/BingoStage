@@ -137,6 +137,11 @@ export function createCountdownEffect(deps: CountdownEffectDeps = DEFAULT_DEPS):
       let finish: (() => void) | null = null;
 
       const settle = () => {
+        // The result's scale-in has run to its end: rest on the static result, so
+        // showing the slot again cannot replay the landing. A display-mode switch
+        // hides the main column with `display: none`, which cancels the animation,
+        // and showing it again would restart it from invisible (#106).
+        shown.className = 'countdown-result';
         const resolve = finish;
         finish = null;
         resolve?.();

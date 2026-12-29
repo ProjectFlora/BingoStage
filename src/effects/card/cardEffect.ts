@@ -122,6 +122,12 @@ export function createCardEffect(deps: CardEffectDeps = DEFAULT_DEPS): EffectDef
 
       const settle = () => {
         settleTimer = null;
+        // The turn and the glow fade have run to their ends: rest on the turned
+        // card and the gone glow as static styles, so showing the slot again
+        // cannot replay the stop. A display-mode switch hides the main column
+        // with `display: none`, which cancels the animations, and showing it
+        // again would restart the turn from the face-down side (#106).
+        root.className = `${baseClassName} card-flip--settled`;
         const resolve = finish;
         finish = null;
         resolve?.();

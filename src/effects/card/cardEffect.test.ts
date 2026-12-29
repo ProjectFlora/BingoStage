@@ -253,6 +253,20 @@ describe('cardEffect', () => {
     expect(container.find('card-flip-shown').textContent).toBe('G 47');
   });
 
+  it('settles on the static turned card, so showing the slot again replays nothing', async () => {
+    const { timers, container, effect } = setup();
+    effect.start();
+    timers.advance(1000);
+    stop(effect, G47);
+
+    timers.advance(CARD_LAND_MS);
+    await flush();
+    // The stopping animations are replaced by static styles - the turned card
+    // and the gone glow - so a display-mode switch cannot replay the turn from
+    // the face-down side (#106).
+    expect(container.find('card-flip').className).toBe('card-flip card-flip--settled');
+  });
+
   it('hides the label badge when the result has no label', () => {
     const { timers, container, effect } = setup();
     effect.start();

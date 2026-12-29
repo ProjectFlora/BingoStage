@@ -343,6 +343,21 @@ describe('fireworksEffect', () => {
     expect(container.find('fireworks-stage').hidden).toBe(false);
   });
 
+  it('settles on the static result, so showing the slot again replays nothing', async () => {
+    const { timers, container, effect } = setup();
+    effect.start();
+    stop(effect, G47);
+    expect(container.find('fireworks-result').className).toContain('fireworks-result--landing');
+
+    timers.advance(FIREWORKS_STOP_MS);
+    await flush();
+    // The glow has run to its end: the animation class is gone and the base
+    // result is the final visible state, so a display-mode switch - which
+    // cancels animations with `display: none` and restarts them when the slot
+    // is shown again - cannot replay the landing (#106).
+    expect(container.find('fireworks-result').className).toBe('fireworks-result');
+  });
+
   it('bursts the shell on the stop timeline at a low frame rate', async () => {
     const { timers, frames, container, effect } = setup();
     effect.start();

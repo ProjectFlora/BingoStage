@@ -275,6 +275,15 @@ export function createSplitFlapEffect(deps: SplitFlapEffectDeps = DEFAULT_DEPS):
 
       const settle = () => {
         settleTimer = null;
+        // The glow has run to its resting value and the last leaf sweep is over:
+        // rest on a static settled state, so showing the slot again cannot replay
+        // them. A display-mode switch hides the main column with `display: none`,
+        // which cancels the animations, and showing it again would restart the
+        // glow from dark and sweep the leaves once more (#106).
+        root.className = `${baseClassName} split-flap--settled`;
+        for (const leaf of [labelTile.leaf, tensTile.leaf, onesTile.leaf]) {
+          leaf.className = 'split-flap-leaf';
+        }
         const resolve = finish;
         finish = null;
         resolve?.();

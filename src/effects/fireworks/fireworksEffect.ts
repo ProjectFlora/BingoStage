@@ -251,6 +251,11 @@ export function createFireworksEffect(deps: FireworksEffectDeps = DEFAULT_DEPS):
         stopLoop();
         // The skyline is static, so it stays: the settled result rests over the
         // night instead of over an empty slot.
+        // The glow animation has run to its end: rest on the static result, so
+        // showing the slot again cannot replay the landing. A display-mode
+        // switch hides the main column with `display: none`, which cancels the
+        // animation, and showing it again would restart it from invisible (#106).
+        shown.className = 'fireworks-result';
         const resolve = finish;
         finish = null;
         resolve?.();

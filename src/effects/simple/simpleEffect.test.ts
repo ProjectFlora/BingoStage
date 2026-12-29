@@ -160,6 +160,19 @@ describe('simpleEffect', () => {
     expect(container.find('simple-number').textContent).toBe('47');
   });
 
+  it('settles on the static result, so showing the slot again replays nothing', async () => {
+    const { timers, container, effect } = setup();
+    effect.start();
+    stop(effect, G47);
+    expect(container.find('simple-result').className).toContain('simple-result--landing');
+
+    timers.advance(SIMPLE_LAND_MS);
+    await flush();
+    // The landing animation is gone at the settle and the base result is the
+    // final visible state, so a display-mode switch cannot replay it (#106).
+    expect(container.find('simple-result').className).toBe('simple-result');
+  });
+
   it('hides the label badge when the result has no label', () => {
     const { container, effect } = setup();
     effect.start();

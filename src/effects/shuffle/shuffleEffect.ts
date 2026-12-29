@@ -146,6 +146,13 @@ export function createShuffleEffect(deps: ShuffleEffectDeps = DEFAULT_DEPS): Eff
 
       const settle = () => {
         timer = null;
+        // The reveal animation has run to its end: rest on a static settled
+        // state - the dimmed stage, the still cells, and the result without its
+        // reveal animation - so showing the slot again cannot replay any of it.
+        // A display-mode switch hides the main column with `display: none`,
+        // which cancels the animations, and showing it again would restart the
+        // reveal from invisible (#106).
+        root.className = `${baseClassName} shuffle--settled`;
         const resolve = finish;
         finish = null;
         resolve?.();

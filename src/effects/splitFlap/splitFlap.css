@@ -141,6 +141,15 @@
 }
 
 /*
+ * Settled (#106): the glow has run to its resting value. Written as a static
+ * opacity - the animation's end state - so showing the frame again after a
+ * display-mode switch cannot replay the glow.
+ */
+.split-flap--settled .split-flap-glow {
+  opacity: 0.45;
+}
+
+/*
  * The plain display: results the tiles cannot show — numbers the two digit tiles cannot hold,
  * and labels longer than one tile glyph. Both parts are sized from their content, like the Slot
  * effect's number: the number from its digit count and the badge from its length, capped at

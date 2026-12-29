@@ -64,6 +64,11 @@ export function createSimpleEffect(deps: SimpleEffectDeps = DEFAULT_DEPS): Effec
       let finish: (() => void) | null = null;
       const settle = () => {
         timer = null;
+        // The landing animation has run to its end: rest on the static result,
+        // so showing the slot again cannot replay the landing. A display-mode
+        // switch hides the main column with `display: none`, which cancels the
+        // animation, and showing it again would restart it from invisible (#106).
+        shown.className = 'simple-result';
         const resolve = finish;
         finish = null;
         resolve?.();

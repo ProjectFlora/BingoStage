@@ -250,6 +250,13 @@ export function createRouletteEffect(deps: RouletteEffectDeps = DEFAULT_DEPS): E
 
       const settle = () => {
         settleTimer = null;
+        // The result's scale-in has run to its end: rest on the static result, so
+        // showing the slot again cannot replay the landing. A display-mode switch
+        // hides the main column with `display: none`, which cancels the animation,
+        // and showing it again would restart it from invisible (#106). The wheel's
+        // landing is a transition on its inline transform, which a re-show does not
+        // restart, so its class stays.
+        shown.className = 'roulette-result';
         const resolve = finish;
         finish = null;
         resolve?.();

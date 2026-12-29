@@ -91,6 +91,14 @@ export function createLotteryDrumEffect(
       let spinStartedAt: number | null = null;
       const settle = () => {
         timer = null;
+        // The stop sequence is over: the stage and the ball have faded out and
+        // the result has landed. Rest on a static settled state - the stage and
+        // the ball are hidden outright, and the result drops its landing class -
+        // so showing the slot again cannot replay any of it. A display-mode
+        // switch hides the main column with `display: none`, which cancels the
+        // animations, and showing it again would restart them (#106).
+        root.className = `${baseClass} lottery-drum--settled`;
+        shown.className = 'lottery-drum-result';
         const resolve = finish;
         finish = null;
         resolve?.();

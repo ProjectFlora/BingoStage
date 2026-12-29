@@ -222,6 +222,18 @@ describe('the landing', () => {
     expect(mirrorOf(container).textContent).toBe('G 47');
   });
 
+  it('settles on the static result, so showing the slot again replays nothing', async () => {
+    const { timers, container, effect } = setup();
+    effect.start();
+    stop(effect, normal(47, 'G'));
+
+    timers.advance(COUNTDOWN_SETTLE_MS);
+    await flush();
+    // The scale-in class is gone at the settle and the base result is the final
+    // visible state, so a display-mode switch cannot replay it (#106).
+    expect(shownOf(container).className).toBe('countdown-result');
+  });
+
   it('shows the countdown digits in order, one per second', () => {
     expect(COUNTDOWN_DIGITS).toEqual(['3', '2', '1']);
   });
