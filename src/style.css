@@ -228,6 +228,8 @@ body {
   border-radius: calc(var(--u) * 1.5);
   background: var(--panel);
   container-type: size;
+  /* The positioning context of the page indicator (#64). */
+  position: relative;
 }
 
 .projection-board-grid {
@@ -348,6 +350,27 @@ body {
   .projection-board[data-labeled='true']
   .projection-board-cells {
   flex-direction: row;
+}
+
+/*
+ * The page indicator of a paged board (#64): a strip of up to 2.5u reserved in the board's padding
+ * while the indicator shows, so the overlay never covers a cell. The board is a size container, so
+ * the strip shrinks the cell font with it (≈23.8 px at 1024×768, the verified minimum 23 px). A
+ * single-page board never reserves it.
+ */
+.projection[data-display-mode='board'] .projection-board[data-paged='true'] {
+  padding-top: calc(var(--u) * 4);
+}
+
+.projection-board-page {
+  position: absolute;
+  top: calc(var(--u) * 1.5);
+  right: calc(var(--u) * 2);
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(var(--u) * 1.4);
+  font-weight: 600;
+  line-height: 1;
 }
 
 /*

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { en } from '../i18n/messages/en';
+import { buildNumberBoard } from './numberBoard';
 import { createProjectionDom, nextFit } from './projectionDom';
 import type { ProjectionScreen } from './projectionRenderer';
 
@@ -34,7 +35,13 @@ class FakeNode {
   textContent = '';
   readonly dataset: Record<string, string> = {};
   readonly attributes = new Map<string, string>();
-  readonly style = { setProperty: () => {} };
+  /** The custom properties written with `style.setProperty`, for the tests. */
+  readonly styleProperties = new Map<string, string>();
+  readonly style = {
+    setProperty: (name: string, value: string) => {
+      this.styleProperties.set(name, value);
+    },
+  };
   readonly clientWidth = 0;
   readonly clientHeight = 0;
   readonly scrollWidth = 0;
@@ -103,8 +110,20 @@ function screen(overrides: Partial<ProjectionScreen> = {}): ProjectionScreen {
     displayMode: '',
     digits: 2,
     board: null,
+    boardPage: null,
+    boardGrid: null,
     ...overrides,
   };
+}
+
+/** The board section and the page indicator element of a mounted layout. */
+function boardAndIndicator(root: FakeNode) {
+  const board = [...root.walk()].find((node) => node.className === 'projection-board');
+  const indicator = [...root.walk()].find((node) => node.className === 'projection-board-page');
+  if (board === undefined || indicator === undefined) {
+    throw new Error('no board or page indicator');
+  }
+  return { board, indicator };
 }
 
 describe('createProjectionDom', () => {
@@ -135,5 +154,42 @@ describe('createProjectionDom', () => {
       expect(ancestor.hidden).toBe(false);
       expect(ancestor.attributes.get('aria-hidden')).not.toBe('true');
     }
+  });
+
+  describe('the page indicator (#64)', () => {
+    const board = buildNumberBoard({ min: 1, max: 2_000, labels: null }, [], null);
+
+    it('shows the indicator text while the board has a page, and hides it otherwise', () => {
+      const { root, dom } = setupDom();
+      const { board: section, indicator } = boardAndIndicator(root);
+
+      dom.show(screen({ board, boardPage: { index: 1, count: 7 } }));
+      expect(indicator.hidden).toBe(false);
+      expect(indicator.textContent).toBe(en.boardPageIndicator(2, 7));
+      // The stylesheet reserves the indicator's strip in the board's padding then.
+      expect(section.dataset.paged).toBe('true');
+
+      dom.show(screen({ board }));
+      expect(indicator.hidden).toBe(true);
+      expect(section.dataset.paged).toBeUndefined();
+    });
+
+    it('starts hidden before any board shows', () => {
+      const { root } = setupDom();
+      const { indicator } = boardAndIndicator(root);
+      expect(indicator.hidden).toBe(true);
+    });
+
+    it('takes the full-screen grid from the screen, and the compact one from the board', () => {
+      const { root, dom } = setupDom();
+      const { board: section } = boardAndIndicator(root);
+
+      dom.show(screen({ board, boardGrid: { columns: 10, rows: 15 } }));
+      expect(section.styleProperties.get('--board-full-cols')).toBe('10');
+      expect(section.styleProperties.get('--board-full-rows')).toBe('15');
+      // The compact board keeps its own grid: the 2,000-number pool shapes to the tall slot.
+      expect(section.styleProperties.get('--board-compact-cols')).toBe('30');
+      expect(section.styleProperties.get('--board-compact-rows')).toBe('67');
+    });
   });
 });
