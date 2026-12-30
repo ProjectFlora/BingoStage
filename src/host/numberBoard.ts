@@ -225,11 +225,7 @@ export function countBoardPages(pool: StoredPool, grid: GridSize): number {
  * page. The `grid` parameter sizes a pool without labels' pages; a labeled pool's pages follow its
  * digit count (see {@link labeledPageCells}).
  */
-export function latestBoardPage(
-  pool: StoredPool,
-  grid: GridSize,
-  latest: number | null,
-): number {
+export function latestBoardPage(pool: StoredPool, grid: GridSize, latest: number | null): number {
   const pageCount = countBoardPages(pool, grid);
   if (latest === null || pageCount === 1) {
     return 0;
@@ -320,9 +316,7 @@ export function buildBoardPages(
       const width = Math.min(capacity, pool.max - from + 1);
       // The partial last page has fewer rows, so its numbers only grow.
       const rows =
-        page === pageCount - 1 && remainder !== 0
-          ? Math.ceil(remainder / grid.columns)
-          : grid.rows;
+        page === pageCount - 1 && remainder !== 0 ? Math.ceil(remainder / grid.columns) : grid.rows;
       pages.push({
         board: {
           labeled: false,

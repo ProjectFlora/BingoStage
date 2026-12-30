@@ -395,7 +395,9 @@ describe('board page ownership (#64)', () => {
     h.clear();
 
     click(buttonWith(h.root, en.boardNextPage));
-    expect(h.sent).toEqual([{ app: 'bingostage', version: 1, type: 'board-page', payload: { page: 1 } }]);
+    expect(h.sent).toEqual([
+      { app: 'bingostage', version: 1, type: 'board-page', payload: { page: 1 } },
+    ]);
     h.clear();
 
     click(buttonWith(h.root, en.boardPrevPage));

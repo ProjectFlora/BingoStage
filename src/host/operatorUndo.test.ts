@@ -280,10 +280,13 @@ describe('undoing the last draw in the operator window (#33)', () => {
     // whose page is 10.
     const state = setDisplayMode(
       recordDraw(
-        recordDraw(
-          createGameState({ pool: { min: 1, max: 2_000 }, settings: { minSpinMs: 0 } }),
-          { number: 1_600, label: null, timestamp: 0, effect: 'simple', reason: 'normal' },
-        ),
+        recordDraw(createGameState({ pool: { min: 1, max: 2_000 }, settings: { minSpinMs: 0 } }), {
+          number: 1_600,
+          label: null,
+          timestamp: 0,
+          effect: 'simple',
+          reason: 'normal',
+        }),
         { number: 1_900, label: null, timestamp: 1, effect: 'simple', reason: 'normal' },
       ),
       'board',

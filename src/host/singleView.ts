@@ -184,7 +184,16 @@ export function mountSingleView(
 
   const toolbar = document.createElement('div');
   toolbar.className = 'single-toolbar';
-  toolbar.append(drawButton, displayButton, prevPageButton, nextPageButton, backButton, reachMark, muteMark, saveMark);
+  toolbar.append(
+    drawButton,
+    displayButton,
+    prevPageButton,
+    nextPageButton,
+    backButton,
+    reachMark,
+    muteMark,
+    saveMark,
+  );
   root.append(toolbar);
 
   // Shown when the browser blocks the projection window; outside the toolbar, so hiding the

@@ -148,9 +148,7 @@ describe('pageGridFor', () => {
 describe('needsBoardPaging', () => {
   it('keeps the standard 75-ball board and the 90-ball board on one page', () => {
     expect(needsBoardPaging(standardPool)).toBe(false);
-    expect(needsBoardPaging(poolOf(10, ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I']))).toBe(
-      false,
-    );
+    expect(needsBoardPaging(poolOf(10, ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I']))).toBe(false);
   });
 
   it('pages an unlabeled pool over its page grid, and keeps a 1-150 pool on one page', () => {
@@ -162,7 +160,14 @@ describe('needsBoardPaging', () => {
   it('pages a labeled pool past 15 labels or its single-page cell limit', () => {
     expect(needsBoardPaging(poolOf(15, ['A', 'B', 'C', 'D', 'E']))).toBe(false);
     expect(needsBoardPaging(poolOf(16, ['A', 'B', 'C', 'D', 'E']))).toBe(true);
-    expect(needsBoardPaging(poolOf(15, Array.from({ length: 16 }, (_, i) => `L${i}`)))).toBe(true);
+    expect(
+      needsBoardPaging(
+        poolOf(
+          15,
+          Array.from({ length: 16 }, (_, i) => `L${i}`),
+        ),
+      ),
+    ).toBe(true);
   });
 
   it('applies the digit-count limits of the approval to labeled pools from 4 digits', () => {
@@ -173,12 +178,12 @@ describe('needsBoardPaging', () => {
     expect(needsBoardPaging({ min: 1_000, max: 1_059, labels: ['A', 'B', 'C', 'D', 'E'] })).toBe(
       true,
     );
-    expect(
-      needsBoardPaging({ min: 10_000, max: 10_044, labels: ['A', 'B', 'C', 'D', 'E'] }),
-    ).toBe(false);
-    expect(
-      needsBoardPaging({ min: 10_000, max: 10_049, labels: ['A', 'B', 'C', 'D', 'E'] }),
-    ).toBe(true);
+    expect(needsBoardPaging({ min: 10_000, max: 10_044, labels: ['A', 'B', 'C', 'D', 'E'] })).toBe(
+      false,
+    );
+    expect(needsBoardPaging({ min: 10_000, max: 10_049, labels: ['A', 'B', 'C', 'D', 'E'] })).toBe(
+      true,
+    );
   });
 });
 
@@ -273,7 +278,10 @@ describe('buildBoardPages', () => {
   });
 
   it('pages a 100x100 labeled pool into 7 label blocks of 12 cell chunks', () => {
-    const pool = poolOf(100, Array.from({ length: 100 }, (_, i) => `L${i}`));
+    const pool = poolOf(
+      100,
+      Array.from({ length: 100 }, (_, i) => `L${i}`),
+    );
     const pages = buildBoardPages(pool, [], null, pageGridFor(pool));
     expect(pages.pages).toHaveLength(7 * 12);
     expect(pages.pages[0]?.grid).toEqual({ columns: 10, rows: 15 });
@@ -337,8 +345,7 @@ describe('buildBoardPages', () => {
     const pool = poolOf(2_000, ['A', 'B', 'C', 'D', 'E']);
     const pages = buildBoardPages(pool, [9, 2_500], 2_500, pageGridFor(pool));
     const stateOf = (page: number, column: number, number: number) =>
-      pages.pages[page]?.board.columns[column]?.cells.find((cell) => cell.number === number)
-        ?.state;
+      pages.pages[page]?.board.columns[column]?.cells.find((cell) => cell.number === number)?.state;
     // 9 is in label A's first chunk (page 0); 2,500 is in label B, cell chunk 55.
     expect(stateOf(0, 0, 9)).toBe('drawn');
     expect(stateOf(55, 1, 2_500)).toBe('latest');
@@ -357,7 +364,10 @@ describe('countBoardPages and latestBoardPage', () => {
       { min: 100_001, max: 110_000, labels: null },
       { min: 10_001, max: 10_120, labels: null },
       poolOf(2_000, ['A', 'B', 'C', 'D', 'E']),
-      poolOf(100, Array.from({ length: 100 }, (_, i) => `L${i}`)),
+      poolOf(
+        100,
+        Array.from({ length: 100 }, (_, i) => `L${i}`),
+      ),
       { min: 1_000, max: 1_074, labels: ['A', 'B', 'C', 'D', 'E'] },
       { min: 10_000, max: 10_074, labels: ['A', 'B', 'C', 'D', 'E'] },
     ];
