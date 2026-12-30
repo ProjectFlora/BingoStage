@@ -183,8 +183,8 @@ describe('needsBoardPaging', () => {
 });
 
 describe('buildBoardPages', () => {
-  const pageNumbers = (page: { cells: readonly { number: number }[] }[]) =>
-    page.flatMap((column) => column.cells.map((cell) => cell.number));
+  const pageNumbers = (columns: readonly { cells: readonly { number: number }[] }[]) =>
+    columns.flatMap((column) => column.cells.map((cell) => cell.number));
 
   it('keeps the standard 75-ball board on one page, rendered as today', () => {
     const board = buildNumberBoard(standardPool, [7], 7);
@@ -363,10 +363,7 @@ describe('countBoardPages and latestBoardPage', () => {
     ];
     for (const pool of pools) {
       const grid = pageGridFor(pool);
-      expect(countBoardPages(pool, grid)).toBe(
-        buildBoardPages(pool, [], null, grid).pages.length,
-        `page count of ${JSON.stringify(pool)}`,
-      );
+      expect(countBoardPages(pool, grid)).toBe(buildBoardPages(pool, [], null, grid).pages.length);
     }
   });
 
