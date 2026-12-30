@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createGameState } from '../core';
+import { createGameState, recordDraw, setDisplayMode, type GameState } from '../core';
 import { en } from '../i18n/messages/en';
 import { createOperatorLink, type OperatorLink, type ProjectionWindowHandle } from './operatorLink';
 import {
@@ -281,6 +281,162 @@ describe('mountOperatorView save notice (#97)', () => {
   it('shows the save notice at once when the handed-over save failed', () => {
     const root = mountOperator({ saveFailed: true });
     expect(saveNotice(root)?.hidden).toBe(false);
+  });
+});
+
+describe('board page ownership (#64)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** The button with the given text, and a click that runs its listeners. */
+  const buttonWith = (root: FakeElement, text: string): FakeElement => {
+    const found = [...root.walk()].find(
+      (node) => node.tag === 'button' && node.textContent === text,
+    );
+    if (found === undefined) {
+      throw new Error(`no "${text}" button`);
+    }
+    return found;
+  };
+  const click = (el: FakeElement): void => {
+    for (const listener of el.listeners.get('click') ?? []) {
+      (listener as () => void)();
+    }
+  };
+
+  /** A 1-2,000 game (14 pages of 150) without a minimum spin, with `drawn` recorded. */
+  const bigGame = (drawn: readonly number[] = [], mode: 'board' | 'effect' = 'board'): GameState =>
+    setDisplayMode(
+      drawn.reduce(
+        (state, number) =>
+          recordDraw(state, {
+            number,
+            label: null,
+            timestamp: 1,
+            effect: 'simple',
+            reason: 'normal',
+          }),
+        createGameState({ pool: { min: 1, max: 2_000 }, settings: { minSpinMs: 0 } }),
+      ),
+      mode,
+    );
+
+  interface Sent {
+    readonly type: string;
+    readonly payload?: Record<string, unknown>;
+  }
+
+  /**
+   * The view over a projection link whose window records what it is sent, as the tests in
+   * `operatorLink.test.ts` drive a link, so the test can read the page messages.
+   */
+  function mountWithLink(state: GameState): {
+    root: FakeElement;
+    sent: Sent[];
+    receive: (data: unknown) => void;
+    clear: () => void;
+  } {
+    const sent: Sent[] = [];
+    class RecordingWindow implements ProjectionWindowHandle {
+      closed = false;
+      focus(): void {}
+      postMessage(message: unknown): void {
+        sent.push(message as Sent);
+      }
+    }
+    const projection = new RecordingWindow();
+    let listener: ((event: MessageEventLike) => void) | null = null;
+    const link = createOperatorLink({
+      origin: 'https://example.test',
+      projectionUrl: '?view=projection',
+      openWindow: () => projection,
+      addMessageListener: (l) => {
+        listener = l;
+        return () => {
+          listener = null;
+        };
+      },
+      getState: () => state,
+      logger: { warn: vi.fn() },
+      setInterval: () => 1,
+      clearInterval: () => {},
+    });
+    link.open();
+    const root = mountOperator({ state, existingLink: link });
+    return {
+      root,
+      sent,
+      receive: (data) => listener?.({ data, origin: 'https://example.test', source: projection }),
+      clear: () => {
+        sent.length = 0;
+      },
+    };
+  }
+
+  it('shows the page buttons only for a paged pool in the board mode', () => {
+    const paged = mountOperator({ state: bigGame() });
+    expect(buttonWith(paged, en.boardPrevPage).hidden).toBe(false);
+    expect(buttonWith(paged, en.boardNextPage).hidden).toBe(false);
+
+    const effectMode = mountOperator({ state: bigGame([], 'effect') });
+    expect(buttonWith(effectMode, en.boardPrevPage).hidden).toBe(true);
+    expect(buttonWith(effectMode, en.boardNextPage).hidden).toBe(true);
+
+    const singlePage = mountOperator({ state: createGameState() });
+    expect(buttonWith(singlePage, en.boardPrevPage).hidden).toBe(true);
+    expect(buttonWith(singlePage, en.boardNextPage).hidden).toBe(true);
+  });
+
+  it('sends the stepped page on a click, clamped at both ends', () => {
+    const h = mountWithLink(bigGame());
+    // The handed-over link got the page with its state sync on mount.
+    expect(h.sent.map((message) => message.type)).toEqual(['board-page', 'state-sync']);
+    h.clear();
+
+    click(buttonWith(h.root, en.boardNextPage));
+    expect(h.sent).toEqual([{ app: 'bingostage', version: 1, type: 'board-page', payload: { page: 1 } }]);
+    h.clear();
+
+    click(buttonWith(h.root, en.boardPrevPage));
+    click(buttonWith(h.root, en.boardPrevPage));
+    // Clamped at the first page.
+    expect(h.sent.map((message) => message.payload)).toEqual([{ page: 0 }, { page: 0 }]);
+  });
+
+  it('sends the page before the state sync of a hello', () => {
+    const h = mountWithLink(bigGame());
+    h.clear();
+    h.receive(createMessage({ type: 'hello', payload: {} }));
+    expect(h.sent.map((message) => message.type)).toEqual(['board-page', 'state-sync']);
+    expect(h.sent[0]?.payload).toEqual({ page: 0 });
+  });
+
+  it('lifts the pin when a draw lands and sends the page of the new latest number', () => {
+    const h = mountWithLink(bigGame());
+    h.clear();
+    // Pin the last page: the pin survives the spin, while the drawn number is not latest yet.
+    for (let i = 0; i < 14; i++) {
+      click(buttonWith(h.root, en.boardNextPage));
+    }
+    expect(h.sent.map((message) => message.payload).at(-1)).toEqual({ page: 13 });
+    h.clear();
+
+    click(buttonWith(h.root, en.drawStart));
+    const drawn = h.sent.find((message) => message.type === 'effect-start')?.payload?.number;
+    expect(drawn).toBeTypeOf('number');
+    // The state sync during the spin still shows the pinned page.
+    expect(h.sent.filter((message) => message.type === 'board-page').at(-1)?.payload).toEqual({
+      page: 13,
+    });
+    h.clear();
+
+    click(buttonWith(h.root, en.drawStop));
+    h.receive(createMessage({ type: 'effect-settled', payload: { round: 1 } }));
+    // The number landed: the pin lifts and the board shows the page of the new latest number.
+    const last = h.sent.at(-1);
+    expect(last?.type).toBe('board-page');
+    expect(last?.payload).toEqual({ page: Math.floor(((drawn as number) - 1) / 150) });
   });
 });
 
