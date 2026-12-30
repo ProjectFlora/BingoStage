@@ -6,9 +6,12 @@ import {
   type GameState,
   type KeyValueStorage,
   recordDraw,
+  setDisplayMode,
 } from '../core';
 import { en } from '../i18n/messages/en';
+import { type OperatorLink } from './operatorLink';
 import { mountOperatorView } from './operatorView';
+import type { ToProjectionMessage } from './protocol';
 import type { SessionServices } from './session';
 
 /** Just enough of an element to mount the operator view and use its buttons and dialogs. */

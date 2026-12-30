@@ -319,6 +319,57 @@ describe('mountSingleView display mode (#76)', () => {
   });
 });
 
+describe('mountSingleView board page buttons (#64)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** A 1-2,000 game (14 pages of 150) in the board display mode. */
+  const bigBoard = setDisplayMode(
+    createGameState({ pool: { min: 1, max: 2_000 }, settings: { minSpinMs: 0 } }),
+    'board',
+  );
+
+  const button = (root: FakeElement, text: string): FakeElement => {
+    const found = [...root.walk()].find(
+      (node) => node.className === 'single-toolbar-button' && node.textContent === text,
+    );
+    if (found === undefined) {
+      throw new Error(`no "${text}" button`);
+    }
+    return found;
+  };
+  const indicator = (root: FakeElement): FakeElement | undefined =>
+    [...root.walk()].find((node) => node.className === 'projection-board-page');
+
+  it('shows the buttons only for a paged pool in the board mode', () => {
+    const paged = setup(bigBoard);
+    expect(button(paged.root, en.boardPrevPage).hidden).toBe(false);
+    expect(button(paged.root, en.boardNextPage).hidden).toBe(false);
+
+    const effectMode = setup(setDisplayMode(bigBoard, 'effect'));
+    expect(button(effectMode.root, en.boardPrevPage).hidden).toBe(true);
+    expect(button(effectMode.root, en.boardNextPage).hidden).toBe(true);
+
+    const singlePage = setup(createGameState());
+    expect(button(singlePage.root, en.boardPrevPage).hidden).toBe(true);
+    expect(button(singlePage.root, en.boardNextPage).hidden).toBe(true);
+  });
+
+  it('steps the shown page with the buttons, clamped at both ends', () => {
+    const { root } = setup(bigBoard);
+    expect(indicator(root)?.textContent).toBe(en.boardPageIndicator(1, 14));
+
+    button(root, en.boardNextPage).dispatch('click', {});
+    expect(indicator(root)?.textContent).toBe(en.boardPageIndicator(2, 14));
+
+    button(root, en.boardPrevPage).dispatch('click', {});
+    button(root, en.boardPrevPage).dispatch('click', {});
+    // Clamped at the first page.
+    expect(indicator(root)?.textContent).toBe(en.boardPageIndicator(1, 14));
+  });
+});
+
 describe('mountSingleView save-failure badge (#97)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
