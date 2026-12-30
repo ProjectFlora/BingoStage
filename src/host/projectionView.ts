@@ -105,6 +105,8 @@ export function mountProjectionView(
       announcement: messages.projectionNoOperator,
       digits: 2,
       board: null,
+      boardPage: null,
+      boardGrid: null,
     });
   }
 }

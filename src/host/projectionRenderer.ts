@@ -13,7 +13,14 @@
 import { type DisplayMode, type GameState, remainingCount } from '../core';
 import type { Messages } from '../i18n';
 import type { EffectStage } from './effectStage';
-import { buildNumberBoard, type NumberBoard } from './numberBoard';
+import {
+  boardGridSize,
+  buildBoardPages,
+  buildNumberBoard,
+  pageGridFor,
+  type GridSize,
+  type NumberBoard,
+} from './numberBoard';
 import type { EffectStartPayload, ToProjectionMessage } from './protocol';
 
 /** How many of the last drawn numbers the projection screen lists. */
@@ -62,10 +69,25 @@ export interface ProjectionScreen {
   /** The number of digits of the largest number in the pool, for sizing the current number. */
   readonly digits: number;
   /**
-   * The whole pool and which numbers are drawn, or `null` before the first state arrives. It shows
-   * the same draws as the rest of the screen: a running draw is marked once it stops.
+   * The pool and which numbers are drawn, or `null` before the first state arrives: the whole pool
+   * in the `effect` mode and for a pool that fits one page, the current page of a paged pool in the
+   * `board` mode (#64). It shows the same draws as the rest of the screen: a running draw is marked
+   * once it stops.
    */
   readonly board: NumberBoard | null;
+  /**
+   * The page indicator of a paged pool shown in the `board` mode, or `null` otherwise (#64). The
+   * index is the last one the `board-page` message carried, clamped to the page range, or the page
+   * of the latest drawn number before one arrives: the operator window owns the page, so the
+   * preview and a reloaded projection window show it.
+   */
+  readonly boardPage: { readonly index: number; readonly count: number } | null;
+  /**
+   * The full-screen grid of the board, for the stylesheet's cell sizes (#64): the page's grid when
+   * a paged pool is shown in the `board` mode, the whole board's full-screen grid otherwise.
+   * `null` with the board.
+   */
+  readonly boardGrid: GridSize | null;
 }
 
 export interface ProjectionRendererDeps {
@@ -112,6 +134,10 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
   // The draw whose effect is on the stage, running or landed, and the round asked to land.
   let mounted: EffectStartPayload | null = null;
   let stopping: number | null = null;
+  // The board page the operator window last selected (#64), an absolute 0-based index. The
+  // operator owns the page, so this window shows exactly it, clamped to the page range; without
+  // one, the page of the latest drawn number shows.
+  let boardPageIndex: number | null = null;
 
   const clearStage = () => {
     mounted = null;
@@ -152,6 +178,41 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
           ? messages.projectionWaiting
           : '';
 
+    // The board (#12, #64): the whole pool in the `effect` mode and for a pool that fits one
+    // page; the page the operator window selected for a paged pool in the `board` mode. A running
+    // draw's number stays out of it until the effect lands, like the rest of the screen.
+    let board: NumberBoard | null = null;
+    let boardPage: { readonly index: number; readonly count: number } | null = null;
+    let boardGrid: GridSize | null = null;
+    if (state !== null) {
+      const drawnNumbers = draws.map((draw) => draw.number);
+      const latestNumber = last?.number ?? null;
+      if (displayMode === 'board') {
+        const pages = buildBoardPages(
+          state.pool,
+          drawnNumbers,
+          latestNumber,
+          pageGridFor(state.pool),
+        );
+        if (pages.pages.length > 1) {
+          const index = Math.min(
+            Math.max(boardPageIndex ?? pages.latestPage, 0),
+            pages.pages.length - 1,
+          );
+          const page = pages.pages[index]!;
+          board = page.board;
+          boardGrid = page.grid;
+          boardPage = { index, count: pages.pages.length };
+        } else {
+          board = pages.pages[0]!.board;
+          boardGrid = pages.pages[0]!.grid;
+        }
+      } else {
+        board = buildNumberBoard(state.pool, drawnNumbers, latestNumber);
+        boardGrid = boardGridSize(board).full;
+      }
+    }
+
     return {
       current,
       message,
@@ -171,14 +232,9 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
         .map((draw, index) => ({ number: draw.number, label: draw.label, latest: index === 0 })),
       displayMode: displayMode === null ? '' : messages.projectionDisplayMode[displayMode],
       digits: state === null ? DEFAULT_DIGITS : String(state.pool.max).length,
-      board:
-        state === null
-          ? null
-          : buildNumberBoard(
-              state.pool,
-              draws.map((draw) => draw.number),
-              last?.number ?? null,
-            ),
+      board,
+      boardPage,
+      boardGrid,
     };
   };
 
@@ -247,6 +303,11 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
         }
         case 'display-mode':
           setDisplayMode(message.payload.mode);
+          break;
+        case 'board-page':
+          // The operator window owns the page (#64): show exactly the index it sends, and keep
+          // showing it across state syncs until it sends another.
+          boardPageIndex = message.payload.page;
           break;
       }
       update();

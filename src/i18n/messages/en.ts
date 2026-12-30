@@ -34,6 +34,12 @@ export interface Messages {
   boardHeading: string;
   /** Read after a number on the board that is drawn, or that is the latest draw. */
   boardCellState: Record<'drawn' | 'latest', string>;
+  /** The page indicator on a paged full-screen board, such as "Page 2 of 7" (#64). */
+  boardPageIndicator: (page: number, count: number) => string;
+  /** The button, in the operator window and the single-screen toolbar, that steps to the previous board page (#64). */
+  boardPrevPage: string;
+  /** The button, in the operator window and the single-screen toolbar, that steps to the next board page (#64). */
+  boardNextPage: string;
   /** The button, in the operator window and the single-screen toolbar, that switches the screen to the number board. */
   showBoard: string;
   /** The button, in the operator window and the single-screen toolbar, that switches the screen back to the draw effect. */
@@ -208,6 +214,9 @@ export const en: Messages = {
   projectionColumnLabel: (label) => `Column ${label}`,
   boardHeading: 'Number board',
   boardCellState: { drawn: 'drawn', latest: 'latest' },
+  boardPageIndicator: (page, count) => `Page ${page} of ${count}`,
+  boardPrevPage: 'Previous page',
+  boardNextPage: 'Next page',
   showBoard: 'Show number board',
   showEffect: 'Show draw effect',
   singleWindowTitle: 'BingoStage – Single screen',
