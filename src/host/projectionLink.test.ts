@@ -1,17 +1,24 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createGameState } from '../core';
-import { createProjectionLink, type ProjectionLinkOptions } from './projectionLink';
+import { CLOSED_POLL_MS } from './operatorLink';
+import {
+  createProjectionLink,
+  type OperatorWindowHandle,
+  type ProjectionLinkOptions,
+} from './projectionLink';
 import { createMessage } from './protocol';
-import type { MessageEventLike, MessageTarget } from './windowMessaging';
+import type { MessageEventLike } from './windowMessaging';
 
 const ORIGIN = 'http://localhost:4173';
 
 function setup(overrides: Partial<ProjectionLinkOptions> = {}) {
   const posted: { message: unknown; targetOrigin: string }[] = [];
-  const opener: MessageTarget = {
+  const opener: OperatorWindowHandle & { closed: boolean } = {
+    closed: false,
     postMessage: (message, targetOrigin) => posted.push({ message, targetOrigin }),
   };
   let listener: ((event: MessageEventLike) => void) | null = null;
+  let poll: (() => void) | null = null;
   const options: ProjectionLinkOptions = {
     origin: ORIGIN,
     opener,
@@ -23,12 +30,28 @@ function setup(overrides: Partial<ProjectionLinkOptions> = {}) {
     },
     logger: { warn: vi.fn() },
     onMessage: vi.fn(),
+    onOperatorClosed: vi.fn(),
+    setInterval: vi.fn((callback: () => void) => {
+      poll = callback;
+      return 7;
+    }),
+    clearInterval: vi.fn(() => {
+      poll = null;
+    }),
     ...overrides,
   };
   const link = createProjectionLink(options);
   const receive = (data: unknown, event: Partial<MessageEventLike> = {}) =>
     listener?.({ data, origin: ORIGIN, source: options.opener, ...event });
-  return { link, options, opener, posted, receive, hasListener: () => listener !== null };
+  return {
+    link,
+    options,
+    opener,
+    posted,
+    receive,
+    tick: () => poll?.(),
+    hasListener: () => listener !== null,
+  };
 }
 
 describe('createProjectionLink', () => {
@@ -186,6 +209,7 @@ describe('createProjectionLink', () => {
   it('logs instead of throwing when the operator window cannot be reached', () => {
     const t = setup({
       opener: {
+        closed: false,
         postMessage: () => {
           throw new Error('gone');
         },
@@ -199,6 +223,33 @@ describe('createProjectionLink', () => {
   it('posts with "*" when the page has an opaque origin', () => {
     const t = setup({ origin: 'null' });
     expect(t.posted[0]?.targetOrigin).toBe('*');
+  });
+
+  it('reports once that the operator window was closed, and stops checking', () => {
+    const t = setup();
+    expect(t.options.setInterval).toHaveBeenCalledWith(expect.any(Function), CLOSED_POLL_MS);
+    // A reload of the operator window keeps it open.
+    t.tick();
+    t.tick();
+    expect(t.options.onOperatorClosed).not.toHaveBeenCalled();
+
+    t.opener.closed = true;
+    t.tick();
+    t.tick();
+    expect(t.options.onOperatorClosed).toHaveBeenCalledOnce();
+    expect(t.options.clearInterval).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
+  it('does not check for a closed operator window when there never was one', () => {
+    const t = setup({ opener: null });
+    expect(t.options.setInterval).not.toHaveBeenCalled();
+    expect(t.options.onOperatorClosed).not.toHaveBeenCalled();
+  });
+
+  it('stops checking for a closed operator window on dispose', () => {
+    const t = setup();
+    t.link.dispose();
+    expect(t.options.clearInterval).toHaveBeenCalledExactlyOnceWith(7);
   });
 
   it('stops listening on dispose', () => {

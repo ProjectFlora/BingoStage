@@ -202,6 +202,22 @@ body {
   font-size: calc(var(--u) * 1.8);
 }
 
+/*
+ * The operator window was closed (#130). The strip takes a grid row of its own, so the main column
+ * and the board shrink instead of being covered.
+ */
+.projection-notice {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: calc(var(--u) * 1) calc(var(--u) * 2);
+  border-radius: calc(var(--u) * 1);
+  background: var(--panel);
+  color: var(--text);
+  font-size: calc(var(--u) * 2.2);
+  font-weight: 600;
+  text-align: center;
+}
+
 /* The number board. Its state colors (--board-*-bg and --board-*-text) come from boardColors.ts. */
 /*
  * The compact board shows each label as a column; the full-screen board turns them into rows.
