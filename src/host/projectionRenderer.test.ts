@@ -6,7 +6,7 @@ import type { Messages } from '../i18n';
 import type { StopOutcome } from './effectRunner';
 import type { EffectStage } from './effectStage';
 import { createProjectionRenderer, type ProjectionScreen } from './projectionRenderer';
-import type { EffectStartPayload } from './protocol';
+import type { EffectStartPayload, RecapPayload } from './protocol';
 
 /** A stage that records what it plays and lands when the test says so. */
 function createFakeStage({ playable = true }: { playable?: boolean } = {}) {
@@ -114,6 +114,7 @@ describe('createProjectionRenderer', () => {
       board: null,
       boardPage: null,
       boardGrid: null,
+      recap: null,
     });
   });
 
@@ -713,6 +714,179 @@ describe('createProjectionRenderer', () => {
       t.renderer.render(effectStart(1, 7, 'B'));
       t.renderer.dispose();
       expect(fake.clears).toBe(1);
+    });
+  });
+
+  describe('the scrolling recap (#117)', () => {
+    /** A 75-ball game with three draws, out of ascending order, with labels. */
+    const drawn = () =>
+      gameWith([
+        [42, 'N'],
+        [7, 'B'],
+        [63, 'O'],
+      ]);
+    const recapCmd = (payload: RecapPayload) => ({ type: 'recap', payload }) as const;
+
+    it('shows no recap before it starts', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      expect(t.last().recap).toBeNull();
+    });
+
+    it('starts a recap in draw order, playing, at the given speed', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1.5 }));
+      const recap = t.last().recap;
+      expect(recap?.items).toEqual([
+        { number: 42, label: 'N' },
+        { number: 7, label: 'B' },
+        { number: 63, label: 'O' },
+      ]);
+      expect(recap?.playing).toBe(true);
+      expect(recap?.speed).toBe(1.5);
+      expect(recap?.step).toBeNull();
+    });
+
+    it('sorts the list ascending when started in ascending order', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'ascending', speed: 1 }));
+      expect(t.last().recap?.items).toEqual([
+        { number: 7, label: 'B' },
+        { number: 42, label: 'N' },
+        { number: 63, label: 'O' },
+      ]);
+    });
+
+    it('lists numbers of a pool without labels', () => {
+      const t = setup();
+      const plain = createGameState({ pool: { min: 1, max: 90 } });
+      t.renderer.render(
+        sync(
+          gameWith(
+            [
+              [5, null],
+              [3, null],
+            ],
+            plain,
+          ),
+        ),
+      );
+      t.renderer.render(recapCmd({ action: 'start', order: 'ascending', speed: 1 }));
+      expect(t.last().recap?.items).toEqual([
+        { number: 3, label: null },
+        { number: 5, label: null },
+      ]);
+    });
+
+    it('does not start during a draw', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      expect(t.last().recap).toBeNull();
+    });
+
+    it('does not start before the first number is drawn', () => {
+      const t = setup();
+      t.renderer.render(sync(createGameState()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      expect(t.last().recap).toBeNull();
+    });
+
+    it('pauses and resumes', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      t.renderer.render(recapCmd({ action: 'pause' }));
+      expect(t.last().recap?.playing).toBe(false);
+      t.renderer.render(recapCmd({ action: 'resume' }));
+      expect(t.last().recap?.playing).toBe(true);
+    });
+
+    it('changes the speed while running', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      t.renderer.render(recapCmd({ action: 'speed', speed: 3 }));
+      expect(t.last().recap?.speed).toBe(3);
+    });
+
+    it('steps only while paused, with an advancing sequence number', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      t.renderer.render(recapCmd({ action: 'step', delta: 1 }));
+      expect(t.last().recap?.step).toBeNull();
+      t.renderer.render(recapCmd({ action: 'pause' }));
+      t.renderer.render(recapCmd({ action: 'step', delta: -1 }));
+      const first = t.last().recap?.step;
+      expect(first).toEqual({ delta: -1, seq: 1 });
+      t.renderer.render(recapCmd({ action: 'step', delta: 1 }));
+      const second = t.last().recap?.step;
+      expect(second).toEqual({ delta: 1, seq: 2 });
+    });
+
+    it('stops the recap', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      t.renderer.render(recapCmd({ action: 'stop' }));
+      expect(t.last().recap).toBeNull();
+    });
+
+    it('ends the recap when a draw starts', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      expect(t.last().recap).not.toBeNull();
+      t.renderer.render(effectStart(4, 10, 'B'));
+      expect(t.last().recap).toBeNull();
+    });
+
+    it('ends the recap on a new game', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      t.renderer.render(sync(createGameState()));
+      expect(t.last().recap).toBeNull();
+    });
+
+    it('keeps the list by reference across a state sync that leaves the draws unchanged', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      const before = t.last().recap?.items;
+      t.renderer.render(sync(drawn()));
+      expect(t.last().recap?.items).toBe(before);
+    });
+
+    it('rebuilds the list when an undo shrinks the history', () => {
+      const t = setup();
+      t.renderer.render(
+        sync(
+          gameWith([
+            [42, 'N'],
+            [7, 'B'],
+          ]),
+        ),
+      );
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      const before = t.last().recap?.items;
+      t.renderer.render(sync(gameWith([[42, 'N']])));
+      const after = t.last().recap?.items;
+      expect(after).not.toBe(before);
+      expect(after).toEqual([{ number: 42, label: 'N' }]);
+    });
+
+    it('restarts from the first number when started again', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      const before = t.last().recap?.items;
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      expect(t.last().recap?.items).not.toBe(before);
     });
   });
 });

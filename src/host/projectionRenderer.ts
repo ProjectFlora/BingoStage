@@ -10,7 +10,7 @@
  * is removed so that the number shows in its place. The landed effect stays on the screen until the
  * next draw, a new game, or a restore of the page.
  */
-import { type DisplayMode, type GameState, remainingCount } from '../core';
+import { type DisplayMode, type DrawRecord, type GameState, remainingCount } from '../core';
 import type { Messages } from '../i18n';
 import type { EffectStage } from './effectStage';
 import {
@@ -21,7 +21,7 @@ import {
   type GridSize,
   type NumberBoard,
 } from './numberBoard';
-import type { EffectStartPayload, ToProjectionMessage } from './protocol';
+import type { EffectStartPayload, RecapOrder, ToProjectionMessage } from './protocol';
 
 /** How many of the last drawn numbers the projection screen lists. */
 export const RECENT_COUNT = 5;
@@ -37,6 +37,43 @@ export interface ProjectionNumber {
 export interface RecentNumber extends ProjectionNumber {
   /** Whether this is the newest number (shown highlighted). */
   readonly latest: boolean;
+}
+
+/** One number of the scrolling recap list (#117). */
+export interface RecapItem {
+  readonly number: number;
+  /** The column label, or `null` for a pool without labels. */
+  readonly label: string | null;
+}
+
+/**
+ * Builds the recap list from the draw history (#117): every drawn number exactly once, in the draw
+ * order or sorted ascending by number, each with its stored column label.
+ */
+export function buildRecapItems(
+  history: readonly DrawRecord[],
+  order: RecapOrder,
+): readonly RecapItem[] {
+  const items = history.map((draw) => ({ number: draw.number, label: draw.label }));
+  if (order === 'ascending') {
+    items.sort((a, b) => a.number - b.number);
+  }
+  return items;
+}
+
+/** The scrolling recap shown over the projection screen (#117), or `null` when it is not running. */
+export interface RecapScreen {
+  /** The drawn numbers to scroll, in the chosen order. */
+  readonly items: readonly RecapItem[];
+  /** Whether the list is scrolling. */
+  readonly playing: boolean;
+  /** The scroll speed multiplier. */
+  readonly speed: number;
+  /**
+   * The latest step command, applied by the view when its `seq` advances (#117). A step moves the
+   * centered number one place while the recap is paused; `null` when no step is pending.
+   */
+  readonly step: { readonly delta: number; readonly seq: number } | null;
 }
 
 /** Everything the projection screen shows. */
@@ -88,6 +125,11 @@ export interface ProjectionScreen {
    * `null` with the board.
    */
   readonly boardGrid: GridSize | null;
+  /**
+   * The scrolling recap of the drawn numbers, or `null` when it is not running (#117). While it is
+   * shown, the view hides the rest of the screen and scrolls the list; a draw start ends it.
+   */
+  readonly recap: RecapScreen | null;
 }
 
 export interface ProjectionRendererDeps {
@@ -138,6 +180,23 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
   // operator owns the page, so this window shows exactly it, clamped to the page range; without
   // one, the page of the latest drawn number shows.
   let boardPageIndex: number | null = null;
+  // The running recap (#117): the order and speed the operator window started it with, and whether
+  // it is scrolling. The view owns the scroll position. A draw start or an empty history ends it.
+  let recap: { order: RecapOrder; playing: boolean; speed: number } | null = null;
+  // The latest step command and a counter that tells the view each one apart (#117).
+  let recapStep: { readonly delta: number; readonly seq: number } | null = null;
+  let recapStepSeq = 0;
+  // The recap list, kept by reference while its numbers and order are unchanged, so an unrelated
+  // state sync does not reset the view's scroll position (#117).
+  let recapItemsKey: string | null = null;
+  let recapItems: readonly RecapItem[] = [];
+
+  const endRecap = () => {
+    recap = null;
+    recapStep = null;
+    recapItemsKey = null;
+    recapItems = [];
+  };
 
   const clearStage = () => {
     mounted = null;
@@ -213,6 +272,24 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
       }
     }
 
+    // The scrolling recap (#117): the drawn numbers in the chosen order, shown over the rest of the
+    // screen while it runs. The list is kept by reference while its numbers and order are unchanged,
+    // so a state sync for another reason does not reset the view's scroll position.
+    let recapScreen: RecapScreen | null = null;
+    if (recap !== null && state !== null && state.history.length > 0) {
+      const key = `${recap.order}:${state.history.map((draw) => draw.number).join(',')}`;
+      if (key !== recapItemsKey) {
+        recapItemsKey = key;
+        recapItems = buildRecapItems(state.history, recap.order);
+      }
+      recapScreen = {
+        items: recapItems,
+        playing: recap.playing,
+        speed: recap.speed,
+        step: recapStep,
+      };
+    }
+
     return {
       current,
       message,
@@ -235,6 +312,7 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
       board,
       boardPage,
       boardGrid,
+      recap: recapScreen,
     };
   };
 
@@ -257,12 +335,20 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
             if (mounted !== null && !inHistory(mounted.round)) {
               clearStage();
             }
+            // A new game empties the history: the recap has nothing left to show (#117).
+            if (recap !== null && state.history.length === 0) {
+              endRecap();
+            }
           }
           break;
         }
         case 'effect-start':
           active = message.payload;
           stopping = null;
+          // A draw start ends the recap and returns to the previous display (#117).
+          if (recap !== null) {
+            endRecap();
+          }
           // Playing replaces the previous effect; without an effect, the screen says a draw is
           // running until the stop request.
           mounted = deps.stage?.play(message.payload) === true ? message.payload : null;
@@ -309,6 +395,37 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
           // showing it across state syncs until it sends another.
           boardPageIndex = message.payload.page;
           break;
+        case 'recap': {
+          // The operator window owns whether the recap runs (#117); this window owns the scroll
+          // position. `start` is ignored while a draw is running or nothing is drawn yet, and a step
+          // only moves the paused list.
+          const { action } = message.payload;
+          if (action === 'start') {
+            if (active === null && (state?.history.length ?? 0) > 0) {
+              recap = {
+                order: message.payload.order ?? 'draw',
+                playing: true,
+                speed: message.payload.speed ?? 1,
+              };
+              recapStep = null;
+              // Restart from the first number, even when the list is the same as before.
+              recapItemsKey = null;
+            }
+          } else if (action === 'stop') {
+            endRecap();
+          } else if (recap !== null) {
+            if (action === 'pause') {
+              recap.playing = false;
+            } else if (action === 'resume') {
+              recap.playing = true;
+            } else if (action === 'speed') {
+              recap.speed = message.payload.speed ?? recap.speed;
+            } else if (action === 'step' && !recap.playing) {
+              recapStep = { delta: message.payload.delta ?? 0, seq: ++recapStepSeq };
+            }
+          }
+          break;
+        }
       }
       update();
     },

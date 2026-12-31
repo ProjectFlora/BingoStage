@@ -112,6 +112,7 @@ function screen(overrides: Partial<ProjectionScreen> = {}): ProjectionScreen {
     board: null,
     boardPage: null,
     boardGrid: null,
+    recap: null,
     ...overrides,
   };
 }
