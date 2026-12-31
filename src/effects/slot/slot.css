@@ -30,13 +30,18 @@
 /*
  * The reel count comes from the pool (see --slot-reel-count in slotEffect.ts): the width shrinks
  * from the standard 24cqmin so four reels still fit a square container, and the standard two
- * reels keep the original size. A digit at 24cqmin is at most about 15cqmin wide, inside the
+ * reels keep the original size. The calc reserves the reel's 0.5cqmin borders on each side (the
+ * app has no border-box reset, so `width` is the content width) and the 2cqmin gaps inside the
+ * 96cqi budget the root clips to. A digit at 24cqmin is at most about 15cqmin wide, inside the
  * shrunk width at any count the effect builds.
  */
 .slot-reel {
   width: min(
     24cqmin,
-    calc((96cqi - (var(--slot-reel-count, 2) - 1) * 2cqmin) / var(--slot-reel-count, 2))
+    calc(
+      (96cqi - var(--slot-reel-count, 2) * 1cqmin - (var(--slot-reel-count, 2) - 1) * 2cqmin) /
+        var(--slot-reel-count, 2)
+    )
   );
   height: 30cqmin;
   overflow: hidden;
