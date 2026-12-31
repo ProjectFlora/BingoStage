@@ -150,8 +150,18 @@ class FakeElement {
   readonly contentWindow: null = null;
   type = '';
   disabled = false;
+  /** The open state of a `<dialog>`, as the real element has it; other tags keep it `false`. */
+  open = false;
 
   constructor(readonly tag: string) {}
+
+  showModal(): void {
+    this.open = true;
+  }
+
+  close(): void {
+    this.open = false;
+  }
 
   setAttribute(name: string, value: string): void {
     this.attributes.set(name, value);
@@ -304,6 +314,25 @@ describe('board page ownership (#64)', () => {
       (listener as () => void)();
     }
   };
+  /**
+   * The confirm button of the dialog holding the `text` paragraph. The new-game toolbar button and
+   * its dialog's confirm share the "Start new game" label, so the confirm is reached through the
+   * dialog instead of by button text alone.
+   */
+  const dialogConfirm = (root: FakeElement, text: string, confirm: string): FakeElement => {
+    for (const dialog of [...root.walk()].filter((node) => node.tag === 'dialog')) {
+      if (![...dialog.walk()].some((node) => node.textContent === text)) {
+        continue;
+      }
+      const found = [...dialog.walk()].find(
+        (node) => node.tag === 'button' && node.textContent === confirm,
+      );
+      if (found !== undefined) {
+        return found;
+      }
+    }
+    throw new Error(`no "${confirm}" button in a dialog with "${text}"`);
+  };
 
   /** A 1-2,000 game (14 pages of 150) without a minimum spin, with `drawn` recorded. */
   const bigGame = (drawn: readonly number[] = [], mode: 'board' | 'effect' = 'board'): GameState =>
@@ -439,6 +468,23 @@ describe('board page ownership (#64)', () => {
     const last = h.sent.at(-1);
     expect(last?.type).toBe('board-page');
     expect(last?.payload).toEqual({ page: Math.floor(((drawn as number) - 1) / 150) });
+  });
+
+  it('lifts the pin on a confirmed new game and sends page 0', () => {
+    const h = mountWithLink(bigGame());
+    h.clear();
+    // Pin page 2 of the undrawn game.
+    click(buttonWith(h.root, en.boardNextPage));
+    expect(h.sent.map((message) => message.payload).at(-1)).toEqual({ page: 1 });
+    h.clear();
+
+    // Confirm "Start new game": the toolbar button opens the dialog, its confirm starts the game.
+    click(buttonWith(h.root, en.newGame));
+    click(dialogConfirm(h.root, en.newGameConfirm, en.newGameConfirmYes));
+    // The pin lifts even though the settled latest stays `null`: page 0 goes with the new state.
+    const boardPages = h.sent.filter((message) => message.type === 'board-page');
+    expect(boardPages.at(-1)?.payload).toEqual({ page: 0 });
+    expect(h.sent.map((message) => message.type)).toContain('state-sync');
   });
 });
 

@@ -780,6 +780,9 @@ export function mountOperatorView(
     // lose the only copy of the settings if that save then fails (#95).
     const next = createGameState({ settings: gameState.settings, pool: gameState.pool });
     controller.reset();
+    // The state sync alone cannot lift the board page pin here: a new game over an undrawn one
+    // keeps the latest `null`, which the control reads as unchanged (#64 review). Lift it explicitly.
+    boardPage.newGame();
     commit(next, true);
   };
   newGameButton.addEventListener('click', () => newGameDialog.showModal());

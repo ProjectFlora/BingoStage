@@ -5,9 +5,10 @@
  * The window that owns the game owns the page. Without a pin, the board follows the latest drawn
  * number: a new draw returns it to that number's page. The Prev/Next buttons pin a page; the pin is
  * lifted when the latest settled number changes — a draw landing (its number becomes the latest),
- * an undo (#33), or a new game. Settings and display-mode changes keep it: during a spin the
- * in-flight draw does not count as latest, so the pin survives the spin and the board moves to the
- * new number's page when the number lands.
+ * an undo (#33) — and a new game lifts it through {@link BoardPageControl.newGame}: a new game over
+ * an undrawn one keeps the latest `null`, which a sync alone would read as unchanged. Settings and
+ * display-mode changes keep it: during a spin the in-flight draw does not count as latest, so the
+ * pin survives the spin and the board moves to the new number's page when the number lands.
  *
  * The control holds no DOM and sends nothing: the operator window sends the effective index to its
  * links, and the single-screen mode renders it into its renderer.
@@ -21,6 +22,13 @@ export interface BoardPageControl {
    * draw). The pin is lifted when it changes; it survives while it stays.
    */
   sync(pool: StoredPool, latest: number | null): void;
+  /**
+   * Lifts the pin for a new game: the game is replaced, so any pinned page goes and the board
+   * follows the new game's settled state — nothing drawn yet, page 0. `sync` cannot lift the pin
+   * for a new game that replaces an undrawn one (the settled latest stays `null`, which it reads as
+   * unchanged, and a settings change must keep the pin), so the confirmed new-game path calls this.
+   */
+  newGame(): void;
   /**
    * The effective absolute page index — the pin, or the page of the latest settled number — clamped
    * to the page range, or `null` when the pool is not paged (or nothing was synced yet).
@@ -52,6 +60,13 @@ export function createBoardPageControl(): BoardPageControl {
       const grid = pageGridFor(nextPool);
       count = countBoardPages(nextPool, grid);
       latestPage = latestBoardPage(nextPool, grid, nextLatest);
+    },
+    newGame() {
+      pin = null;
+      latest = null;
+      // Nothing is drawn in a new game: the board follows the absent latest, on page 0. The page
+      // count stays — a new game keeps the pool — and the next sync recomputes it either way.
+      latestPage = 0;
     },
     page() {
       if (pool === null || !needsBoardPaging(pool)) {

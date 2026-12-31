@@ -52,6 +52,27 @@ describe('boardPageControl', () => {
     expect(control.page()).toBe(0);
   });
 
+  it('lifts the pin on a new game even when nothing was drawn before it', () => {
+    const control = createBoardPageControl();
+    control.sync(bigPool, null);
+    control.step(1);
+    expect(control.page()).toBe(1);
+
+    // A new game over an undrawn one keeps the latest `null`, which a sync reads as unchanged (a
+    // settings change keeps the pin): the confirmed new-game path lifts it through newGame().
+    control.newGame();
+    expect(control.page()).toBe(0);
+
+    // It lifts the pin from a drawn game too, and the new game's sync keeps page 0.
+    control.sync(bigPool, 1_600);
+    control.step(1);
+    expect(control.page()).toBe(11);
+    control.newGame();
+    expect(control.page()).toBe(0);
+    control.sync(bigPool, null);
+    expect(control.page()).toBe(0);
+  });
+
   it('steps the pin from the effective page and clamps at both ends', () => {
     const control = createBoardPageControl();
     control.sync(bigPool, null);
