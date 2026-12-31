@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createGameState, recordDraw, setReachReserved } from '../core';
+import { createGameState, MAX_POOL_SIZE, recordDraw, setReachReserved } from '../core';
 import { en } from '../i18n/messages/en';
 import { ja } from '../i18n/messages/ja';
 import {
@@ -9,6 +9,7 @@ import {
   minSpinSeconds,
   nextEffectText,
   parseMinSpinSeconds,
+  parsePoolEdit,
 } from './operatorModel';
 
 describe('effectChoices', () => {
@@ -139,5 +140,74 @@ describe('minimum spin time', () => {
 
   it.each(['', ' ', '-1', 'abc', 'Infinity', 'NaN'])('rejects %j', (value) => {
     expect(parseMinSpinSeconds(value)).toBeNull();
+  });
+});
+
+describe('parsePoolEdit (#38)', () => {
+  it('reads a valid labeled edit', () => {
+    expect(parsePoolEdit('1', '75', true)).toEqual({
+      ok: true,
+      poolMin: 1,
+      poolMax: 75,
+      columnLabels: true,
+    });
+  });
+
+  it('reads a valid unlabeled edit, and trims the inputs', () => {
+    expect(parsePoolEdit(' 100 ', ' 200 ', false)).toEqual({
+      ok: true,
+      poolMin: 100,
+      poolMax: 200,
+      columnLabels: false,
+    });
+  });
+
+  it('accepts the engine limit as the largest pool', () => {
+    const result = parsePoolEdit('1', String(MAX_POOL_SIZE), false);
+    expect(result).toEqual({ ok: true, poolMin: 1, poolMax: MAX_POOL_SIZE, columnLabels: false });
+  });
+
+  it.each([
+    ['', '75'],
+    ['1', ''],
+    [' ', '75'],
+    ['abc', '75'],
+    ['1', 'xyz'],
+    ['0', '75'],
+    ['-5', '75'],
+    ['1.5', '75'],
+    ['1', '75.5'],
+    ['76', '75'],
+    ['75', '75'],
+  ])('rejects the inputs %j and %j as invalid', (min, max) => {
+    expect(parsePoolEdit(min, max, true)).toEqual({ ok: false, reason: 'invalid' });
+  });
+
+  it('rejects a pool above the engine limit', () => {
+    expect(parsePoolEdit('1', String(MAX_POOL_SIZE + 1), false)).toEqual({
+      ok: false,
+      reason: 'tooLarge',
+    });
+  });
+
+  it('rejects a labeled pool that does not split into equal columns', () => {
+    expect(parsePoolEdit('1', '77', true)).toEqual({ ok: false, reason: 'labels' });
+  });
+
+  it('accepts a pool that does not split into equal columns when the labels are off', () => {
+    expect(parsePoolEdit('1', '77', false)).toEqual({
+      ok: true,
+      poolMin: 1,
+      poolMax: 77,
+      columnLabels: false,
+    });
+  });
+
+  it('checks the limit before the labels', () => {
+    // One past the limit with the labels on: the size is the fault that shows first.
+    expect(parsePoolEdit('1', String(MAX_POOL_SIZE + 1), true)).toEqual({
+      ok: false,
+      reason: 'tooLarge',
+    });
   });
 });
