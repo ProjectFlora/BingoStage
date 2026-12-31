@@ -21,6 +21,9 @@
  *   and the stage flash end, after {@link SLOT_LAND_MS}, on a timer rather than `animationend`,
  *   which never fires in a hidden tab
  * - Reduced motion: still, empty reel frames; the plain number at once
+ * - With three or more reels the label badge sits on its own row below the reels (`slot--stacked`),
+ *   so a labeled landing of many reels still fits a square container; two reels keep the original
+ *   side-by-side look
  * - Sound: drum roll while spinning, one clack as each reel stops (a timed `stop` cue computed
  *   from the pool like the reels themselves), a chime once the result is visible. A result shown
  *   at once settles at once, and the host drops the clacks
@@ -172,13 +175,20 @@ export function createSlotEffect(deps: SlotEffectDeps = DEFAULT_DEPS): EffectDef
         return node;
       };
 
-      // Build everything now, but add it to the container only on start().
-      const baseClassName = reducedMotion ? 'slot slot--reduced' : 'slot';
+      // Build everything now, but add it to the container only on start(). The reels the pool
+      // gets are fixed for the whole game (see slotReelCount); from three reels up the badge
+      // moves to a row of its own below them (see the slot--stacked rule in slot.css).
+      const reelCount = slotReelCount(poolMax);
+      const baseClassName = [
+        'slot',
+        reducedMotion ? 'slot--reduced' : '',
+        reelCount > 2 ? 'slot--stacked' : '',
+      ]
+        .filter((name) => name !== '')
+        .join(' ');
       const root = element('div', baseClassName);
 
-      // The reels the pool gets, fixed for the whole game (see slotReelCount), and the CSS hook
-      // that keeps them inside the container at any count.
-      const reelCount = slotReelCount(poolMax);
+      // The CSS hook that keeps the reels inside the container at any count.
       root.style.setProperty('--slot-reel-count', String(reelCount));
 
       // The waiting state: one reel window per digit, one digit tall. Only the scrolling reels

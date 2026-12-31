@@ -222,6 +222,23 @@ describe('slotEffect', () => {
       expect(container.find('slot').styles.get('--slot-reel-count')).toBe('4');
     });
 
+    it('stacks the label badge below the reels from three reels up, two reels stay side by side', () => {
+      const standard = setup(false, 75);
+      standard.effect.start();
+      expect(standard.container.find('slot').className).not.toContain('slot--stacked');
+      standard.effect.dispose();
+
+      const three = setup(false, 999);
+      three.effect.start();
+      expect(three.container.find('slot').className).toContain('slot--stacked');
+      three.effect.dispose();
+
+      const four = setup(false, 9999);
+      four.effect.start();
+      expect(four.container.find('slot').className).toContain('slot--stacked');
+      four.effect.dispose();
+    });
+
     it('starts each reel a few cells ahead of the one before it', () => {
       const { container, effect } = setup(false, 999);
       effect.start();

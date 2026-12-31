@@ -21,6 +21,15 @@
   display: none;
 }
 
+/*
+ * Three reels or more: the reels keep the whole row and the label badge joins a row below them
+ * (the effect adds this class when it builds three or more reels). The stacked pair is at most
+ * 30cqmin of reels plus the 4cqmin gap plus the badge's line, well inside the container's height.
+ */
+.slot--stacked {
+  flex-direction: column;
+}
+
 /* The reel windows, one digit tall each. */
 .slot-reels {
   display: flex;
@@ -34,6 +43,11 @@
  * app has no border-box reset, so `width` is the content width) and the 2cqmin gaps inside the
  * 96cqi budget the root clips to. A digit at 24cqmin is at most about 15cqmin wide, inside the
  * shrunk width at any count the effect builds.
+ *
+ * The budget covers the reels alone: from three reels up the effect adds `slot--stacked` and the
+ * label badge moves to a row of its own below the reels, so the badge and the gap beside it never
+ * eat into the reels' width (a four-reel labeled landing in a square slot overflowed the stage
+ * while the badge shared the row). Two reels keep the original side-by-side look, which fits.
  */
 .slot-reel {
   width: min(

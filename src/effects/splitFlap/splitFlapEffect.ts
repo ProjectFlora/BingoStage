@@ -8,7 +8,9 @@
  *   {@link SPLITFLAP_MAX_DIGITS}: a pool up to 9,999 gets a tile for every digit, and because the
  *   count is fixed for the whole game it cannot hint at the drawn number. Without `poolMax` the
  *   effect falls back to the standard three tiles. Numbers that need more digits than the tiles
- *   show, or labels of more than one character, land on the plain display at once
+ *   show, or labels of more than one character, or a single glyph too wide for any tile (full
+ *   width and CJK characters, emoji — see {@link labelFitsTile}), land on the plain display at
+ *   once instead of a wrong, partial, or clipped result
  * - Suspense: one injected tick timer (like the Slot's) advances each tile's glyph, so the
  *   loop runs indefinitely and the effect always knows what every tile shows. The digit tiles
  *   cycle 0–9, each starting a few glyphs ahead of the one before it, and the label tile cycles
@@ -83,6 +85,44 @@ export const SPLITFLAP_MAX_DIGITS = 4;
 const STANDARD_TILES = 3;
 /** The tile class name of a digit place, from the ones place up. */
 const PLACE_CLASSES = ['ones', 'tens', 'hundreds', 'thousands'];
+
+/**
+ * Code point ranges of glyphs that are a full em wide or wider at the tile's `22cqmin` font
+ * (East Asian Wide and Fullwidth forms, plus the emoji blocks): about `22cqmin` across, wider
+ * than the widest tile (`20cqmin` at three tiles) at every tile count, so no tile can show one
+ * without clipping. The ranges are deliberately generous: a glyph the table calls wide but a
+ * font happens to draw narrow only loses the tiles' look, never correctness.
+ */
+const WIDE_GLYPH_RANGES: readonly (readonly [number, number])[] = [
+  [0x1100, 0x115f], // Hangul Jamo (initial consonants)
+  [0x2e80, 0x33ff], // CJK radicals, Kangxi, CJK symbols, Hiragana, Katakana, Bopomofo, ...
+  [0x3400, 0x4dbf], // CJK Unified Ideographs Extension A
+  [0x4e00, 0x9fff], // CJK Unified Ideographs
+  [0xa960, 0xa97f], // Hangul Jamo Extended-A
+  [0xac00, 0xd7a3], // Hangul Syllables
+  [0xf900, 0xfaff], // CJK Compatibility Ideographs
+  [0xfe10, 0xfe19], // Vertical forms
+  [0xfe30, 0xfe6b], // CJK Compatibility Forms, small form variants
+  [0xff00, 0xff60], // Fullwidth forms
+  [0xffe0, 0xffe6], // Fullwidth signs
+  [0x1f300, 0x1f9ff], // Misc symbols, pictographs, emoticons, transport, supplemental symbols
+  [0x20000, 0x2fffd], // CJK Unified Ideographs Extension B and beyond
+];
+
+/**
+ * Whether a single-character label can show on a tile: glyphs a full em wide (full-width and
+ * CJK characters, emoji) are wider than the widest tile at the `22cqmin` glyph font at every
+ * tile count, so they land on the plain display, which sizes its badge from the label's length
+ * instead of clipping. Narrow labels — the `B I N G O` column labels and the other narrow
+ * scripts — keep the tiles at every count.
+ */
+export function labelFitsTile(label: string): boolean {
+  const codePoint = label.codePointAt(0);
+  if (codePoint === undefined) {
+    return true;
+  }
+  return !WIDE_GLYPH_RANGES.some(([from, to]) => codePoint >= from && codePoint <= to);
+}
 
 /**
  * How long tile `index` (0: the label tile, then the digit tiles left to right) takes between two
@@ -399,14 +439,15 @@ export function createSplitFlapEffect(deps: SplitFlapEffectDeps = DEFAULT_DEPS):
           // The frame stops announcing "Drawing…"; the mirror, active and empty, takes over.
           frame.setAttribute('aria-hidden', 'true');
 
-          // A number with more digits than the display has, and a label of more than one
-          // character, cannot fit the tiles: the plain display shows label and number together,
-          // at once, rather than a partial or clipped result.
+          // A number with more digits than the display has, and a label the tiles cannot show —
+          // more than one character, or a single glyph too wide for any tile (see
+          // {@link labelFitsTile}) — cannot fit the tiles: the plain display shows label and
+          // number together, at once, rather than a partial or clipped result.
           const tileable =
             Number.isInteger(result.number) &&
             result.number >= 0 &&
             String(result.number).length <= tileCount - 1 &&
-            (result.label === null || result.label.length <= 1);
+            (result.label === null || (result.label.length <= 1 && labelFitsTile(result.label)));
           if (!tileable) {
             // The tiles cannot show this result: the plain display shows it exactly, at once.
             frame.hidden = true;

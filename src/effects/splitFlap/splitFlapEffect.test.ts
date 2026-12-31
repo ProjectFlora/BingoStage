@@ -5,6 +5,7 @@ import { en } from '../../i18n/messages/en';
 import { resolveEffectSounds, type EffectInstance, type EffectResult } from '../types';
 import {
   createSplitFlapEffect,
+  labelFitsTile,
   lastTileSettleMs,
   settleFlipTimesMs,
   settleMs,
@@ -227,6 +228,17 @@ describe('splitFlapEffect', () => {
       expect(splitFlapTileCount(-1)).toBe(3);
     });
 
+    it('tells which single glyphs fit a tile: narrow labels yes, full-width glyphs no', () => {
+      // The B I N G O column labels and the other narrow scripts keep the tiles...
+      for (const label of ['B', 'I', 'N', 'G', 'O', '7', 'a', 'Z', 'Б', 'ｱ']) {
+        expect(labelFitsTile(label)).toBe(true);
+      }
+      // ...while a glyph a full em wide at the tile font is wider than any tile at any count.
+      for (const label of ['漢', 'い', 'Ｂ', '한', '\u{1F600}', '\u{20000}']) {
+        expect(labelFitsTile(label)).toBe(false);
+      }
+    });
+
     it('keeps the standard timings and stretches the schedule with more tiles', () => {
       // The standard display keeps its original settle and glow timings...
       expect(SPLITFLAP_LAST_TILE_SETTLE_MS).toBe(lastTileSettleMs(3));
@@ -313,6 +325,23 @@ describe('splitFlapEffect', () => {
       expect(container.find('split-flap-frame').hidden).toBe(true);
       expect(container.find('split-flap-plain').hidden).toBe(false);
       expect(container.find('split-flap-plain-number').textContent).toBe('1000');
+    });
+
+    it('shows a full-width label on the plain display instead of clipping it in a tile', async () => {
+      const { timers, container, effect } = setup(false, 9999);
+      effect.start();
+      // A single CJK glyph is a full em wide at the tile font: wider than the narrowed tiles of
+      // a four-digit pool, so the plain display shows it instead of a clipped tile.
+      const state = stop(effect, { number: 4821, label: '漢', reason: 'normal' });
+      await flush();
+      expect(state.settled).toBe(true);
+      expect(timers.pending).toBe(0);
+      expect(container.find('split-flap-frame').hidden).toBe(true);
+      expect(container.find('split-flap-plain').hidden).toBe(false);
+      expect(container.find('split-flap-plain-label').textContent).toBe('漢');
+      expect(container.find('split-flap-plain-label').hidden).toBe(false);
+      expect(container.find('split-flap-plain-number').textContent).toBe('4821');
+      expect(container.find('split-flap-mirror').textContent).toBe('漢 4821');
     });
 
     it('builds empty tiles per pool digit under reduced motion', () => {

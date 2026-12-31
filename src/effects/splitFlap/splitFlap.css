@@ -41,19 +41,36 @@
  * width shrinks from the standard 20cqmin so five tiles (four digits plus the label) still fit a
  * square container, and the standard three tiles keep the original size. The frame's padding and
  * border (7.2cqmin together) and the 2cqmin gaps stay out of the 92cqi budget the glow's
- * inset leaves. A glyph at 22cqmin is at most about 14cqmin wide, inside the shrunk width at any
- * count the effect builds.
+ * inset leaves.
+ *
+ * The glyph font follows the tile width: at the standard three tiles (and at four) the 22cqmin
+ * font stays, because a narrow glyph then fits the tile with room to spare; from five tiles up,
+ * in a square container, the narrowed tile would clip even a column label such as `G` (about
+ * 0.78em wide), so the font shrinks with the tile (the 1.2 factor keeps a 0.83em glyph inside
+ * the tile). A glyph a full em wide — full-width and CJK characters, emoji — cannot fit any
+ * tile at any count, so the effect sends those labels to the plain display instead (see
+ * labelFitsTile in splitFlapEffect.ts) rather than clipping them here.
  */
-.split-flap-tile {
+.split-flap-frame {
   position: relative;
   display: flex;
-  width: min(
+  gap: 2cqmin;
+  padding: 3cqmin;
+  border: 0.6cqmin solid var(--muted, #a9b0bc);
+  border-radius: 2cqmin;
+  background: var(--panel, #161a23);
+  --splitflap-tile-width: min(
     20cqmin,
     calc(
       (92cqi - (var(--splitflap-tile-count, 3) - 1) * 2cqmin - 7.2cqmin) /
         var(--splitflap-tile-count, 3)
     )
   );
+}
+.split-flap-tile {
+  position: relative;
+  display: flex;
+  width: var(--splitflap-tile-width);
   height: 28cqmin;
   align-items: center;
   justify-content: center;
@@ -77,10 +94,12 @@
 
 /*
  * The glyph never moves: it stays sharp and readable at any projector resolution while the leaf
- * sweeps over the top half.
+ * sweeps over the top half. The font follows the tile width (see the tile comment): the standard
+ * 22cqmin at three and four tiles, shrunk with the tile from five up so a column label still
+ * fits the narrowed tile.
  */
 .split-flap-glyph {
-  font-size: 22cqmin;
+  font-size: min(22cqmin, calc(var(--splitflap-tile-width) * 1.2));
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1;
