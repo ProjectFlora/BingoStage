@@ -581,6 +581,15 @@ describe('mountSingleView scrolling recap (#117)', () => {
     expect(byClass(root, 'single-toolbar-select')?.disabled).toBe(true);
   });
 
+  it('gives the order and speed controls an accessible name', () => {
+    const { root } = setup(game([7, 42]));
+    // The toolbar shows no visible field labels, so the select and the slider carry their name.
+    expect(byClass(root, 'single-toolbar-select')?.attributes.get('aria-label')).toBe(
+      en.recapOrder,
+    );
+    expect(byClass(root, 'single-toolbar-speed')?.attributes.get('aria-label')).toBe(en.recapSpeed);
+  });
+
   it('ends the recap when a draw starts', () => {
     const { root } = setup(game([7, 42]));
     click(buttonWith(root, en.recapStart));

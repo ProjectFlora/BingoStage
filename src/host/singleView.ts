@@ -219,6 +219,8 @@ export function mountSingleView(
   recapToggleButton.className = 'single-toolbar-button';
   const recapOrderSelect = document.createElement('select');
   recapOrderSelect.className = 'single-toolbar-select';
+  // The toolbar has no visible field labels: the controls carry their accessible name.
+  recapOrderSelect.setAttribute('aria-label', messages.recapOrder);
   for (const [value, text] of [
     ['draw', messages.recapOrderDraw],
     ['ascending', messages.recapOrderAscending],
@@ -242,6 +244,7 @@ export function mountSingleView(
   const recapSpeedInput = document.createElement('input');
   recapSpeedInput.type = 'range';
   recapSpeedInput.className = 'single-toolbar-speed';
+  recapSpeedInput.setAttribute('aria-label', messages.recapSpeed);
   recapSpeedInput.min = '0.5';
   recapSpeedInput.max = '3';
   recapSpeedInput.step = '0.25';
