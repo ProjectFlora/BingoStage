@@ -8,7 +8,7 @@
  * This keeps the logic reusable by a future participant `card` app and testable without a browser.
  */
 
-export { BINGO_MAX_NUMBER, BINGO_MIN_NUMBER } from './constants';
+export { BINGO_COLUMN_LABELS, BINGO_MAX_NUMBER, BINGO_MIN_NUMBER } from './constants';
 export {
   createCryptoRandomSource,
   randomIntBelow,
@@ -25,6 +25,7 @@ export {
   validatePoolConfig,
 } from './drawEngine';
 export {
+  changePool,
   createGameState,
   type CreateGameStateOptions,
   DEFAULT_SETTINGS,
@@ -41,6 +42,7 @@ export {
   type MilestoneInterval,
   parseGameSettings,
   parseGameState,
+  poolFromSettings,
   recordDraw,
   remainingCount,
   remainingNumbers,

@@ -10,12 +10,8 @@
  * only records them.
  */
 
-import {
-  DEFAULT_POOL_CONFIG,
-  labelForNumber,
-  type PoolConfig,
-  validatePoolConfig,
-} from './drawEngine';
+import { BINGO_COLUMN_LABELS, BINGO_MAX_NUMBER, BINGO_MIN_NUMBER } from './constants';
+import { labelForNumber, MAX_POOL_SIZE, type PoolConfig, validatePoolConfig } from './drawEngine';
 
 /** The id of a draw effect, such as `'simple'`. */
 export type EffectId = string;
@@ -56,6 +52,15 @@ export interface GameSettings {
   /** Sound volume, from 0 to 1. */
   readonly volume: number;
   readonly muted: boolean;
+  /**
+   * The smallest number of the pool a new game draws from (#38). The game's own pool is fixed at
+   * its creation; these fields configure the pool of the games to come.
+   */
+  readonly poolMin: number;
+  /** The largest number of the pool a new game draws from (#38). */
+  readonly poolMax: number;
+  /** Whether a new game's pool shows the `B I N G O` column labels (#38). */
+  readonly columnLabels: boolean;
 }
 
 /** The default effect: the reference effect. */
@@ -72,6 +77,10 @@ export const DEFAULT_SETTINGS: GameSettings = Object.freeze({
   minSpinMs: 2000,
   volume: 1,
   muted: false,
+  // The standard 75-ball bingo pool is the default (#38).
+  poolMin: BINGO_MIN_NUMBER,
+  poolMax: BINGO_MAX_NUMBER,
+  columnLabels: true,
 });
 
 /** The pool of the game, in the form stored in the state. */
@@ -112,7 +121,10 @@ export interface GameState {
 export interface CreateGameStateOptions {
   /** Settings that replace the defaults. */
   readonly settings?: Partial<GameSettings>;
-  /** The pool to draw from. Defaults to {@link DEFAULT_POOL_CONFIG}. */
+  /**
+   * The pool to draw from. Defaults to the pool of the settings (#38): the settings' range and
+   * label choice, or the standard bingo pool for settings without them.
+   */
   readonly pool?: PoolConfig;
 }
 
@@ -168,6 +180,36 @@ function checkSettings(value: unknown): GameSettings {
   if (typeof muted !== 'boolean') {
     throw new RangeError(`muted must be a boolean, got ${String(muted)}`);
   }
+  // The pool fields (#38) are additive: settings saved before them load with the defaults.
+  const poolMin = value.poolMin === undefined ? DEFAULT_SETTINGS.poolMin : value.poolMin;
+  const poolMax = value.poolMax === undefined ? DEFAULT_SETTINGS.poolMax : value.poolMax;
+  const columnLabels =
+    value.columnLabels === undefined ? DEFAULT_SETTINGS.columnLabels : value.columnLabels;
+  if (
+    typeof poolMin !== 'number' ||
+    !Number.isSafeInteger(poolMin) ||
+    typeof poolMax !== 'number' ||
+    !Number.isSafeInteger(poolMax)
+  ) {
+    throw new RangeError(
+      `poolMin and poolMax must be integers, got ${String(poolMin)} and ${String(poolMax)}`,
+    );
+  }
+  if (typeof columnLabels !== 'boolean') {
+    throw new RangeError(`columnLabels must be a boolean, got ${String(columnLabels)}`);
+  }
+  if (poolMin > poolMax) {
+    throw new RangeError(`poolMin must not exceed poolMax, got ${poolMin} > ${poolMax}`);
+  }
+  const poolSize = poolMax - poolMin + 1;
+  if (poolSize > MAX_POOL_SIZE) {
+    throw new RangeError(`the pool must hold at most ${MAX_POOL_SIZE} numbers, got ${poolSize}`);
+  }
+  if (columnLabels && poolSize % BINGO_COLUMN_LABELS.length !== 0) {
+    throw new RangeError(
+      `with column labels on, the pool size (${poolSize}) must be divisible by ${BINGO_COLUMN_LABELS.length}`,
+    );
+  }
   return {
     effectMode,
     fixedEffect: checkEffectId('fixedEffect', value.fixedEffect),
@@ -178,6 +220,9 @@ function checkSettings(value: unknown): GameSettings {
     minSpinMs,
     volume,
     muted,
+    poolMin,
+    poolMax,
+    columnLabels,
   };
 }
 
@@ -263,16 +308,35 @@ function checkDraw(
 }
 
 /**
+ * The pool a game draws from with these settings (#38): the configured range, with the `B I N G O`
+ * column labels when they are on. The result is a valid {@link PoolConfig} when the settings are
+ * valid, which `checkSettings` guarantees.
+ */
+export function poolFromSettings(
+  settings: Pick<GameSettings, 'poolMin' | 'poolMax' | 'columnLabels'>,
+): PoolConfig {
+  return {
+    min: settings.poolMin,
+    max: settings.poolMax,
+    labels: settings.columnLabels ? BINGO_COLUMN_LABELS : null,
+  };
+}
+
+/**
  * Creates the state of a new game: no draws, no reach reservation, and the effect view.
+ *
+ * The pool comes from `options.pool` when given, and from the settings' pool fields otherwise
+ * (#38).
  *
  * @throws {RangeError} If the settings or the pool are invalid.
  */
 export function createGameState(options: CreateGameStateOptions = {}): GameState {
+  const settings = checkSettings({ ...DEFAULT_SETTINGS, ...options.settings });
   return {
-    pool: checkPool(options.pool ?? DEFAULT_POOL_CONFIG),
+    pool: checkPool(options.pool ?? poolFromSettings(settings)),
     history: [],
     reachReserved: false,
-    settings: checkSettings({ ...DEFAULT_SETTINGS, ...options.settings }),
+    settings,
     displayMode: 'effect',
   };
 }
@@ -336,6 +400,21 @@ export function setReachReserved(state: GameState, reserved: boolean): GameState
  */
 export function updateSettings(state: GameState, changes: Partial<GameSettings>): GameState {
   return { ...state, settings: checkSettings({ ...state.settings, ...changes }) };
+}
+
+/**
+ * Changes the pool of a game that has drawn nothing yet (#38).
+ *
+ * The pool is fixed once a number has been drawn: the history and the draw engine are built from
+ * it, so changing it mid-game would invalidate both. Start a new game for a new range.
+ *
+ * @throws {RangeError} If the game has draws, or the pool is invalid.
+ */
+export function changePool(state: GameState, pool: PoolConfig): GameState {
+  if (state.history.length > 0) {
+    throw new RangeError('the pool cannot change after the first draw');
+  }
+  return { ...state, pool: checkPool(pool) };
 }
 
 /**
