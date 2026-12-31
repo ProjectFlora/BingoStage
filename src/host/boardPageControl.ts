@@ -8,7 +8,10 @@
  * an undo (#33) — and a new game lifts it through {@link BoardPageControl.newGame}: a new game over
  * an undrawn one keeps the latest `null`, which a sync alone would read as unchanged. Settings and
  * display-mode changes keep it: during a spin the in-flight draw does not count as latest, so the
- * pin survives the spin and the board moves to the new number's page when the number lands.
+ * pin survives the spin and the board moves to the new number's page when the number lands. The
+ * operator ↔ single-screen handoff carries the control through, so the pin survives the switch too:
+ * the same window keeps the same game, and the board must not change page without a draw or a new
+ * game.
  *
  * The control holds no DOM and sends nothing: the operator window sends the effective index to its
  * links, and the single-screen mode renders it into its renderer.

@@ -35,7 +35,7 @@ import {
 } from '../core';
 import { EFFECTS } from '../effects';
 import type { Messages } from '../i18n';
-import { createBoardPageControl } from './boardPageControl';
+import { createBoardPageControl, type BoardPageControl } from './boardPageControl';
 import type { DrawController } from './drawController';
 import { bindDrawToLink, createDrawSender } from './drawLink';
 import { type ConnectionStatus, createOperatorLink, type OperatorLink } from './operatorLink';
@@ -236,6 +236,11 @@ export interface OperatorViewOptions {
    * state change.
    */
   readonly saveFailed?: boolean;
+  /**
+   * The board page control to continue with, when the caller has one, such as the one handed over
+   * by the single-screen mode; a fresh control otherwise (#64).
+   */
+  readonly boardPage?: BoardPageControl | undefined;
 }
 
 /**
@@ -283,7 +288,8 @@ export function mountOperatorView(
 
   // The board page of a paged pool (#64): this window owns it and sends the effective index with
   // every state sync and after a `hello`, so the preview and a reloaded projection window show it.
-  const boardPage = createBoardPageControl();
+  // A handover from the single-screen mode brings its control, so the pin survives the switch.
+  const boardPage = options.boardPage ?? createBoardPageControl();
   /** Tracks the settled latest of the state: lifts the pin when a draw lands, an undo, or a new game changes it. */
   const syncBoardPage = () => {
     // A running round's draw is not settled yet: its number does not count as latest until the
@@ -866,7 +872,8 @@ export function mountOperatorView(
     document.removeEventListener('mousedown', onMouseDown);
     root.classList.remove('operator');
     root.replaceChildren();
-    mountSingleView(root, messages, services, gameState);
+    // The page control carries over with the game, so a pinned page survives the switch (#64).
+    mountSingleView(root, messages, services, gameState, { boardPage });
   });
 
   applySoundSettings(services.sound, gameState.settings);

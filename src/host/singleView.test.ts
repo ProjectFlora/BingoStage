@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGameState, type GameSettings, type GameState, setDisplayMode } from '../core';
 import { en } from '../i18n/messages/en';
 import { boardColorProperties } from './boardColors';
+import { createBoardPageControl, type BoardPageControl } from './boardPageControl';
 import type { SessionServices } from './session';
 import { mountSingleView } from './singleView';
 
@@ -144,7 +145,10 @@ interface Harness {
   clickBackButton(): void;
 }
 
-function setup(state?: GameState, options: { saveOk?: boolean } = {}): Harness {
+function setup(
+  state?: GameState,
+  options: { saveOk?: boolean; boardPage?: BoardPageControl } = {},
+): Harness {
   vi.stubGlobal('document', {
     title: '',
     activeElement: null,
@@ -210,7 +214,9 @@ function setup(state?: GameState, options: { saveOk?: boolean } = {}): Harness {
   };
 
   const root = new FakeElement('div');
-  mountSingleView(root as unknown as HTMLElement, en, services, state);
+  mountSingleView(root as unknown as HTMLElement, en, services, state, {
+    boardPage: options.boardPage,
+  });
 
   const displayButton = (): FakeElement | undefined =>
     [...root.walk()].find(
@@ -367,6 +373,30 @@ describe('mountSingleView board page buttons (#64)', () => {
     button(root, en.boardPrevPage).dispatch('click', {});
     // Clamped at the first page.
     expect(indicator(root)?.textContent).toBe(en.boardPageIndicator(1, 14));
+  });
+
+  /** A page control pinned one page past the first, as the operator window hands one over. */
+  const pinnedControl = (): BoardPageControl => {
+    const control = createBoardPageControl();
+    control.sync(bigBoard.pool, null);
+    control.step(1);
+    return control;
+  };
+
+  it('shows the handed-over pinned page on mount', () => {
+    const { root } = setup(bigBoard, { boardPage: pinnedControl() });
+    expect(indicator(root)?.textContent).toBe(en.boardPageIndicator(2, 14));
+  });
+
+  it('hands the pinned board page to the operator screen on the mode switch', () => {
+    const { root, clickBackButton } = setup(bigBoard);
+    button(root, en.boardNextPage).dispatch('click', {});
+    clickBackButton();
+
+    expect(mountOperatorView).toHaveBeenCalledOnce();
+    const options = mountOperatorView.mock.calls[0]?.[3] as
+      { boardPage?: BoardPageControl } | undefined;
+    expect(options?.boardPage?.page()).toBe(1);
   });
 });
 

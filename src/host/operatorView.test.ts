@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGameState, recordDraw, setDisplayMode, type GameState } from '../core';
 import { en } from '../i18n/messages/en';
+import { createBoardPageControl, type BoardPageControl } from './boardPageControl';
 import { createOperatorLink, type OperatorLink, type ProjectionWindowHandle } from './operatorLink';
 import {
   bindProjectionHidden,
@@ -11,6 +12,11 @@ import {
 import { createMessage } from './protocol';
 import type { SessionServices } from './session';
 import type { MessageEventLike } from './windowMessaging';
+
+// The single-screen view is mocked for the handoff tests (#64): its real mount needs the
+// single-view harness, and the tests only check what the operator screen hands over.
+const { mountSingleView } = vi.hoisted(() => ({ mountSingleView: vi.fn() }));
+vi.mock('./singleView', () => ({ mountSingleView }));
 
 class FakeWindow implements ProjectionWindowHandle {
   closed = false;
@@ -360,7 +366,10 @@ describe('board page ownership (#64)', () => {
    * The view over a projection link whose window records what it is sent, as the tests in
    * `operatorLink.test.ts` drive a link, so the test can read the page messages.
    */
-  function mountWithLink(state: GameState): {
+  function mountWithLink(
+    state: GameState,
+    options: OperatorViewOptions = {},
+  ): {
     root: FakeElement;
     sent: Sent[];
     receive: (data: unknown) => void;
@@ -392,7 +401,7 @@ describe('board page ownership (#64)', () => {
       clearInterval: () => {},
     });
     link.open();
-    const root = mountOperator({ state, existingLink: link });
+    const root = mountOperator({ state, existingLink: link, ...options });
     return {
       root,
       sent,
@@ -485,6 +494,31 @@ describe('board page ownership (#64)', () => {
     const boardPages = h.sent.filter((message) => message.type === 'board-page');
     expect(boardPages.at(-1)?.payload).toEqual({ page: 0 });
     expect(h.sent.map((message) => message.type)).toContain('state-sync');
+  });
+
+  /** A page control pinned one page past the first, as the single-screen mode hands one over. */
+  const pinnedControl = (): BoardPageControl => {
+    const control = createBoardPageControl();
+    control.sync(bigGame().pool, null);
+    control.step(1);
+    return control;
+  };
+
+  it('sends the handed-over pinned page to the projection window on mount', () => {
+    const h = mountWithLink(bigGame(), { boardPage: pinnedControl() });
+    // The handed-over link got the pinned page with its state sync on mount.
+    expect(h.sent.map((message) => message.type)).toEqual(['board-page', 'state-sync']);
+    expect(h.sent[0]?.payload).toEqual({ page: 1 });
+  });
+
+  it('hands the pinned board page to the single-screen mode', () => {
+    const h = mountWithLink(bigGame());
+    click(buttonWith(h.root, en.boardNextPage));
+    click(buttonWith(h.root, en.operatorSingleScreen));
+    expect(mountSingleView).toHaveBeenCalledOnce();
+    const options = mountSingleView.mock.calls[0]?.[4] as
+      { boardPage?: BoardPageControl } | undefined;
+    expect(options?.boardPage?.page()).toBe(1);
   });
 });
 

@@ -23,7 +23,7 @@ import {
 } from '../core';
 import type { Messages } from '../i18n';
 import { boardColorProperties } from './boardColors';
-import { createBoardPageControl } from './boardPageControl';
+import { createBoardPageControl, type BoardPageControl } from './boardPageControl';
 import { toggleFullscreen } from './fullscreen';
 import { createProjectionWindowLink, mountOperatorView } from './operatorView';
 import { createWindowEffectStage } from './effectStage';
@@ -43,11 +43,21 @@ import { createAutoHide } from './toolbarAutoHide';
 /** How long the toolbar stays visible without input, in milliseconds. */
 export const TOOLBAR_HIDE_DELAY_MS = 3000;
 
+/** The options of {@link mountSingleView} beyond the window services. */
+export interface SingleViewOptions {
+  /**
+   * The board page control to continue with, when the caller has one, such as the one handed over
+   * by the operator window; a fresh control otherwise (#64).
+   */
+  readonly boardPage?: BoardPageControl | undefined;
+}
+
 export function mountSingleView(
   root: HTMLElement,
   messages: Messages,
   services: SessionServices,
   state?: GameState,
+  options: SingleViewOptions = {},
 ): void {
   document.title = messages.singleWindowTitle;
   root.classList.add('projection', 'single');
@@ -76,8 +86,9 @@ export function mountSingleView(
   const syncState = () => renderer.render({ type: 'state-sync', payload: { state: gameState } });
 
   // The board page of a paged pool (#64): this window owns it and renders it into the renderer
-  // directly — it owns the renderer, so there is no messaging.
-  const boardPage = createBoardPageControl();
+  // directly — it owns the renderer, so there is no messaging. A handover from the operator window
+  // brings its control, so the pin survives the switch.
+  const boardPage = options.boardPage ?? createBoardPageControl();
   /** Tracks the settled latest of the state: lifts the pin when a draw lands, an undo, or a new game changes it. */
   const syncBoardPage = () => {
     // A running round's draw is not settled yet: its number does not count as latest until the
@@ -148,9 +159,11 @@ export function mountSingleView(
     },
   });
   applySoundSettings(services.sound, gameState.settings);
-  // The page control starts from this window's settled state (#64); the renderer shows the page
-  // of the latest draw until a pin or a button steps it.
+  // The page control starts from this window's settled state (#64), or continues a handed-over
+  // one: render its page before the state, so a pinned page survives the mode switch and the
+  // renderer shows the page of the latest draw until a pin or a button steps it.
   syncBoardPage();
+  renderBoardPage();
   syncState();
   updateStatus();
 
@@ -359,6 +372,8 @@ export function mountSingleView(
       state: gameState,
       existingLink: link,
       saveFailed,
+      // The page control carries over with the game, so a pinned page survives the switch (#64).
+      boardPage,
     });
   };
   backButton.addEventListener('click', backToTwoScreens);
