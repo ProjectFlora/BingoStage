@@ -1,24 +1,32 @@
 /**
- * The Slot effect: two digit reels scroll during the suspense, then decelerate to a stop one
- * after the other (both start decelerating together; the tens reel's shorter deceleration stops
- * first and the ones reel's longer one stops later), the label badge pops in, and the stage
- * flashes briefly. See `docs/effects.md` for the effect interface.
+ * The Slot effect: digit reels scroll during the suspense, then decelerate to a stop one after
+ * the other (all reels start decelerating together and land a stagger later, the ones reel
+ * last), the label badge pops in, and the stage flashes briefly. See `docs/effects.md` for the
+ * effect interface.
  *
+ * - The reel count is the digit count of the pool's largest number (`context.poolMax`), capped at
+ *   {@link SLOT_MAX_DIGITS}: a pool up to 9,999 gets a reel for every digit, and because the
+ *   count is fixed for the whole game it cannot hint at the drawn number. Without `poolMax` the
+ *   effect falls back to the standard two reels. A number that needs more digits than the reels
+ *   show lands on a plain number display at once instead of a wrong or partial number
  * - Suspense: each reel scrolls one digit cell per tick, wrapped by the periodic strip, so it can
- *   run indefinitely. The drum roll loops through the host's `loop` cue
+ *   run indefinitely, each starting a few cells ahead of the one before it so the reels do not
+ *   scroll in lockstep. The drum roll loops through the host's `loop` cue
  * - Stop: the effect knows each reel's exact offset, so it freezes the scroll there and lets a
  *   CSS `transform` transition decelerate into the target digit: seamless start, exact landing.
  *   Each reel's easing starts at exactly the suspense spin speed and only decreases from there,
- *   so pressing Stop never speeds the reels up (see {@link landingEaseX1}). The stop settles
- *   when the badge pop and the stage flash end, after {@link SLOT_LAND_MS}, on a timer rather
- *   than `animationend`, which never fires in a hidden tab
- * - Numbers above 99 cannot fit two reels, so they land on a plain number display at once instead
- *   of a wrong or partial number
- * - Reduced motion: two still, empty reel frames; the plain number at once
- * - Sound: drum roll while spinning, one clack as each reel stops (timed `stop` cue), a chime once
- *   the result is visible. A result shown at once settles at once, and the host drops the clacks
+ *   so pressing Stop never speeds the reels up (see {@link landingEaseX1}). Two reels keep the
+ *   original tens-then-ones landings; more reels spread evenly between {@link SLOT_FIRST_LAND_MS}
+ *   and {@link SLOT_ONES_LAND_MS}, the ones reel always last. The stop settles when the badge pop
+ *   and the stage flash end, after {@link SLOT_LAND_MS}, on a timer rather than `animationend`,
+ *   which never fires in a hidden tab
+ * - Reduced motion: still, empty reel frames; the plain number at once
+ * - Sound: drum roll while spinning, one clack as each reel stops (a timed `stop` cue computed
+ *   from the pool like the reels themselves), a chime once the result is visible. A result shown
+ *   at once settles at once, and the host drops the clacks
  */
 import './slot.css';
+import { digitCountOf } from '../poolDigits';
 import type { EffectDefinition, EffectResult } from '../types';
 
 /**
@@ -26,13 +34,26 @@ import type { EffectDefinition, EffectResult } from '../types';
  * lands after {@link SLOT_ONES_LAND_MS}, and the stage flash that follows it ends 300 ms later.
  */
 export const SLOT_LAND_MS = 1500;
-/** How long the tens reel's deceleration takes, in milliseconds. */
+/** How long the left reel's deceleration takes in the standard two-reel case, in milliseconds. */
 export const SLOT_TENS_LAND_MS = 1000;
 /**
- * How long the ones reel's deceleration takes, in milliseconds. Both reels start decelerating
- * together, so the longer ones deceleration is what makes the ones reel stop after the tens reel.
+ * How long the ones reel's deceleration takes, in milliseconds. All reels start decelerating
+ * together, so the longest deceleration is what makes the ones reel stop after the others.
  */
 export const SLOT_ONES_LAND_MS = 1200;
+/**
+ * The earliest reel landing a pool of more than two digits uses, in milliseconds. The landing
+ * easing is `cubic-bezier(x1, 1, 1, 1)` with `x1 = TICK × travel / duration` (see
+ * {@link landingEaseX1}), and a landing can travel up to 19 cells: below 800 ms `x1` would leave
+ * the range [0, 1] the CSS allows, so more reels spread their landings between this and
+ * {@link SLOT_ONES_LAND_MS}.
+ */
+export const SLOT_FIRST_LAND_MS = 800;
+/**
+ * The most digits the reels show. A pool whose largest number needs more digits gets the plain
+ * display instead of a partial number (see {@link slotReelCount}).
+ */
+export const SLOT_MAX_DIGITS = 4;
 /** How long the suspense scroll waits between two digit steps, in milliseconds. */
 export const SLOT_TICK_MS = 40;
 /** The digits of one reel strip: `0` to `9` repeated this many times, so the wrap is seamless. */
@@ -85,6 +106,43 @@ function landingOffset(offset: number, digit: number): number {
   return offset + forward + LANDING_MIN_TRAVEL;
 }
 
+/** The reel class name of a digit place, from the ones place up. */
+const PLACE_CLASSES = ['ones', 'tens', 'hundreds', 'thousands'];
+
+/**
+ * The number of reels the effect builds for a pool: the digits of the pool's largest number,
+ * capped at {@link SLOT_MAX_DIGITS}, and the standard two when the host gave no usable
+ * `poolMax`. Fixed for the whole game — the drawn number never changes it, so the reel count
+ * cannot hint at the drawn number.
+ */
+export function slotReelCount(poolMax: number | undefined): number {
+  return Math.min(digitCountOf(poolMax), SLOT_MAX_DIGITS);
+}
+
+/**
+ * The landing times of `count` reels, in milliseconds from the stop request, left reel first:
+ * two reels keep the original tens-then-ones landings, a single reel lands like the ones reel,
+ * and more reels spread evenly between {@link SLOT_FIRST_LAND_MS} and {@link SLOT_ONES_LAND_MS},
+ * the ones reel always last.
+ */
+export function reelLandMs(count: number): readonly number[] {
+  if (count <= 1) {
+    return [SLOT_ONES_LAND_MS];
+  }
+  if (count === 2) {
+    return [SLOT_TENS_LAND_MS, SLOT_ONES_LAND_MS];
+  }
+  const times: number[] = [];
+  for (let index = 0; index < count; index += 1) {
+    times.push(
+      Math.round(
+        SLOT_FIRST_LAND_MS + ((SLOT_ONES_LAND_MS - SLOT_FIRST_LAND_MS) * index) / (count - 1),
+      ),
+    );
+  }
+  return times;
+}
+
 /** The transform that puts the cell at `offset` into the reel window. */
 function cellTransform(offset: number): string {
   return `translateY(-${(offset * 100) / SLOT_STRIP_CELLS}%)`;
@@ -94,16 +152,14 @@ export function createSlotEffect(deps: SlotEffectDeps = DEFAULT_DEPS): EffectDef
   return {
     id: 'slot',
     rendering: 'dom',
-    sounds: {
+    // The clacks follow the reels the pool gets: one per reel, at its landing time. All reels'
+    // decelerations start at the stop request.
+    sounds: (pool) => ({
       loop: 'drum-roll',
-      // One clack as each reel stops: both decelerations start at the stop request.
-      stop: [
-        { sound: 'stop', atMs: SLOT_TENS_LAND_MS },
-        { sound: 'stop', atMs: SLOT_ONES_LAND_MS },
-      ],
+      stop: reelLandMs(slotReelCount(pool.poolMax)).map((atMs) => ({ sound: 'stop', atMs })),
       reveal: 'chime',
-    },
-    create({ container, messages, reducedMotion }) {
+    }),
+    create({ container, messages, reducedMotion, poolMax }) {
       const doc = container.ownerDocument;
       const element = (
         tag: 'div' | 'span',
@@ -120,8 +176,14 @@ export function createSlotEffect(deps: SlotEffectDeps = DEFAULT_DEPS): EffectDef
       const baseClassName = reducedMotion ? 'slot slot--reduced' : 'slot';
       const root = element('div', baseClassName);
 
-      // The waiting state: two reel windows, one digit tall. Only the scrolling reels carry the
-      // digit strip; reduced motion keeps the frames empty, so nothing can be misread as a result.
+      // The reels the pool gets, fixed for the whole game (see slotReelCount), and the CSS hook
+      // that keeps them inside the container at any count.
+      const reelCount = slotReelCount(poolMax);
+      root.style.setProperty('--slot-reel-count', String(reelCount));
+
+      // The waiting state: one reel window per digit, one digit tall. Only the scrolling reels
+      // carry the digit strip; reduced motion keeps the frames empty, so nothing can be misread
+      // as a result.
       const reels = element('div', 'slot-reels', root);
       reels.setAttribute('role', 'img');
       reels.setAttribute('aria-label', messages.effectDrawing);
@@ -135,8 +197,12 @@ export function createSlotEffect(deps: SlotEffectDeps = DEFAULT_DEPS): EffectDef
         }
         return strip;
       };
-      const tensStrip = buildReel('slot-reel--tens');
-      const onesStrip = buildReel('slot-reel--ones');
+      // Left to right, from the most to the least significant digit; the class names keep the
+      // original tens and ones for the standard two reels.
+      const strips: HTMLElement[] = [];
+      for (let place = reelCount - 1; place >= 0; place -= 1) {
+        strips.push(buildReel(`slot-reel--${PLACE_CLASSES[place] ?? 'ones'}`));
+      }
 
       const shown = element('div', 'slot-result', root);
       shown.hidden = true;
@@ -149,21 +215,24 @@ export function createSlotEffect(deps: SlotEffectDeps = DEFAULT_DEPS): EffectDef
       const flash = element('div', 'slot-flash', root);
       flash.setAttribute('aria-hidden', 'true');
 
-      let tensOffset = 0;
-      let onesOffset = ONES_START_OFFSET;
+      // Each reel starts a few cells ahead of the one before it, so the reels do not scroll in
+      // lockstep.
+      const offsets = strips.map((_, index) => (index * ONES_START_OFFSET) % SLOT_SPIN_CELLS);
       let tickTimer: unknown = null;
       let settleTimer: unknown = null;
       let finish: (() => void) | null = null;
 
       const applyOffsets = () => {
-        tensStrip.style.transform = cellTransform(tensOffset);
-        onesStrip.style.transform = cellTransform(onesOffset);
+        strips.forEach((strip, index) => {
+          strip.style.transform = cellTransform(offsets[index] ?? 0);
+        });
       };
 
       const tick = () => {
         tickTimer = null;
-        tensOffset = (tensOffset + 1) % SLOT_SPIN_CELLS;
-        onesOffset = (onesOffset + 1) % SLOT_SPIN_CELLS;
+        for (let index = 0; index < offsets.length; index += 1) {
+          offsets[index] = ((offsets[index] ?? 0) + 1) % SLOT_SPIN_CELLS;
+        }
         applyOffsets();
         tickTimer = deps.setTimeout(tick, SLOT_TICK_MS);
       };
@@ -194,8 +263,9 @@ export function createSlotEffect(deps: SlotEffectDeps = DEFAULT_DEPS): EffectDef
       /** Freezes one reel's scroll and decelerates it into the cell of `digit` over `durationMs`. */
       const land = (strip: HTMLElement, offset: number, digit: number, durationMs: number) => {
         const target = landingOffset(offset, digit);
-        // The duration and the easing are set per strip: the tens reel stops first because its
-        // deceleration is shorter, and each easing starts at the suspense spin speed.
+        // The duration and the easing are set per strip: each reel's deceleration runs until its
+        // landing time (the ones reel's is the longest), and each easing starts at the suspense
+        // spin speed.
         strip.style.setProperty('--slot-reel-ms', `${durationMs}ms`);
         strip.style.setProperty(
           '--slot-ease-x1',
@@ -230,8 +300,8 @@ export function createSlotEffect(deps: SlotEffectDeps = DEFAULT_DEPS): EffectDef
           number.style.setProperty('--slot-digits', String(digits.length));
           stopTicking();
 
-          if (reducedMotion || result.number < 0 || result.number > 99) {
-            // Two reels cannot show this number: the plain display shows it exactly, at once.
+          if (reducedMotion || result.number < 0 || digits.length > reelCount) {
+            // The reels cannot show this number: the plain display shows it exactly, at once.
             showPlain();
             return Promise.resolve();
           }
@@ -241,10 +311,18 @@ export function createSlotEffect(deps: SlotEffectDeps = DEFAULT_DEPS): EffectDef
           root.style.setProperty('--slot-reveal-delay-ms', `${SLOT_ONES_LAND_MS}ms`);
           root.style.setProperty('--slot-badge-ms', `${SLOT_BADGE_MS}ms`);
           root.style.setProperty('--slot-flash-ms', `${SLOT_FLASH_MS}ms`);
-          // Both reels start decelerating together; the tens reel's shorter deceleration stops
-          // first, the ones reel's longer one stops later.
-          land(tensStrip, tensOffset, Math.floor(result.number / 10), SLOT_TENS_LAND_MS);
-          land(onesStrip, onesOffset, result.number % 10, SLOT_ONES_LAND_MS);
+          // Every reel starts decelerating together and lands a stagger later, the ones reel
+          // last; each deceleration runs until its landing time.
+          const times = reelLandMs(reelCount);
+          strips.forEach((strip, index) => {
+            const place = reelCount - 1 - index;
+            land(
+              strip,
+              offsets[index] ?? 0,
+              Math.floor(result.number / 10 ** place) % 10,
+              times[index] ?? SLOT_ONES_LAND_MS,
+            );
+          });
           // The reels stay visible as the number, but stop announcing "Drawing…".
           reels.setAttribute('aria-hidden', 'true');
           shown.hidden = false;

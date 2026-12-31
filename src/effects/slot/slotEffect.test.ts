@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { en } from '../../i18n/messages/en';
-import type { EffectInstance, EffectResult } from '../types';
+import { resolveEffectSounds, type EffectInstance, type EffectResult } from '../types';
 import {
   createSlotEffect,
+  reelLandMs,
+  SLOT_FIRST_LAND_MS,
   SLOT_LAND_MS,
+  SLOT_MAX_DIGITS,
   SLOT_ONES_LAND_MS,
   SLOT_SPIN_CELLS,
   SLOT_STRIP_CELLS,
   SLOT_TENS_LAND_MS,
   SLOT_TICK_MS,
   slotEffect,
+  slotReelCount,
 } from './slotEffect';
 
 /** Just the parts of an element the effect uses, so the tests need no DOM. */
@@ -118,13 +122,14 @@ function offsetOf(transform: string): number {
 /** The transform for the cell at `offset`, the same formula the effect uses. */
 const transformAt = (offset: number) => `translateY(-${(offset * 100) / SLOT_STRIP_CELLS}%)`;
 
-function setup(reducedMotion = false) {
+function setup(reducedMotion = false, poolMax?: number) {
   const timers = fakeTimers();
   const container = new FakeDocument().createElement('div');
   const effect = createSlotEffect(timers.deps).create({
     container: container as unknown as HTMLElement,
     messages: en,
     reducedMotion,
+    ...(poolMax === undefined ? {} : { poolMax }),
   });
   return { timers, container, effect };
 }
@@ -149,7 +154,7 @@ describe('slotEffect', () => {
   it('is the DOM effect with id "slot", a drum-roll loop, a clack per reel, and a reveal chime', () => {
     expect(slotEffect.id).toBe('slot');
     expect(slotEffect.rendering).toBe('dom');
-    expect(slotEffect.sounds).toEqual({
+    expect(resolveEffectSounds(slotEffect.sounds, {})).toEqual({
       loop: 'drum-roll',
       stop: [
         { sound: 'stop', atMs: SLOT_TENS_LAND_MS },
@@ -162,6 +167,124 @@ describe('slotEffect', () => {
   it('times the clacks in reel order, both before the stop settles', () => {
     expect(SLOT_TENS_LAND_MS).toBeLessThan(SLOT_ONES_LAND_MS);
     expect(SLOT_ONES_LAND_MS).toBeLessThan(SLOT_LAND_MS);
+  });
+
+  describe('pool-sized reels', () => {
+    it('counts the reels from the pool max, capped, with the standard two as fallback', () => {
+      expect(slotReelCount(undefined)).toBe(2);
+      expect(slotReelCount(75)).toBe(2);
+      expect(slotReelCount(99)).toBe(2);
+      expect(slotReelCount(999)).toBe(3);
+      expect(slotReelCount(9999)).toBe(4);
+      // The engine allows pools up to 10,000 numbers; beyond four digits the reels cap.
+      expect(slotReelCount(99_999)).toBe(SLOT_MAX_DIGITS);
+      expect(slotReelCount(-1)).toBe(2);
+    });
+
+    it('keeps the original two landings and spreads more reels between the bounds', () => {
+      expect(reelLandMs(1)).toEqual([SLOT_ONES_LAND_MS]);
+      expect(reelLandMs(2)).toEqual([SLOT_TENS_LAND_MS, SLOT_ONES_LAND_MS]);
+      expect(reelLandMs(3)).toEqual([SLOT_FIRST_LAND_MS, 1000, SLOT_ONES_LAND_MS]);
+      expect(reelLandMs(4)).toEqual([SLOT_FIRST_LAND_MS, 933, 1067, SLOT_ONES_LAND_MS]);
+    });
+
+    it('keeps the landing easing inside the cubic-bezier range at the earliest landing', () => {
+      // x1 = TICK × travel / duration must stay under 1 for the longest travel (19 cells), or
+      // the CSS rejects the timing function and the reel would jump.
+      expect((SLOT_TICK_MS * 19) / SLOT_FIRST_LAND_MS).toBeLessThan(1);
+    });
+
+    it('gives the clacks the reel count of the pool', () => {
+      expect(resolveEffectSounds(slotEffect.sounds, { poolMax: 999 }).stop).toEqual([
+        { sound: 'stop', atMs: SLOT_FIRST_LAND_MS },
+        { sound: 'stop', atMs: 1000 },
+        { sound: 'stop', atMs: SLOT_ONES_LAND_MS },
+      ]);
+    });
+
+    it('builds one reel per digit, most significant first', () => {
+      const { container, effect } = setup(false, 999);
+      effect.start();
+      expect(container.find('slot').styles.get('--slot-reel-count')).toBe('3');
+      const reels = reelsOf(container).findAll('slot-reel');
+      expect(reels.map((reel) => reel.className)).toEqual([
+        'slot-reel slot-reel--hundreds',
+        'slot-reel slot-reel--tens',
+        'slot-reel slot-reel--ones',
+      ]);
+      expect(stripsOf(container)).toHaveLength(3);
+    });
+
+    it('caps the reels at four digits, however large the pool', () => {
+      const { container, effect } = setup(false, 99_999);
+      effect.start();
+      expect(stripsOf(container)).toHaveLength(SLOT_MAX_DIGITS);
+      expect(container.find('slot').styles.get('--slot-reel-count')).toBe('4');
+    });
+
+    it('starts each reel a few cells ahead of the one before it', () => {
+      const { container, effect } = setup(false, 999);
+      effect.start();
+      const starts = stripsOf(container).map((strip) => offsetOf(strip.style.transform));
+      expect(starts).toEqual([0, 7, 14]);
+    });
+
+    it('lands every digit of a number below the reel count, zero-padding the leading ones', async () => {
+      const { timers, container, effect } = setup(false, 999);
+      effect.start();
+      // Three suspense ticks: the reels sit at cells 3, 10, and 17.
+      for (let i = 0; i < 3; i++) {
+        timers.advance(SLOT_TICK_MS);
+      }
+      const hundreds = stripOf(container, 'slot-reel--hundreds');
+      const tens = stripOf(container, 'slot-reel--tens');
+      const ones = stripOf(container, 'slot-reel--ones');
+      const atStop = [hundreds, tens, ones].map((strip) => offsetOf(strip.style.transform));
+      const state = stop(effect, { number: 42, label: null, reason: 'normal' });
+
+      // 42 on three reels reads 042: each strip lands on its digit, forward, with runway.
+      const targets = [hundreds, tens, ones].map((strip) => offsetOf(strip.style.transform));
+      expect(targets.map((target) => target % 10)).toEqual([0, 4, 2]);
+      targets.forEach((target, index) => {
+        expect(target - (atStop[index] ?? 0)).toBeGreaterThanOrEqual(10);
+        expect(target).toBeLessThan(SLOT_STRIP_CELLS);
+      });
+      // The decelerations run until each reel's landing time, the ones reel last.
+      expect(hundreds.styles.get('--slot-reel-ms')).toBe(`${SLOT_FIRST_LAND_MS}ms`);
+      expect(tens.styles.get('--slot-reel-ms')).toBe('1000ms');
+      expect(ones.styles.get('--slot-reel-ms')).toBe(`${SLOT_ONES_LAND_MS}ms`);
+      // The badge and the flash still follow the ones reel.
+      expect(container.find('slot').styles.get('--slot-reveal-delay-ms')).toBe(
+        `${SLOT_ONES_LAND_MS}ms`,
+      );
+      expect(container.find('slot-number').textContent).toBe('42');
+
+      timers.advance(SLOT_LAND_MS);
+      await flush();
+      expect(state.settled).toBe(true);
+    });
+
+    it('shows the plain display for a number the reels cannot hold', async () => {
+      const { container, effect } = setup(false, 999);
+      effect.start();
+      const state = stop(effect, { number: 1000, label: null, reason: 'normal' });
+      expect(container.find('slot').className).toContain('slot--plain');
+      expect(reelsOf(container).hidden).toBe(true);
+      expect(container.find('slot-number').textContent).toBe('1000');
+      expect(container.find('slot-number').styles.get('--slot-digits')).toBe('4');
+      await flush();
+      expect(state.settled).toBe(true);
+    });
+
+    it('builds empty reel frames per pool digit under reduced motion', () => {
+      const { container, effect } = setup(true, 999);
+      effect.start();
+      const strips = stripsOf(container);
+      expect(strips).toHaveLength(3);
+      for (const strip of strips) {
+        expect(strip.findAll('slot-cell')).toHaveLength(0);
+      }
+    });
   });
 
   it('adds nothing to the container before start()', () => {
