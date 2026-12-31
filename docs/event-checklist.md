@@ -67,6 +67,11 @@ this checklist verifies.
 - [ ] Try the settings the event will use: fixed effect, random effect, and
   the milestone effect every N rounds
 - [ ] Check that the number board updates after every draw
+- [ ] Undo a draw: press **Undo** in the operator window and check that the
+  dialog names the last round and number. **Cancel** changes nothing;
+  **Undo the draw** removes the number from the history and the board, and
+  the projection window goes back to the previous number without an effect or
+  a sound. Draw again: the same round number is used
 
 ## 5. Failure and recovery drills
 
