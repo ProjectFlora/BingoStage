@@ -6,9 +6,12 @@ import {
   type GameState,
   type KeyValueStorage,
   recordDraw,
+  setDisplayMode,
 } from '../core';
 import { en } from '../i18n/messages/en';
+import { type OperatorLink } from './operatorLink';
 import { mountOperatorView } from './operatorView';
+import type { ToProjectionMessage } from './protocol';
 import type { SessionServices } from './session';
 
 /** Just enough of an element to mount the operator view and use its buttons and dialogs. */
@@ -113,7 +116,7 @@ describe('undoing the last draw in the operator window (#33)', () => {
     return result.state;
   };
 
-  const mount = (state: GameState): void => {
+  const mount = (state: GameState, link?: OperatorLink): void => {
     storage = memoryStorage();
     const store = createGameStore({ storage, now: () => 0 });
     store.save(state);
@@ -133,7 +136,33 @@ describe('undoing the last draw in the operator window (#33)', () => {
       locale: 'en',
     };
     root = new FakeElement('div');
-    mountOperatorView(root as unknown as HTMLElement, en, services, { state });
+    mountOperatorView(root as unknown as HTMLElement, en, services, {
+      state,
+      ...(link === undefined ? {} : { existingLink: link }),
+    });
+  };
+
+  /** A link that records the messages the view sends to it, for the board page tests (#64). */
+  const recordingLink = (): { link: OperatorLink; sent: ToProjectionMessage[] } => {
+    const sent: ToProjectionMessage[] = [];
+    return {
+      sent,
+      link: {
+        status: 'connected',
+        projectionHidden: false,
+        open: () => 'focused',
+        send: (message) => {
+          sent.push(message);
+          return true;
+        },
+        syncState: () => true,
+        setStateSource: () => {},
+        onStatusChange: () => () => {},
+        onProjectionHiddenChange: () => () => {},
+        onMessage: () => () => {},
+        dispose: () => {},
+      },
+    };
   };
 
   /** Clicks "Undo" and returns the confirmation it opens. */
@@ -244,5 +273,35 @@ describe('undoing the last draw in the operator window (#33)', () => {
     expect(root.button(en.drawStart).disabled).toBe(false);
     drawLast();
     expect(savedState().history.at(-1)).toMatchObject({ number: 3, round: 3 });
+  });
+
+  it('lifts the pinned board page when the last draw is undone (#64)', () => {
+    // 1-2,000: 14 pages of 150. 1,900 is the latest on page 12; undoing it returns to 1,600,
+    // whose page is 10.
+    const state = setDisplayMode(
+      recordDraw(
+        recordDraw(createGameState({ pool: { min: 1, max: 2_000 }, settings: { minSpinMs: 0 } }), {
+          number: 1_600,
+          label: null,
+          timestamp: 0,
+          effect: 'simple',
+          reason: 'normal',
+        }),
+        { number: 1_900, label: null, timestamp: 1, effect: 'simple', reason: 'normal' },
+      ),
+      'board',
+    );
+    const { link, sent } = recordingLink();
+    mount(state, link);
+    // The mount hands the link the page of the latest number.
+    expect(sent).toEqual([{ type: 'board-page', payload: { page: 12 } }]);
+
+    // The operator pins the last page.
+    root.button(en.boardNextPage).click();
+    expect(sent.at(-1)).toMatchObject({ type: 'board-page', payload: { page: 13 } });
+
+    undo();
+    // The undo changes the settled latest: the pin lifts and the page of 1,600 shows.
+    expect(sent.at(-1)).toMatchObject({ type: 'board-page', payload: { page: 10 } });
   });
 });

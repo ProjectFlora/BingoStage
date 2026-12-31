@@ -34,7 +34,14 @@ export type ToProjectionMessage =
   | { readonly type: 'state-sync'; readonly payload: { readonly state: GameState } }
   | { readonly type: 'effect-start'; readonly payload: EffectStartPayload }
   | { readonly type: 'effect-stop-request'; readonly payload: { readonly round: number } }
-  | { readonly type: 'display-mode'; readonly payload: { readonly mode: DisplayMode } };
+  | { readonly type: 'display-mode'; readonly payload: { readonly mode: DisplayMode } }
+  /**
+   * The board page to show for a pool too large for one page (#64). An absolute 0-based index:
+   * the operator window owns the page, so it sends this with every state sync and after a `hello`,
+   * and the projection window shows exactly it, clamped to the page range. Additive: an older peer
+   * rejects the unknown type and renders as before, without paging.
+   */
+  | { readonly type: 'board-page'; readonly payload: { readonly page: number } };
 
 /**
  * The shortcut actions the projection window forwards to the operator window (#10). F is not among
@@ -135,6 +142,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isRound(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
+}
+
+function isPageIndex(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
 function reject(reason: string): { ok: false; reason: string } {
@@ -243,6 +254,12 @@ function parseToProjection(
         return reject('display-mode: unknown mode');
       }
       return { ok: true, message: { type, payload: { mode: payload.mode as DisplayMode } } };
+    }
+    case 'board-page': {
+      if (!isPageIndex(payload.page)) {
+        return reject('board-page: page must be a non-negative integer');
+      }
+      return { ok: true, message: { type, payload: { page: payload.page } } };
     }
     default:
       return reject(`unknown message type for the projection window: ${String(type)}`);

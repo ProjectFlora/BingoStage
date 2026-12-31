@@ -134,8 +134,12 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
   const boardHeading = element('h2', 'visually-hidden');
   boardHeading.id = 'projection-board-heading';
   boardHeading.textContent = messages.boardHeading;
+  // The page indicator of a paged board (#64). The stylesheet reserves a strip for it in the
+  // board's padding while it shows, so the overlay never covers a cell.
+  const boardPage = element('p', 'projection-board-page');
+  boardPage.hidden = true;
   const boardGrid = element('div', 'projection-board-grid');
-  const board = element('section', 'projection-board', boardHeading, boardGrid);
+  const board = element('section', 'projection-board', boardHeading, boardGrid, boardPage);
   board.setAttribute('aria-labelledby', boardHeading.id);
   root.replaceChildren(announcement, main, board);
 
@@ -198,13 +202,29 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
       displayMode.textContent = screen.displayMode;
       board.hidden = screen.board === null;
       if (screen.board !== null) {
-        const { compact, full } = boardGridSize(screen.board);
+        // The compact grid stays the board's own; the full-screen one comes from the screen: the
+        // page's grid for a paged pool in the board mode, the whole board's grid otherwise (#64).
+        const { compact } = boardGridSize(screen.board);
         board.dataset.labeled = `${screen.board.labeled}`;
         board.style.setProperty('--board-compact-cols', `${compact.columns}`);
         board.style.setProperty('--board-compact-rows', `${compact.rows}`);
-        board.style.setProperty('--board-full-cols', `${full.columns}`);
-        board.style.setProperty('--board-full-rows', `${full.rows}`);
+        if (screen.boardGrid !== null) {
+          board.style.setProperty('--board-full-cols', `${screen.boardGrid.columns}`);
+          board.style.setProperty('--board-full-rows', `${screen.boardGrid.rows}`);
+        }
         boardGrid.replaceChildren(...renderBoard(screen.board, messages));
+      }
+      // The page indicator (#64): a paged pool in the board mode has one; the board reserves its
+      // strip then (the stylesheet reads the attribute), and never for a single-page board.
+      const pageInfo = screen.boardPage;
+      boardPage.hidden = pageInfo === null;
+      if (pageInfo !== null) {
+        boardPage.textContent = messages.boardPageIndicator(pageInfo.index + 1, pageInfo.count);
+      }
+      if (pageInfo === null) {
+        delete board.dataset.paged;
+      } else {
+        board.dataset.paged = 'true';
       }
       fitMain();
     },

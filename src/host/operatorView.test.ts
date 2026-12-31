@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createGameState } from '../core';
+import { createGameState, recordDraw, setDisplayMode, type GameState } from '../core';
 import { en } from '../i18n/messages/en';
+import { createBoardPageControl, type BoardPageControl } from './boardPageControl';
 import { createOperatorLink, type OperatorLink, type ProjectionWindowHandle } from './operatorLink';
 import {
   bindProjectionHidden,
@@ -11,6 +12,11 @@ import {
 import { createMessage } from './protocol';
 import type { SessionServices } from './session';
 import type { MessageEventLike } from './windowMessaging';
+
+// The single-screen view is mocked for the handoff tests (#64): its real mount needs the
+// single-view harness, and the tests only check what the operator screen hands over.
+const { mountSingleView } = vi.hoisted(() => ({ mountSingleView: vi.fn() }));
+vi.mock('./singleView', () => ({ mountSingleView }));
 
 class FakeWindow implements ProjectionWindowHandle {
   closed = false;
@@ -150,8 +156,18 @@ class FakeElement {
   readonly contentWindow: null = null;
   type = '';
   disabled = false;
+  /** The open state of a `<dialog>`, as the real element has it; other tags keep it `false`. */
+  open = false;
 
   constructor(readonly tag: string) {}
+
+  showModal(): void {
+    this.open = true;
+  }
+
+  close(): void {
+    this.open = false;
+  }
 
   setAttribute(name: string, value: string): void {
     this.attributes.set(name, value);
@@ -281,6 +297,228 @@ describe('mountOperatorView save notice (#97)', () => {
   it('shows the save notice at once when the handed-over save failed', () => {
     const root = mountOperator({ saveFailed: true });
     expect(saveNotice(root)?.hidden).toBe(false);
+  });
+});
+
+describe('board page ownership (#64)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** The button with the given text, and a click that runs its listeners. */
+  const buttonWith = (root: FakeElement, text: string): FakeElement => {
+    const found = [...root.walk()].find(
+      (node) => node.tag === 'button' && node.textContent === text,
+    );
+    if (found === undefined) {
+      throw new Error(`no "${text}" button`);
+    }
+    return found;
+  };
+  const click = (el: FakeElement): void => {
+    for (const listener of el.listeners.get('click') ?? []) {
+      (listener as () => void)();
+    }
+  };
+  /**
+   * The confirm button of the dialog holding the `text` paragraph. The new-game toolbar button and
+   * its dialog's confirm share the "Start new game" label, so the confirm is reached through the
+   * dialog instead of by button text alone.
+   */
+  const dialogConfirm = (root: FakeElement, text: string, confirm: string): FakeElement => {
+    for (const dialog of [...root.walk()].filter((node) => node.tag === 'dialog')) {
+      if (![...dialog.walk()].some((node) => node.textContent === text)) {
+        continue;
+      }
+      const found = [...dialog.walk()].find(
+        (node) => node.tag === 'button' && node.textContent === confirm,
+      );
+      if (found !== undefined) {
+        return found;
+      }
+    }
+    throw new Error(`no "${confirm}" button in a dialog with "${text}"`);
+  };
+
+  /** A 1-2,000 game (14 pages of 150) without a minimum spin, with `drawn` recorded. */
+  const bigGame = (drawn: readonly number[] = [], mode: 'board' | 'effect' = 'board'): GameState =>
+    setDisplayMode(
+      drawn.reduce(
+        (state, number) =>
+          recordDraw(state, {
+            number,
+            label: null,
+            timestamp: 1,
+            effect: 'simple',
+            reason: 'normal',
+          }),
+        createGameState({ pool: { min: 1, max: 2_000 }, settings: { minSpinMs: 0 } }),
+      ),
+      mode,
+    );
+
+  interface Sent {
+    readonly type: string;
+    readonly payload?: Record<string, unknown>;
+  }
+
+  /**
+   * The view over a projection link whose window records what it is sent, as the tests in
+   * `operatorLink.test.ts` drive a link, so the test can read the page messages.
+   */
+  function mountWithLink(
+    state: GameState,
+    options: OperatorViewOptions = {},
+  ): {
+    root: FakeElement;
+    sent: Sent[];
+    receive: (data: unknown) => void;
+    clear: () => void;
+  } {
+    const sent: Sent[] = [];
+    class RecordingWindow implements ProjectionWindowHandle {
+      closed = false;
+      focus(): void {}
+      postMessage(message: unknown): void {
+        sent.push(message as Sent);
+      }
+    }
+    const projection = new RecordingWindow();
+    let listener: ((event: MessageEventLike) => void) | null = null;
+    const link = createOperatorLink({
+      origin: 'https://example.test',
+      projectionUrl: '?view=projection',
+      openWindow: () => projection,
+      addMessageListener: (l) => {
+        listener = l;
+        return () => {
+          listener = null;
+        };
+      },
+      getState: () => state,
+      logger: { warn: vi.fn() },
+      setInterval: () => 1,
+      clearInterval: () => {},
+    });
+    link.open();
+    const root = mountOperator({ state, existingLink: link, ...options });
+    return {
+      root,
+      sent,
+      receive: (data) => listener?.({ data, origin: 'https://example.test', source: projection }),
+      clear: () => {
+        sent.length = 0;
+      },
+    };
+  }
+
+  it('shows the page buttons only for a paged pool in the board mode', () => {
+    const paged = mountOperator({ state: bigGame() });
+    expect(buttonWith(paged, en.boardPrevPage).hidden).toBe(false);
+    expect(buttonWith(paged, en.boardNextPage).hidden).toBe(false);
+
+    const effectMode = mountOperator({ state: bigGame([], 'effect') });
+    expect(buttonWith(effectMode, en.boardPrevPage).hidden).toBe(true);
+    expect(buttonWith(effectMode, en.boardNextPage).hidden).toBe(true);
+
+    const singlePage = mountOperator({ state: createGameState() });
+    expect(buttonWith(singlePage, en.boardPrevPage).hidden).toBe(true);
+    expect(buttonWith(singlePage, en.boardNextPage).hidden).toBe(true);
+  });
+
+  it('sends the stepped page on a click, clamped at both ends', () => {
+    const h = mountWithLink(bigGame());
+    // The handed-over link got the page with its state sync on mount.
+    expect(h.sent.map((message) => message.type)).toEqual(['board-page', 'state-sync']);
+    h.clear();
+
+    click(buttonWith(h.root, en.boardNextPage));
+    expect(h.sent).toEqual([
+      { app: 'bingostage', version: 1, type: 'board-page', payload: { page: 1 } },
+    ]);
+    h.clear();
+
+    click(buttonWith(h.root, en.boardPrevPage));
+    click(buttonWith(h.root, en.boardPrevPage));
+    // Clamped at the first page.
+    expect(h.sent.map((message) => message.payload)).toEqual([{ page: 0 }, { page: 0 }]);
+  });
+
+  it('sends the page before the state sync of a hello', () => {
+    const h = mountWithLink(bigGame());
+    h.clear();
+    h.receive(createMessage({ type: 'hello', payload: {} }));
+    expect(h.sent.map((message) => message.type)).toEqual(['board-page', 'state-sync']);
+    expect(h.sent[0]?.payload).toEqual({ page: 0 });
+  });
+
+  it('lifts the pin when a draw lands and sends the page of the new latest number', () => {
+    const h = mountWithLink(bigGame());
+    h.clear();
+    // Pin the last page: the pin survives the spin, while the drawn number is not latest yet.
+    for (let i = 0; i < 14; i++) {
+      click(buttonWith(h.root, en.boardNextPage));
+    }
+    expect(h.sent.map((message) => message.payload).at(-1)).toEqual({ page: 13 });
+    h.clear();
+
+    click(buttonWith(h.root, en.drawStart));
+    const drawn = h.sent.find((message) => message.type === 'effect-start')?.payload?.number;
+    expect(drawn).toBeTypeOf('number');
+    // The state sync during the spin still shows the pinned page.
+    expect(h.sent.filter((message) => message.type === 'board-page').at(-1)?.payload).toEqual({
+      page: 13,
+    });
+    h.clear();
+
+    click(buttonWith(h.root, en.drawStop));
+    h.receive(createMessage({ type: 'effect-settled', payload: { round: 1 } }));
+    // The number landed: the pin lifts and the board shows the page of the new latest number.
+    const last = h.sent.at(-1);
+    expect(last?.type).toBe('board-page');
+    expect(last?.payload).toEqual({ page: Math.floor(((drawn as number) - 1) / 150) });
+  });
+
+  it('lifts the pin on a confirmed new game and sends page 0', () => {
+    const h = mountWithLink(bigGame());
+    h.clear();
+    // Pin page 2 of the undrawn game.
+    click(buttonWith(h.root, en.boardNextPage));
+    expect(h.sent.map((message) => message.payload).at(-1)).toEqual({ page: 1 });
+    h.clear();
+
+    // Confirm "Start new game": the toolbar button opens the dialog, its confirm starts the game.
+    click(buttonWith(h.root, en.newGame));
+    click(dialogConfirm(h.root, en.newGameConfirm, en.newGameConfirmYes));
+    // The pin lifts even though the settled latest stays `null`: page 0 goes with the new state.
+    const boardPages = h.sent.filter((message) => message.type === 'board-page');
+    expect(boardPages.at(-1)?.payload).toEqual({ page: 0 });
+    expect(h.sent.map((message) => message.type)).toContain('state-sync');
+  });
+
+  /** A page control pinned one page past the first, as the single-screen mode hands one over. */
+  const pinnedControl = (): BoardPageControl => {
+    const control = createBoardPageControl();
+    control.sync(bigGame().pool, null);
+    control.step(1);
+    return control;
+  };
+
+  it('sends the handed-over pinned page to the projection window on mount', () => {
+    const h = mountWithLink(bigGame(), { boardPage: pinnedControl() });
+    // The handed-over link got the pinned page with its state sync on mount.
+    expect(h.sent.map((message) => message.type)).toEqual(['board-page', 'state-sync']);
+    expect(h.sent[0]?.payload).toEqual({ page: 1 });
+  });
+
+  it('hands the pinned board page to the single-screen mode', () => {
+    const h = mountWithLink(bigGame());
+    click(buttonWith(h.root, en.boardNextPage));
+    click(buttonWith(h.root, en.operatorSingleScreen));
+    expect(mountSingleView).toHaveBeenCalledOnce();
+    const options = mountSingleView.mock.calls[0]?.[4] as
+      { boardPage?: BoardPageControl } | undefined;
+    expect(options?.boardPage?.page()).toBe(1);
   });
 });
 

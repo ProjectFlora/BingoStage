@@ -112,6 +112,8 @@ describe('createProjectionRenderer', () => {
       announcement: en.projectionWaiting,
       digits: 2,
       board: null,
+      boardPage: null,
+      boardGrid: null,
     });
   });
 
@@ -403,6 +405,69 @@ describe('createProjectionRenderer', () => {
       );
       expect(t.last().board?.labeled).toBe(false);
       expect(states(t.last())).toEqual({ 9: 'latest' });
+    });
+  });
+
+  describe('board paging (#64)', () => {
+    const bigPool = createGameState({ pool: { min: 1, max: 2_000 } });
+    const boardMode = setDisplayMode(bigPool, 'board');
+    const boardPage = (page: number) => ({ type: 'board-page', payload: { page } }) as const;
+    const pageNumbers = (screen: ProjectionScreen) =>
+      screen.board?.columns.flatMap((column) => column.cells.map((cell) => cell.number)) ?? [];
+
+    it('shows the page of the latest draw when no index arrived', () => {
+      const t = setup();
+      t.renderer.render(sync(gameWith([[160, null]], boardMode)));
+      // Pages hold 150 numbers: 151-300 is page 1, and 160 lands there.
+      expect(t.last().boardPage).toEqual({ index: 1, count: 14 });
+      expect(t.last().boardGrid).toEqual({ columns: 10, rows: 15 });
+      expect(pageNumbers(t.last())).toContain(160);
+      expect(pageNumbers(t.last())).not.toContain(150);
+    });
+
+    it('applies an index sent before the state sync', () => {
+      const t = setup();
+      t.renderer.render(boardPage(5));
+      t.renderer.render(sync(boardMode));
+      expect(t.last().boardPage).toEqual({ index: 5, count: 14 });
+      expect(pageNumbers(t.last())).toContain(751);
+      expect(pageNumbers(t.last())).not.toContain(1);
+    });
+
+    it('clamps an index past the last page', () => {
+      const t = setup();
+      t.renderer.render(boardPage(99));
+      t.renderer.render(sync(boardMode));
+      expect(t.last().boardPage).toEqual({ index: 13, count: 14 });
+      expect(pageNumbers(t.last())).toContain(2_000);
+    });
+
+    it('keeps showing the selected page across state syncs', () => {
+      const t = setup();
+      t.renderer.render(sync(boardMode));
+      expect(t.last().boardPage).toEqual({ index: 0, count: 14 });
+      t.renderer.render(boardPage(3));
+      expect(t.last().boardPage).toEqual({ index: 3, count: 14 });
+      // A state sync without a new index keeps the page: the operator window sends it with.
+      t.renderer.render(sync(gameWith([[5, null]], boardMode)));
+      expect(t.last().boardPage).toEqual({ index: 3, count: 14 });
+    });
+
+    it('shows the whole board without a page indicator in the effect mode', () => {
+      const t = setup();
+      t.renderer.render(sync(gameWith([[160, null]], bigPool)));
+      expect(t.last().boardPage).toBeNull();
+      expect(t.last().boardGrid).toEqual({ columns: 50, rows: 40 });
+      expect(pageNumbers(t.last())).toHaveLength(2_000);
+    });
+
+    it('never sets a page for a pool that fits one page', () => {
+      const t = setup();
+      const small = setDisplayMode(createGameState({ pool: { min: 1, max: 150 } }), 'board');
+      t.renderer.render(sync(small));
+      expect(t.last().boardPage).toBeNull();
+      expect(t.last().boardGrid).toEqual({ columns: 10, rows: 15 });
+      expect(pageNumbers(t.last())).toHaveLength(150);
     });
   });
 

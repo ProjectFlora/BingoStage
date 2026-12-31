@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGameState, type GameSettings, type GameState, setDisplayMode } from '../core';
 import { en } from '../i18n/messages/en';
 import { boardColorProperties } from './boardColors';
+import { createBoardPageControl, type BoardPageControl } from './boardPageControl';
 import type { SessionServices } from './session';
 import { mountSingleView } from './singleView';
 
@@ -144,7 +145,10 @@ interface Harness {
   clickBackButton(): void;
 }
 
-function setup(state?: GameState, options: { saveOk?: boolean } = {}): Harness {
+function setup(
+  state?: GameState,
+  options: { saveOk?: boolean; boardPage?: BoardPageControl } = {},
+): Harness {
   vi.stubGlobal('document', {
     title: '',
     activeElement: null,
@@ -210,7 +214,9 @@ function setup(state?: GameState, options: { saveOk?: boolean } = {}): Harness {
   };
 
   const root = new FakeElement('div');
-  mountSingleView(root as unknown as HTMLElement, en, services, state);
+  mountSingleView(root as unknown as HTMLElement, en, services, state, {
+    boardPage: options.boardPage,
+  });
 
   const displayButton = (): FakeElement | undefined =>
     [...root.walk()].find(
@@ -316,6 +322,81 @@ describe('mountSingleView display mode (#76)', () => {
     expect(root.dataset.displayMode).toBe('board');
     expect(displayModeLabel()?.textContent).toBe(en.projectionDisplayMode.board);
     expect(saved.at(-1)?.displayMode).toBe('board');
+  });
+});
+
+describe('mountSingleView board page buttons (#64)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** A 1-2,000 game (14 pages of 150) in the board display mode. */
+  const bigBoard = setDisplayMode(
+    createGameState({ pool: { min: 1, max: 2_000 }, settings: { minSpinMs: 0 } }),
+    'board',
+  );
+
+  const button = (root: FakeElement, text: string): FakeElement => {
+    const found = [...root.walk()].find(
+      (node) => node.className === 'single-toolbar-button' && node.textContent === text,
+    );
+    if (found === undefined) {
+      throw new Error(`no "${text}" button`);
+    }
+    return found;
+  };
+  const indicator = (root: FakeElement): FakeElement | undefined =>
+    [...root.walk()].find((node) => node.className === 'projection-board-page');
+
+  it('shows the buttons only for a paged pool in the board mode', () => {
+    const paged = setup(bigBoard);
+    expect(button(paged.root, en.boardPrevPage).hidden).toBe(false);
+    expect(button(paged.root, en.boardNextPage).hidden).toBe(false);
+
+    const effectMode = setup(setDisplayMode(bigBoard, 'effect'));
+    expect(button(effectMode.root, en.boardPrevPage).hidden).toBe(true);
+    expect(button(effectMode.root, en.boardNextPage).hidden).toBe(true);
+
+    const singlePage = setup(createGameState());
+    expect(button(singlePage.root, en.boardPrevPage).hidden).toBe(true);
+    expect(button(singlePage.root, en.boardNextPage).hidden).toBe(true);
+  });
+
+  it('steps the shown page with the buttons, clamped at both ends', () => {
+    const { root } = setup(bigBoard);
+    expect(indicator(root)?.textContent).toBe(en.boardPageIndicator(1, 14));
+
+    button(root, en.boardNextPage).dispatch('click', {});
+    expect(indicator(root)?.textContent).toBe(en.boardPageIndicator(2, 14));
+
+    button(root, en.boardPrevPage).dispatch('click', {});
+    button(root, en.boardPrevPage).dispatch('click', {});
+    // Clamped at the first page.
+    expect(indicator(root)?.textContent).toBe(en.boardPageIndicator(1, 14));
+  });
+
+  /** A page control pinned one page past the first, as the operator window hands one over. */
+  const pinnedControl = (): BoardPageControl => {
+    const control = createBoardPageControl();
+    control.sync(bigBoard.pool, null);
+    control.step(1);
+    return control;
+  };
+
+  it('shows the handed-over pinned page on mount', () => {
+    const { root } = setup(bigBoard, { boardPage: pinnedControl() });
+    expect(indicator(root)?.textContent).toBe(en.boardPageIndicator(2, 14));
+  });
+
+  it('hands the pinned board page to the operator screen on the mode switch', () => {
+    const { root, clickBackButton } = setup(bigBoard);
+    button(root, en.boardNextPage).dispatch('click', {});
+    clickBackButton();
+
+    expect(mountOperatorView).toHaveBeenCalledOnce();
+    const options = mountOperatorView.mock.calls[0]?.[3] as
+      { boardPage?: BoardPageControl } | undefined;
+    expect(options?.boardPage?.page()).toBe(1);
   });
 });
 

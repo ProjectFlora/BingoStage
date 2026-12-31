@@ -8,7 +8,8 @@
  * are involved. The draw button starts a draw and stops it, and each draw plays its sounds and is
  * saved. The keyboard shortcuts (#10) draw, reserve reach, toggle the display mode, mute, and
  * fullscreen this window; B and its toolbar button switch between the draw effect and the
- * full-screen number board (#76). The toolbar shows the reach reservation, the mute state, and a
+ * full-screen number board (#76). The page buttons of a paged board (#64) step its page, rendered
+ * into the renderer directly. The toolbar shows the reach reservation, the mute state, and a
  * save failure (#97) while they apply. "Back to two screens" opens the projection window through
  * a new operator link and swaps this page to the operator screen in place, keeping the same state.
  */
@@ -22,9 +23,11 @@ import {
 } from '../core';
 import type { Messages } from '../i18n';
 import { boardColorProperties } from './boardColors';
+import { createBoardPageControl, type BoardPageControl } from './boardPageControl';
 import { toggleFullscreen } from './fullscreen';
 import { createProjectionWindowLink, mountOperatorView } from './operatorView';
 import { createWindowEffectStage } from './effectStage';
+import { countBoardPages, pageGridFor } from './numberBoard';
 import { createProjectionDom } from './projectionDom';
 import { createProjectionRenderer } from './projectionRenderer';
 import {
@@ -40,11 +43,21 @@ import { createAutoHide } from './toolbarAutoHide';
 /** How long the toolbar stays visible without input, in milliseconds. */
 export const TOOLBAR_HIDE_DELAY_MS = 3000;
 
+/** The options of {@link mountSingleView} beyond the window services. */
+export interface SingleViewOptions {
+  /**
+   * The board page control to continue with, when the caller has one, such as the one handed over
+   * by the operator window; a fresh control otherwise (#64).
+   */
+  readonly boardPage?: BoardPageControl | undefined;
+}
+
 export function mountSingleView(
   root: HTMLElement,
   messages: Messages,
   services: SessionServices,
   state?: GameState,
+  options: SingleViewOptions = {},
 ): void {
   document.title = messages.singleWindowTitle;
   root.classList.add('projection', 'single');
@@ -71,6 +84,28 @@ export function mountSingleView(
     stage: createWindowEffectStage(dom.effectContainer, messages),
   });
   const syncState = () => renderer.render({ type: 'state-sync', payload: { state: gameState } });
+
+  // The board page of a paged pool (#64): this window owns it and renders it into the renderer
+  // directly — it owns the renderer, so there is no messaging. A handover from the operator window
+  // brings its control, so the pin survives the switch.
+  const boardPage = options.boardPage ?? createBoardPageControl();
+  /** Tracks the settled latest of the state: lifts the pin when a draw lands, an undo, or a new game changes it. */
+  const syncBoardPage = () => {
+    // A running round's draw is not settled yet: its number does not count as latest until the
+    // effect lands, so the pin survives the spin.
+    if (controller.phase !== 'waiting') {
+      return;
+    }
+    boardPage.sync(gameState.pool, gameState.history.at(-1)?.number ?? null);
+  };
+  /** Renders the effective page into the renderer, when the pool is paged. */
+  const renderBoardPage = () => {
+    const page = boardPage.page();
+    if (page !== null) {
+      renderer.render({ type: 'board-page', payload: { page } });
+    }
+  };
+
   // The reach reservation and the mute state, checkable in the toolbar while they are on (#10).
   // The reach mark is a discreet dot without a label, so it does not spell out "reach" to the
   // audience; the mute mark is a small text badge.
@@ -107,9 +142,13 @@ export function mountSingleView(
       // badge is visible whenever a save fails.
       autoHide.reveal();
     }
+    // Before the state, so the renderer shows the page of the state it is about to get (#64).
+    syncBoardPage();
+    renderBoardPage();
     syncState();
     updateStatus();
     updateDisplayButton();
+    updatePageButtons();
   };
   const controller = createSessionDrawController(services, {
     getState: () => gameState,
@@ -120,6 +159,11 @@ export function mountSingleView(
     },
   });
   applySoundSettings(services.sound, gameState.settings);
+  // The page control starts from this window's settled state (#64), or continues a handed-over
+  // one: render its page before the state, so a pinned page survives the mode switch and the
+  // renderer shows the page of the latest draw until a pin or a button steps it.
+  syncBoardPage();
+  renderBoardPage();
   syncState();
   updateStatus();
 
@@ -135,6 +179,17 @@ export function mountSingleView(
   displayButton.type = 'button';
   displayButton.className = 'single-toolbar-button';
 
+  // The board page buttons of a paged pool (#64), beside the display button; the visibility
+  // follows the display mode and the pool in `updatePageButtons`.
+  const prevPageButton = document.createElement('button');
+  prevPageButton.type = 'button';
+  prevPageButton.className = 'single-toolbar-button';
+  prevPageButton.textContent = messages.boardPrevPage;
+  const nextPageButton = document.createElement('button');
+  nextPageButton.type = 'button';
+  nextPageButton.className = 'single-toolbar-button';
+  nextPageButton.textContent = messages.boardNextPage;
+
   const backButton = document.createElement('button');
   backButton.type = 'button';
   backButton.className = 'single-toolbar-button';
@@ -142,7 +197,16 @@ export function mountSingleView(
 
   const toolbar = document.createElement('div');
   toolbar.className = 'single-toolbar';
-  toolbar.append(drawButton, displayButton, backButton, reachMark, muteMark, saveMark);
+  toolbar.append(
+    drawButton,
+    displayButton,
+    prevPageButton,
+    nextPageButton,
+    backButton,
+    reachMark,
+    muteMark,
+    saveMark,
+  );
   root.append(toolbar);
 
   // Shown when the browser blocks the projection window; outside the toolbar, so hiding the
@@ -160,7 +224,18 @@ export function mountSingleView(
     drawButton.disabled = phase === 'revealing' || (phase === 'waiting' && !controller.canDraw);
     backButton.disabled = phase !== 'waiting';
   };
-  controller.onChange(updateDrawButton);
+  // A round that just settled may have changed the latest settled number (a draw landed or was
+  // interrupted): sync the page control and render its page before the toolbar refreshes (#64).
+  let lastPhase = controller.phase;
+  controller.onChange(() => {
+    if (controller.phase === 'waiting' && lastPhase !== 'waiting') {
+      syncBoardPage();
+      renderBoardPage();
+    }
+    lastPhase = controller.phase;
+    updateDrawButton();
+    updatePageButtons();
+  });
   updateDrawButton();
 
   const draw = () => controller.press();
@@ -180,6 +255,25 @@ export function mountSingleView(
   };
   displayButton.addEventListener('click', toggleDisplayMode);
   updateDisplayButton();
+
+  // The page buttons step the pinned page (#64), rendered into the renderer directly.
+  const stepBoardPage = (delta: number) => {
+    if (boardPage.step(delta) !== null) {
+      renderBoardPage();
+    }
+  };
+  prevPageButton.addEventListener('click', () => stepBoardPage(-1));
+  nextPageButton.addEventListener('click', () => stepBoardPage(1));
+
+  /** Shows the page buttons only for a paged pool in the board display mode (#64). */
+  const updatePageButtons = () => {
+    const paged =
+      gameState.displayMode === 'board' &&
+      countBoardPages(gameState.pool, pageGridFor(gameState.pool)) > 1;
+    prevPageButton.hidden = !paged;
+    nextPageButton.hidden = !paged;
+  };
+  updatePageButtons();
 
   // The shortcut keys (#10) through the shared mapping. B toggles the display mode (#76): the
   // button and the key run the same toggle.
@@ -278,6 +372,8 @@ export function mountSingleView(
       state: gameState,
       existingLink: link,
       saveFailed,
+      // The page control carries over with the game, so a pinned page survives the switch (#64).
+      boardPage,
     });
   };
   backButton.addEventListener('click', backToTwoScreens);

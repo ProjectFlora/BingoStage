@@ -1,8 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { createGameState } from '../core';
-import { boardGridSize, buildNumberBoard } from './numberBoard';
+import { createGameState, type StoredPool } from '../core';
+import {
+  boardGridSize,
+  buildBoardPages,
+  buildNumberBoard,
+  countBoardPages,
+  latestBoardPage,
+  needsBoardPaging,
+  pageGridFor,
+} from './numberBoard';
 
 const standardPool = createGameState().pool;
+
+/** A pool of `count` numbers per label, or of `count` numbers without labels. */
+function poolOf(count: number, labels: readonly string[] | null = null): StoredPool {
+  const size = labels === null ? count : count * labels.length;
+  return { min: 1, max: size, labels };
+}
 
 describe('buildNumberBoard', () => {
   it('splits the 75-ball pool into B I N G O columns of 15', () => {
@@ -105,5 +119,341 @@ describe('boardGridSize', () => {
       compact: size,
       full: size,
     });
+  });
+});
+
+describe('pageGridFor', () => {
+  it('sizes pages by the digit count of the pool, single-page pools included', () => {
+    expect(pageGridFor({ min: 1, max: 75, labels: null })).toEqual({ columns: 10, rows: 15 });
+    expect(pageGridFor({ min: 1000, max: 1074, labels: null })).toEqual({
+      columns: 10,
+      rows: 15,
+    });
+    expect(pageGridFor({ min: 1, max: 99_999, labels: null })).toEqual({ columns: 10, rows: 15 });
+    expect(pageGridFor({ min: 100_000, max: 100_100, labels: null })).toEqual({
+      columns: 8,
+      rows: 15,
+    });
+    expect(pageGridFor({ min: 1_000_000, max: 1_000_100, labels: null })).toEqual({
+      columns: 6,
+      rows: 15,
+    });
+    expect(pageGridFor({ min: 100_000_000, max: 100_000_100, labels: null })).toEqual({
+      columns: 6,
+      rows: 15,
+    });
+  });
+});
+
+describe('needsBoardPaging', () => {
+  it('keeps the standard 75-ball board and the 90-ball board on one page', () => {
+    expect(needsBoardPaging(standardPool)).toBe(false);
+    expect(needsBoardPaging(poolOf(10, ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I']))).toBe(false);
+  });
+
+  it('pages an unlabeled pool over its page grid, and keeps a 1-150 pool on one page', () => {
+    expect(needsBoardPaging(poolOf(150))).toBe(false);
+    expect(needsBoardPaging(poolOf(151))).toBe(true);
+    expect(needsBoardPaging(poolOf(2_000))).toBe(true);
+  });
+
+  it('pages a labeled pool past 15 labels or its single-page cell limit', () => {
+    expect(needsBoardPaging(poolOf(15, ['A', 'B', 'C', 'D', 'E']))).toBe(false);
+    expect(needsBoardPaging(poolOf(16, ['A', 'B', 'C', 'D', 'E']))).toBe(true);
+    expect(
+      needsBoardPaging(
+        poolOf(
+          15,
+          Array.from({ length: 16 }, (_, i) => `L${i}`),
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it('applies the digit-count limits of the approval to labeled pools from 4 digits', () => {
+    // 4 digits: 11 cells fit one page, 12 do not. 5 digits: 9 fit, 10 do not.
+    expect(needsBoardPaging({ min: 1_000, max: 1_054, labels: ['A', 'B', 'C', 'D', 'E'] })).toBe(
+      false,
+    );
+    expect(needsBoardPaging({ min: 1_000, max: 1_059, labels: ['A', 'B', 'C', 'D', 'E'] })).toBe(
+      true,
+    );
+    expect(needsBoardPaging({ min: 10_000, max: 10_044, labels: ['A', 'B', 'C', 'D', 'E'] })).toBe(
+      false,
+    );
+    expect(needsBoardPaging({ min: 10_000, max: 10_049, labels: ['A', 'B', 'C', 'D', 'E'] })).toBe(
+      true,
+    );
+  });
+});
+
+describe('buildBoardPages', () => {
+  const pageNumbers = (columns: readonly { cells: readonly { number: number }[] }[]) =>
+    columns.flatMap((column) => column.cells.map((cell) => cell.number));
+
+  it('keeps the standard 75-ball board on one page, rendered as today', () => {
+    const board = buildNumberBoard(standardPool, [7], 7);
+    const pages = buildBoardPages(standardPool, [7], 7, pageGridFor(standardPool));
+    expect(pages.pages).toHaveLength(1);
+    expect(pages.pages[0]?.grid).toEqual({ columns: 16, rows: 5 });
+    expect(pages.pages[0]?.board).toEqual(board);
+    expect(pages.latestPage).toBe(0);
+  });
+
+  it('keeps a 90-ball board (9 labels of 10) on one page', () => {
+    const pool = poolOf(10, ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I']);
+    const pages = buildBoardPages(pool, [], null, pageGridFor(pool));
+    expect(pages.pages).toHaveLength(1);
+    expect(pages.pages[0]?.grid).toEqual({ columns: 11, rows: 9 });
+  });
+
+  it('keeps a small unlabeled pool on one page of the digit-count grid', () => {
+    const full = buildBoardPages(poolOf(150), [], null, pageGridFor(poolOf(150)));
+    expect(full.pages).toHaveLength(1);
+    expect(full.pages[0]?.grid).toEqual({ columns: 10, rows: 15 });
+    // 1-90 stays the 10x9 grid it renders on today.
+    const ninety = buildBoardPages(poolOf(90), [], null, pageGridFor(poolOf(90)));
+    expect(ninety.pages).toHaveLength(1);
+    expect(ninety.pages[0]?.grid).toEqual({ columns: 10, rows: 9 });
+  });
+
+  it('pages an unlabeled pool on a supplied grid smaller than its digit-count grid', () => {
+    // 1-100 fits the 10x15 digit-count grid on one page, but not a 5x10 grid of 50 cells.
+    const pool = poolOf(100);
+    const grid = { columns: 5, rows: 10 };
+    // The paging decision, the page count, the latest page, and the built pages all agree.
+    expect(needsBoardPaging(pool, grid)).toBe(true);
+    expect(countBoardPages(pool, grid)).toBe(2);
+    expect(latestBoardPage(pool, grid, 80)).toBe(1);
+    const pages = buildBoardPages(pool, [], null, grid);
+    expect(pages.pages).toHaveLength(2);
+    expect(pageNumbers(pages.pages[0]?.board.columns ?? [])).toEqual(
+      Array.from({ length: 50 }, (_, i) => i + 1),
+    );
+    expect(pageNumbers(pages.pages[1]?.board.columns ?? [])).toEqual(
+      Array.from({ length: 50 }, (_, i) => 51 + i),
+    );
+    expect(pages.pages[0]?.grid).toEqual(grid);
+    expect(pages.pages[1]?.grid).toEqual(grid);
+  });
+
+  it('lays a pool that fits one supplied grid out on that grid', () => {
+    // 1-40 fits the 5x10 grid (50 cells), so it stays one page — on the supplied columns, not the
+    // 10-column digit-count grid.
+    const pool = poolOf(40);
+    const grid = { columns: 5, rows: 10 };
+    expect(needsBoardPaging(pool, grid)).toBe(false);
+    const pages = buildBoardPages(pool, [], null, grid);
+    expect(pages.pages).toHaveLength(1);
+    expect(pages.pages[0]?.grid).toEqual({ columns: 5, rows: 8 });
+  });
+
+  it('pages a 1-2,000 pool into 14 pages, the last one partial', () => {
+    const pool = poolOf(2_000);
+    const pages = buildBoardPages(pool, [150, 160], 160, pageGridFor(pool));
+    expect(pages.pages).toHaveLength(14);
+    expect(pages.pages[0]?.grid).toEqual({ columns: 10, rows: 15 });
+    expect(pages.pages[12]?.grid).toEqual({ columns: 10, rows: 15 });
+    // The partial last page holds 50 numbers in 5 rows, so its text only grows.
+    expect(pages.pages[13]?.grid).toEqual({ columns: 10, rows: 5 });
+    expect(pageNumbers(pages.pages[0]?.board.columns ?? [])).toEqual(
+      Array.from({ length: 150 }, (_, i) => i + 1),
+    );
+    expect(pageNumbers(pages.pages[13]?.board.columns ?? [])).toEqual(
+      Array.from({ length: 50 }, (_, i) => 1_951 + i),
+    );
+    // The states land on the pages holding their numbers.
+    const stateOf = (page: number, number: number) =>
+      pages.pages[page]?.board.columns[0]?.cells.find((cell) => cell.number === number)?.state;
+    expect(stateOf(0, 150)).toBe('drawn');
+    expect(stateOf(1, 160)).toBe('latest');
+    expect(stateOf(1, 151)).toBe('not-drawn');
+  });
+
+  it('pages a 1-10,000 pool into 67 pages', () => {
+    const pool = poolOf(10_000);
+    const pages = buildBoardPages(pool, [], null, pageGridFor(pool));
+    expect(pages.pages).toHaveLength(67);
+    expect(pages.pages[66]?.grid).toEqual({ columns: 10, rows: 10 });
+  });
+
+  it('pages 5- and 6-digit pools on their digit-count grids', () => {
+    // 100,001-100,120: 6 digits, one page of the 8x15 grid instead of today's ~12.6 px board.
+    const onePage = buildBoardPages(
+      { min: 100_001, max: 100_120, labels: null },
+      [],
+      null,
+      pageGridFor({ min: 100_001, max: 100_120, labels: null }),
+    );
+    expect(onePage.pages).toHaveLength(1);
+    expect(onePage.pages[0]?.grid).toEqual({ columns: 8, rows: 15 });
+    // 100,001-110,000: 10,000 six-digit numbers, 84 pages of 120 on the 8x15 grid.
+    const pool = { min: 100_001, max: 110_000, labels: null };
+    const pages = buildBoardPages(pool, [], null, pageGridFor(pool));
+    expect(pages.pages).toHaveLength(84);
+    expect(pages.pages[0]?.grid).toEqual({ columns: 8, rows: 15 });
+    expect(pages.pages[83]?.grid).toEqual({ columns: 8, rows: 5 });
+  });
+
+  it('pages a 5x2,000 labeled pool into 223 pages of 5 rows and 10 columns', () => {
+    const pool = poolOf(2_000, ['A', 'B', 'C', 'D', 'E']);
+    const pages = buildBoardPages(pool, [], null, pageGridFor(pool));
+    expect(pages.pages).toHaveLength(223);
+    expect(pages.pages[0]?.grid).toEqual({ columns: 10, rows: 5 });
+    // 9 cells per label per page (the 5-digit limit), the last chunk holds the remaining 2.
+    expect(pages.pages[0]?.board.columns.map((c) => c.cells)).toHaveLength(5);
+    expect(pages.pages[0]?.board.columns[0]?.cells).toHaveLength(9);
+    expect(pages.pages[222]?.board.columns[0]?.cells).toHaveLength(2);
+    // The grid stays at the cell limit, so the thin last chunk keeps the font size.
+    expect(pages.pages[222]?.grid).toEqual({ columns: 10, rows: 5 });
+  });
+
+  it('pages a 100x100 labeled pool into 7 label blocks of 12 cell chunks', () => {
+    const pool = poolOf(
+      100,
+      Array.from({ length: 100 }, (_, i) => `L${i}`),
+    );
+    const pages = buildBoardPages(pool, [], null, pageGridFor(pool));
+    expect(pages.pages).toHaveLength(7 * 12);
+    expect(pages.pages[0]?.grid).toEqual({ columns: 10, rows: 15 });
+    // The 6th block holds 10 labels, and a block starts after the 12 chunks of the one before.
+    expect(pages.pages[12]?.board.columns).toHaveLength(15);
+    expect(pages.pages[7 * 12 - 1]?.board.columns).toHaveLength(10);
+  });
+
+  it('sweeps cell chunks first, then label blocks, with all labels of a block together', () => {
+    const pool = poolOf(25, ['A', 'B', 'C']);
+    const pages = buildBoardPages(pool, [], null, pageGridFor(pool));
+    expect(pages.pages).toHaveLength(3);
+    expect(
+      pages.pages.map((page) =>
+        page.board.columns.map((column) => [
+          column.label,
+          column.cells[0]?.number,
+          column.cells.at(-1)?.number,
+        ]),
+      ),
+    ).toEqual([
+      [
+        ['A', 1, 9],
+        ['B', 26, 34],
+        ['C', 51, 59],
+      ],
+      [
+        ['A', 10, 18],
+        ['B', 35, 43],
+        ['C', 60, 68],
+      ],
+      [
+        ['A', 19, 25],
+        ['B', 44, 50],
+        ['C', 69, 75],
+      ],
+    ]);
+  });
+
+  it('pages the 5x15 pools of 4- and 5-digit numbers the approval asks for', () => {
+    // 4 digits: 15 cells exceed the 11-cell limit, so the pool pages 11 + 4 cells per label.
+    const four = { min: 1_000, max: 1_074, labels: ['A', 'B', 'C', 'D', 'E'] };
+    const fourPages = buildBoardPages(four, [], null, pageGridFor(four));
+    expect(fourPages.pages).toHaveLength(2);
+    expect(fourPages.pages[0]?.grid).toEqual({ columns: 12, rows: 5 });
+    expect(fourPages.pages[0]?.board.columns[0]?.cells).toHaveLength(11);
+    expect(fourPages.pages[1]?.board.columns[0]?.cells).toHaveLength(4);
+    expect(fourPages.pages[1]?.board.columns[0]?.cells[0]?.number).toBe(1_011);
+
+    // 5 digits: the 9-cell limit pages the same pool 9 + 6 cells per label.
+    const five = { min: 10_000, max: 10_074, labels: ['A', 'B', 'C', 'D', 'E'] };
+    const fivePages = buildBoardPages(five, [], null, pageGridFor(five));
+    expect(fivePages.pages).toHaveLength(2);
+    expect(fivePages.pages[0]?.grid).toEqual({ columns: 10, rows: 5 });
+    expect(fivePages.pages[0]?.board.columns[0]?.cells).toHaveLength(9);
+    expect(fivePages.pages[1]?.board.columns[0]?.cells).toHaveLength(6);
+    expect(fivePages.pages[1]?.board.columns[0]?.cells[0]?.number).toBe(10_009);
+  });
+
+  it('marks the states on the pages of a labeled pool', () => {
+    const pool = poolOf(2_000, ['A', 'B', 'C', 'D', 'E']);
+    const pages = buildBoardPages(pool, [9, 2_500], 2_500, pageGridFor(pool));
+    const stateOf = (page: number, column: number, number: number) =>
+      pages.pages[page]?.board.columns[column]?.cells.find((cell) => cell.number === number)?.state;
+    // 9 is in label A's first chunk (page 0); 2,500 is in label B, cell chunk 55.
+    expect(stateOf(0, 0, 9)).toBe('drawn');
+    expect(stateOf(55, 1, 2_500)).toBe('latest');
+  });
+});
+
+describe('countBoardPages and latestBoardPage', () => {
+  it('counts the pages arithmetically, equal to buildBoardPages for each pool', () => {
+    const pools: StoredPool[] = [
+      standardPool,
+      poolOf(10, ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I']),
+      poolOf(150),
+      poolOf(151),
+      poolOf(2_000),
+      poolOf(10_000),
+      { min: 100_001, max: 110_000, labels: null },
+      { min: 10_001, max: 10_120, labels: null },
+      poolOf(2_000, ['A', 'B', 'C', 'D', 'E']),
+      poolOf(
+        100,
+        Array.from({ length: 100 }, (_, i) => `L${i}`),
+      ),
+      { min: 1_000, max: 1_074, labels: ['A', 'B', 'C', 'D', 'E'] },
+      { min: 10_000, max: 10_074, labels: ['A', 'B', 'C', 'D', 'E'] },
+    ];
+    for (const pool of pools) {
+      const grid = pageGridFor(pool);
+      expect(countBoardPages(pool, grid)).toBe(buildBoardPages(pool, [], null, grid).pages.length);
+    }
+  });
+
+  it('returns page 0 before the first draw and the page of the latest after', () => {
+    const pool = poolOf(2_000);
+    const grid = pageGridFor(pool);
+    expect(latestBoardPage(pool, grid, null)).toBe(0);
+    // Pages hold 150 numbers: 1-150 on page 0, 151-300 on page 1.
+    expect(latestBoardPage(pool, grid, 150)).toBe(0);
+    expect(latestBoardPage(pool, grid, 151)).toBe(1);
+    expect(latestBoardPage(pool, grid, 2_000)).toBe(13);
+
+    const labeled = poolOf(2_000, ['A', 'B', 'C', 'D', 'E']);
+    const labeledGrid = pageGridFor(labeled);
+    expect(latestBoardPage(labeled, labeledGrid, null)).toBe(0);
+    // Label B starts at 2,001; cell chunk 55 (9 cells each) holds cells 495-503, so 2,500.
+    expect(latestBoardPage(labeled, labeledGrid, 2_001)).toBe(0);
+    expect(latestBoardPage(labeled, labeledGrid, 2_500)).toBe(55);
+    // The last page holds the thin last chunk (cells 1,998-2,000) of every label.
+    expect(latestBoardPage(labeled, labeledGrid, 10_000)).toBe(222);
+  });
+
+  it('selects the page of the latest number when labels repeat', () => {
+    // Repeated labels are valid: validatePoolConfig accepts them. The column of the latest number
+    // must come from its offset, not from its label text, or the automatic page hides the latest
+    // draw (review finding on #64).
+    const pool = { min: 1, max: 80, labels: ['A', 'A'] };
+    const grid = pageGridFor(pool);
+    // perLabel 40, 9 cells per chunk: each page holds one chunk of both columns, so page 0 holds
+    // 1-9 and 41-49, page 1 holds 10-18 and 50-58, and page 4 the thin last chunks 37-40, 77-80.
+    expect(countBoardPages(pool, grid)).toBe(5);
+    expect(latestBoardPage(pool, grid, 1)).toBe(0);
+    expect(latestBoardPage(pool, grid, 40)).toBe(4);
+    expect(latestBoardPage(pool, grid, 41)).toBe(0);
+    expect(latestBoardPage(pool, grid, 50)).toBe(1);
+    expect(latestBoardPage(pool, grid, 80)).toBe(4);
+    // The selected page holds the number on the pages buildBoardPages lays out.
+    const latest = 50;
+    const built = buildBoardPages(pool, [latest], latest, grid);
+    const page = built.latestPage;
+    expect(latestBoardPage(pool, grid, latest)).toBe(page);
+    const holds = built.pages[page]?.board.columns.some((column) =>
+      column.cells.some((cell) => cell.number === latest),
+    );
+    expect(holds).toBe(true);
+  });
+
+  it('keeps latestBoardPage within the pages of a pool that fits one', () => {
+    expect(latestBoardPage(standardPool, pageGridFor(standardPool), 75)).toBe(0);
+    expect(latestBoardPage(poolOf(90), pageGridFor(poolOf(90)), 90)).toBe(0);
   });
 });

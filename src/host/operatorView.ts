@@ -7,6 +7,8 @@
  * - Draw control: the draw button (start / stop), the status, and the next round's effect
  * - The reach reservation, the projection's display mode, "Start new game", and "Undo"
  *   (#33), which takes back the last draw after a confirmation
+ * - The board page buttons of a paged pool (#64): this window owns the page and sends it to the
+ *   displays, so the preview and a reloaded projection window show the same page
  * - Effect and sound settings, applied to the state at once and used by the next round
  * - The history table, newest first
  * - The footer, listing the keyboard shortcuts (#10)
@@ -33,6 +35,7 @@ import {
 } from '../core';
 import { EFFECTS } from '../effects';
 import type { Messages } from '../i18n';
+import { createBoardPageControl, type BoardPageControl } from './boardPageControl';
 import type { DrawController } from './drawController';
 import { bindDrawToLink, createDrawSender } from './drawLink';
 import { type ConnectionStatus, createOperatorLink, type OperatorLink } from './operatorLink';
@@ -45,6 +48,7 @@ import {
   nextEffectText,
   parseMinSpinSeconds,
 } from './operatorModel';
+import { countBoardPages, pageGridFor } from './numberBoard';
 import type { ProjectionWindowHandle } from './operatorLink';
 import { bindReachRow } from './reachRow';
 import {
@@ -232,6 +236,11 @@ export interface OperatorViewOptions {
    * state change.
    */
   readonly saveFailed?: boolean;
+  /**
+   * The board page control to continue with, when the caller has one, such as the one handed over
+   * by the single-screen mode; a fresh control otherwise (#64).
+   */
+  readonly boardPage?: BoardPageControl | undefined;
 }
 
 /**
@@ -276,8 +285,37 @@ export function mountOperatorView(
   /** Sends to the projection window and the preview; reports whether a display will settle it. */
   const drawSender = createDrawSender(link, previewLink);
   const { send } = drawSender;
+
+  // The board page of a paged pool (#64): this window owns it and sends the effective index with
+  // every state sync and after a `hello`, so the preview and a reloaded projection window show it.
+  // A handover from the single-screen mode brings its control, so the pin survives the switch.
+  const boardPage = options.boardPage ?? createBoardPageControl();
+  /** Tracks the settled latest of the state: lifts the pin when a draw lands, an undo, or a new game changes it. */
+  const syncBoardPage = () => {
+    // A running round's draw is not settled yet: its number does not count as latest until the
+    // effect lands, so the pin survives the spin.
+    if (controller.phase !== 'waiting') {
+      return;
+    }
+    boardPage.sync(gameState.pool, gameState.history.at(-1)?.number ?? null);
+  };
+  const sendBoardPage = (target: OperatorLink) => {
+    const page = boardPage.page();
+    if (page !== null) {
+      target.send({ type: 'board-page', payload: { page } });
+    }
+  };
+  const sendBoardPageEverywhere = () => {
+    sendBoardPage(link);
+    sendBoardPage(previewLink);
+  };
+
   const syncState = () => {
+    // The page goes before the state it belongs to, so a window that shows the state at once
+    // already shows the operator's page.
+    sendBoardPage(previewLink);
     previewLink.syncState();
+    sendBoardPage(link);
     link.syncState();
   };
 
@@ -333,10 +371,14 @@ export function mountOperatorView(
   reachRow.append(reachButton, reachNote, reachCancel);
 
   const displayButton = button('');
+  // The board page buttons of a paged pool (#64), beside the display button; the visibility
+  // follows the display mode and the pool in `refresh`.
+  const prevPageButton = button(messages.boardPrevPage);
+  const nextPageButton = button(messages.boardNextPage);
   const newGameButton = button(messages.newGame);
   const undoButton = button(messages.undo);
   const gameActions = element('div', 'operator-game-actions');
-  gameActions.append(displayButton, newGameButton, undoButton);
+  gameActions.append(displayButton, prevPageButton, nextPageButton, newGameButton, undoButton);
 
   const control = element('section', 'operator-control');
   control.append(drawButton, drawStatus, nextEffect, reachRow, gameActions);
@@ -467,6 +509,8 @@ export function mountOperatorView(
   const commit = (next: GameState, sync: boolean) => {
     gameState = next;
     saveNotice.hidden = saveGame(services, next);
+    // Before the sync, so the page that goes with the state is the one of this state (#64).
+    syncBoardPage();
     if (sync) {
       syncState();
     }
@@ -608,6 +652,12 @@ export function mountOperatorView(
 
     displayButton.textContent =
       gameState.displayMode === 'board' ? messages.showEffect : messages.showBoard;
+    // The page buttons show only for a paged pool in the board display mode (#64).
+    const pagedBoard =
+      gameState.displayMode === 'board' &&
+      countBoardPages(gameState.pool, pageGridFor(gameState.pool)) > 1;
+    prevPageButton.hidden = !pagedBoard;
+    nextPageButton.hidden = !pagedBoard;
     newGameButton.disabled = phase !== 'waiting';
     undoButton.disabled = !canUndo();
     singleButton.disabled = phase !== 'waiting';
@@ -630,7 +680,29 @@ export function mountOperatorView(
   // A preview that loads mid-spin needs the running round too. It settles a round only when it
   // alone received the stop.
   bindDrawToLink(controller, previewLink, { settles: drawSender.previewSettles });
-  controller.onChange(refresh);
+  // A projection view that loads or reloads gets the operator's board page before its state
+  // arrives: the link emits `hello` to its listeners before it answers with the `state-sync` (#64).
+  link.onMessage((message) => {
+    if (message.type === 'hello') {
+      sendBoardPage(link);
+    }
+  });
+  previewLink.onMessage((message) => {
+    if (message.type === 'hello') {
+      sendBoardPage(previewLink);
+    }
+  });
+  // A round that just settled may have changed the latest settled number (a draw landed or was
+  // interrupted): sync the page control and send its page before the screen refreshes (#64).
+  let lastPhase = controller.phase;
+  controller.onChange(() => {
+    if (controller.phase === 'waiting' && lastPhase !== 'waiting') {
+      syncBoardPage();
+      sendBoardPageEverywhere();
+    }
+    lastPhase = controller.phase;
+    refresh();
+  });
 
   openButton.addEventListener('click', () => {
     openProjectionWindow(link, blocked);
@@ -655,6 +727,16 @@ export function mountOperatorView(
     send({ type: 'display-mode', payload: { mode } });
   };
   displayButton.addEventListener('click', toggleDisplayMode);
+
+  // The page buttons step the pinned page (#64). The send goes to both displays, so the preview
+  // and the projection window show the same page as this window.
+  const stepBoardPage = (delta: number) => {
+    if (boardPage.step(delta) !== null) {
+      sendBoardPageEverywhere();
+    }
+  };
+  prevPageButton.addEventListener('click', () => stepBoardPage(-1));
+  nextPageButton.addEventListener('click', () => stepBoardPage(1));
 
   effectModeSelect.addEventListener('change', () => {
     changeSettings({ effectMode: effectModeSelect.value as GameSettings['effectMode'] });
@@ -704,6 +786,9 @@ export function mountOperatorView(
     // lose the only copy of the settings if that save then fails (#95).
     const next = createGameState({ settings: gameState.settings, pool: gameState.pool });
     controller.reset();
+    // The state sync alone cannot lift the board page pin here: a new game over an undrawn one
+    // keeps the latest `null`, which the control reads as unchanged (#64 review). Lift it explicitly.
+    boardPage.newGame();
     commit(next, true);
   };
   newGameButton.addEventListener('click', () => newGameDialog.showModal());
@@ -787,13 +872,17 @@ export function mountOperatorView(
     document.removeEventListener('mousedown', onMouseDown);
     root.classList.remove('operator');
     root.replaceChildren();
-    mountSingleView(root, messages, services, gameState);
+    // The page control carries over with the game, so a pinned page survives the switch (#64).
+    mountSingleView(root, messages, services, gameState, { boardPage });
   });
 
   applySoundSettings(services.sound, gameState.settings);
+  // The page control starts from this window's settled state (#64).
+  syncBoardPage();
   previewLink.open();
   if (existingLink !== undefined) {
     // The projection window may already show another state (for example after single-screen mode).
+    sendBoardPage(link);
     link.syncState();
   }
   if (openProjectionOnMount) {

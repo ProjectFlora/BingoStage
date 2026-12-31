@@ -93,6 +93,17 @@ describe('parseMessage to the projection window', () => {
     });
   });
 
+  it('accepts board-page (#64)', () => {
+    expect(parseMessage(envelope('board-page', { page: 0 }), 'to-projection')).toEqual({
+      ok: true,
+      message: { type: 'board-page', payload: { page: 0 } },
+    });
+    expect(parseMessage(envelope('board-page', { page: 3 }), 'to-projection')).toEqual({
+      ok: true,
+      message: { type: 'board-page', payload: { page: 3 } },
+    });
+  });
+
   it('drops unknown payload fields', () => {
     const result = parseMessage(
       envelope('display-mode', { mode: 'effect', x: 1 }),
@@ -179,6 +190,12 @@ describe('parseMessage to the projection window', () => {
     ],
     ['effect-stop-request with a string round', envelope('effect-stop-request', { round: '1' })],
     ['display-mode with an unknown mode', envelope('display-mode', { mode: 'fullscreen' })],
+    ['board-page without a page', envelope('board-page', {})],
+    ['board-page with a negative page', envelope('board-page', { page: -1 })],
+    ['board-page with a fractional page', envelope('board-page', { page: 1.5 })],
+    ['board-page with a non-finite page', envelope('board-page', { page: Infinity })],
+    ['board-page with a string page', envelope('board-page', { page: '2' })],
+    ['board-page with a non-object payload', envelope('board-page', 3)],
     ['a visibility report', envelope('visibility', { hidden: true })],
     ['an unknown type', envelope('reload', {})],
     ['an operator-bound type', envelope('hello', {})],
