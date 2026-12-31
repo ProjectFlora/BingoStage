@@ -40,6 +40,28 @@ export interface Messages {
   boardPrevPage: string;
   /** The button, in the operator window and the single-screen toolbar, that steps to the next board page (#64). */
   boardNextPage: string;
+  /** The accessible name of the scrolling recap, which lists the drawn numbers (#117). */
+  recapHeading: string;
+  /** The button that starts the scrolling recap (#117). */
+  recapStart: string;
+  /** The button that ends the scrolling recap (#117). */
+  recapStop: string;
+  /** The button that pauses the scrolling recap (#117). */
+  recapPause: string;
+  /** The button that resumes the scrolling recap (#117). */
+  recapResume: string;
+  /** The button that steps the paused recap back one number (#117). */
+  recapStepBack: string;
+  /** The button that steps the paused recap forward one number (#117). */
+  recapStepForward: string;
+  /** The label of the recap scroll speed slider (#117). */
+  recapSpeed: string;
+  /** The label of the recap list order control (#117). */
+  recapOrder: string;
+  /** The recap order that lists the numbers in the order they were drawn (#117). */
+  recapOrderDraw: string;
+  /** The recap order that lists the numbers from smallest to largest (#117). */
+  recapOrderAscending: string;
   /** The button, in the operator window and the single-screen toolbar, that switches the screen to the number board. */
   showBoard: string;
   /** The button, in the operator window and the single-screen toolbar, that switches the screen back to the draw effect. */
@@ -217,6 +239,17 @@ export const en: Messages = {
   boardPageIndicator: (page, count) => `Page ${page} of ${count}`,
   boardPrevPage: 'Previous page',
   boardNextPage: 'Next page',
+  recapHeading: 'Recap of drawn numbers',
+  recapStart: 'Start recap',
+  recapStop: 'End recap',
+  recapPause: 'Pause recap',
+  recapResume: 'Resume recap',
+  recapStepBack: 'Step back',
+  recapStepForward: 'Step forward',
+  recapSpeed: 'Speed',
+  recapOrder: 'Order',
+  recapOrderDraw: 'Draw order',
+  recapOrderAscending: 'Ascending',
   showBoard: 'Show number board',
   showEffect: 'Show draw effect',
   singleWindowTitle: 'BingoStage – Single screen',
