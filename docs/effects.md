@@ -44,6 +44,16 @@ landing; the effect must then stop at once without throwing.
   supplies them from the game state. When the field is absent, the effect
   must fall back to a still waiting state and never show a number the host
   did not confirm as undrawn
+- **Pool size.** An effect that sizes its display from the pool (a reel or
+  tile per digit, for example) reads the pool's largest number from
+  `context.poolMax` and derives its digit count at `create()` time. The
+  field is fixed for the whole game and never derived from the drawn
+  number, so the display size cannot hint at the result. When the field is
+  absent, the effect falls back to its standard two-digit display. The
+  supported digit count is capped per effect — `SLOT_MAX_DIGITS` and
+  `SPLITFLAP_MAX_DIGITS` are 4, covering pools up to 9,999 — and a result
+  that does not fit the display lands on the plain display at once, never
+  on a partial result
 - **Sound through the host.** Effects declare sound ids in `sounds` and
   never touch audio. The host plays them through the sound manager:
 
