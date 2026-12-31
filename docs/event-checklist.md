@@ -156,6 +156,20 @@ macOS 27.3, Chrome 159, the GitHub Pages build of `a327f0d`, with an iPad
 | 5 Failure and recovery drills | Partial | 2026-12-28 | saitomarch, Claude | Accidental close, projection window reload and close, and offline start in both modes passed. Power not checked |
 | 6 Single-screen fallback | Pass | 2026-12-28 | Claude | 10 draws, reach reservation, milestone effect, and the number board with **B** and the toolbar button. After Fireworks, switching from the board back to the effect hides the number for about 1.4 s ([#106](https://github.com/ProjectFlora/BingoStage/issues/106)) |
 
+### macOS + Chrome (1.1.0)
+
+macOS 27.3, Chrome 159, the GitHub Pages build of 1.1.0, with an iPad
+(Sidecar) as the second screen. Japanese interface.
+
+| Section | Result | Date | Tester | Notes |
+|---|---|---|---|---|
+| 1 Preparation | Pass | 2026-12-31 | saitomarch, Claude | The app cached by an earlier version was still used on the first visit; 1.1.0 took over after every BingoStage window was closed. The pop-up was not blocked |
+| 2 Venue setup: projector | Partial | 2026-12-31 | saitomarch, Claude | Projection window fullscreen on the iPad as an extended display, text readable. Projector, its resolution, and the view from the back of a room not tested |
+| 3 Sound | Partial | 2026-12-31 | saitomarch | Sounds audible on the computer, and mute works. Venue speakers not tested |
+| 4 Gameplay rehearsal | Pass | 2026-12-31 | saitomarch, Claude | 75 draws on the iPad, no repeats, and every number matched on the operator window, the projection window, and the board. Most draws were started and stopped by a script pressing the **Draw** button, the others with **Space**. Minimum spin time 0.5 s, animations smooth. All ten effects, fixed and random mode, the milestone effect, and the reach reservation worked. Undo passed, also twice in a row and for a reach round, which restored the reservation |
+| 5 Failure and recovery drills | Pass | 2026-12-31 | saitomarch, Claude | Accidental close, projection window reload and close during a draw, offline start with draws in both modes, and power. After the operator window was closed, the old projection window stayed open with the last number, and **Resume** opened a second one: close the old window and move the new one to the projector |
+| 6 Single-screen fallback | Pass | 2026-12-31 | Claude | 3 draws, reach reservation, the number board with **B** and the toolbar button, and the return to two screens |
+
 ### macOS + Firefox
 
 | Section | Result | Date | Tester | Notes |
