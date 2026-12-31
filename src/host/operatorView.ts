@@ -20,14 +20,17 @@
  * (see `drawController.ts`).
  */
 import {
+  changePool,
   createGameState,
   DEFAULT_SETTINGS,
   type DisplayMode,
   type EffectId,
   type GameSettings,
   type GameState,
+  MAX_POOL_SIZE,
   MILESTONE_INTERVALS,
   type MilestoneInterval,
+  poolFromSettings,
   setDisplayMode,
   setReachReserved,
   undoLastDraw,
@@ -47,6 +50,7 @@ import {
   minSpinSeconds,
   nextEffectText,
   parseMinSpinSeconds,
+  parsePoolEdit,
 } from './operatorModel';
 import { countBoardPages, pageGridFor } from './numberBoard';
 import type { ProjectionWindowHandle } from './operatorLink';
@@ -385,6 +389,24 @@ export function mountOperatorView(
 
   // ---- Settings ----
   const settingsHeading = element('h2', '', messages.settingsHeading);
+  // The pool of the game (#38): the number range and the column labels, locked once a number
+  // has been drawn or a round runs, because the pool is then fixed for this game.
+  const poolMinInput = element('input');
+  poolMinInput.type = 'number';
+  poolMinInput.min = '1';
+  poolMinInput.step = '1';
+  poolMinInput.inputMode = 'numeric';
+  const poolMaxInput = element('input');
+  poolMaxInput.type = 'number';
+  poolMaxInput.min = '1';
+  poolMaxInput.step = '1';
+  poolMaxInput.inputMode = 'numeric';
+  const columnLabelsCheckbox = checkbox();
+  const poolLockedNote = element('p', 'notice operator-pool-locked', messages.settingsPoolLocked);
+  poolLockedNote.hidden = true;
+  const poolError = element('p', 'notice operator-pool-error');
+  poolError.setAttribute('role', 'alert');
+  poolError.hidden = true;
   const effectModeSelect = select(
     (['fixed', 'random'] as const).map((mode) => ({
       value: mode,
@@ -428,6 +450,11 @@ export function mountOperatorView(
   settings.hidden = true;
   settings.append(
     settingsHeading,
+    labeled(messages.settingsPoolMin, poolMinInput),
+    labeled(messages.settingsPoolMax, poolMaxInput),
+    labeled(messages.settingsColumnLabels, columnLabelsCheckbox, 'operator-field operator-check'),
+    poolLockedNote,
+    poolError,
     labeled(messages.settingsEffectMode, effectModeSelect),
     labeled(messages.settingsFixedEffect, fixedEffectSelect),
     effectDescription,
@@ -527,16 +554,55 @@ export function mountOperatorView(
     },
   });
 
+  /** Whether the pool settings can change right now (#38): nothing drawn, and no round running. */
+  const poolEditable = (): boolean =>
+    gameState.history.length === 0 && controller.phase === 'waiting';
+
   const changeSettings = (changes: Partial<GameSettings>) => {
     try {
       const next = updateSettings(gameState, changes);
-      applySoundSettings(services.sound, next.settings);
-      saveSettings(services, next.settings);
-      commit(next, true);
+      // A pool edit changes the pool of the current game while it is editable (#38); once a
+      // number is drawn the pool is fixed, and the settings only carry to the next game.
+      const touchesPool = 'poolMin' in changes || 'poolMax' in changes || 'columnLabels' in changes;
+      const withPool =
+        touchesPool && poolEditable() ? changePool(next, poolFromSettings(next.settings)) : next;
+      applySoundSettings(services.sound, withPool.settings);
+      saveSettings(services, withPool.settings);
+      commit(withPool, true);
     } catch {
       // An invalid value (for example an unreadable number) is not applied; show the state again.
       refresh();
     }
+  };
+
+  /** Applies a pool edit from the settings inputs, or shows why it was rejected (#38). */
+  const applyPoolEdit = () => {
+    if (!poolEditable()) {
+      return;
+    }
+    const result = parsePoolEdit(
+      poolMinInput.value,
+      poolMaxInput.value,
+      columnLabelsCheckbox.checked,
+    );
+    if (!result.ok) {
+      poolError.textContent =
+        result.reason === 'tooLarge'
+          ? messages.settingsPoolTooLarge(MAX_POOL_SIZE)
+          : result.reason === 'labels'
+            ? messages.settingsPoolLabels
+            : messages.settingsPoolInvalid;
+      poolError.hidden = false;
+      // The inputs go back to the settings in effect.
+      refreshSettings();
+      return;
+    }
+    poolError.hidden = true;
+    changeSettings({
+      poolMin: result.poolMin,
+      poolMax: result.poolMax,
+      columnLabels: result.columnLabels,
+    });
   };
 
   const fillEffectSelect = (
@@ -610,6 +676,24 @@ export function mountOperatorView(
     muteCheckbox.checked = s.muted;
     if (document.activeElement !== minSpinInput) {
       minSpinInput.value = String(minSpinSeconds(s));
+    }
+
+    // The pool settings (#38): the range and the labels checkbox, locked once a number has been
+    // drawn or a round runs, because the pool is fixed for this game then.
+    if (document.activeElement !== poolMinInput) {
+      poolMinInput.value = String(s.poolMin);
+    }
+    if (document.activeElement !== poolMaxInput) {
+      poolMaxInput.value = String(s.poolMax);
+    }
+    columnLabelsCheckbox.checked = s.columnLabels;
+    const editable = poolEditable();
+    poolMinInput.disabled = !editable;
+    poolMaxInput.disabled = !editable;
+    columnLabelsCheckbox.disabled = !editable;
+    poolLockedNote.hidden = editable;
+    if (!editable) {
+      poolError.hidden = true;
     }
   };
 
@@ -772,6 +856,11 @@ export function mountOperatorView(
     }
     changeSettings({ minSpinMs: ms });
   });
+  // The pool settings apply as one edit (#38): any of the three controls revalidates the whole
+  // range, so a half-entered range never reaches the settings.
+  poolMinInput.addEventListener('change', applyPoolEdit);
+  poolMaxInput.addEventListener('change', applyPoolEdit);
+  columnLabelsCheckbox.addEventListener('change', applyPoolEdit);
 
   const resetSettings = () => {
     lastMilestoneInterval = DEFAULT_MILESTONE_INTERVAL;
@@ -782,9 +871,10 @@ export function mountOperatorView(
   resetSettingsButton.addEventListener('click', () => resetSettingsDialog.showModal());
 
   const startNewGame = () => {
-    // A new game keeps the settings. Its save replaces the old game in place: clearing first would
+    // A new game keeps the settings, and with them the pool settings: it draws from the
+    // configured range (#38). Its save replaces the old game in place: clearing first would
     // lose the only copy of the settings if that save then fails (#95).
-    const next = createGameState({ settings: gameState.settings, pool: gameState.pool });
+    const next = createGameState({ settings: gameState.settings });
     controller.reset();
     // The state sync alone cannot lift the board page pin here: a new game over an undrawn one
     // keeps the latest `null`, which the control reads as unchanged (#64 review). Lift it explicitly.

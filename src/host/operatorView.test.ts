@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createGameState, recordDraw, setDisplayMode, type GameState } from '../core';
+import {
+  createGameStore,
+  createGameState,
+  createSettingsStore,
+  recordDraw,
+  setDisplayMode,
+  type GameState,
+  type KeyValueStorage,
+} from '../core';
 import { en } from '../i18n/messages/en';
 import { createBoardPageControl, type BoardPageControl } from './boardPageControl';
 import { createOperatorLink, type OperatorLink, type ProjectionWindowHandle } from './operatorLink';
@@ -156,6 +164,10 @@ class FakeElement {
   readonly contentWindow: null = null;
   type = '';
   disabled = false;
+  /** The current value of an `<input>`, as the real element has it; other tags keep it `''`. */
+  value = '';
+  /** The checked state of an `<input type="checkbox">`; other tags keep it `false`. */
+  checked = false;
   /** The open state of a `<dialog>`, as the real element has it; other tags keep it `false`. */
   open = false;
 
@@ -245,7 +257,10 @@ function testServices(): SessionServices {
 }
 
 /** Mounts the operator view over the fake DOM and returns its root. */
-function mountOperator(options: OperatorViewOptions = {}): FakeElement {
+function mountOperator(
+  options: OperatorViewOptions = {},
+  services: SessionServices = testServices(),
+): FakeElement {
   vi.stubGlobal('document', {
     title: '',
     activeElement: null,
@@ -274,7 +289,7 @@ function mountOperator(options: OperatorViewOptions = {}): FakeElement {
   );
 
   const root = new FakeElement('div');
-  mountOperatorView(root as unknown as HTMLElement, en, testServices(), options);
+  mountOperatorView(root as unknown as HTMLElement, en, services, options);
   return root;
 }
 
@@ -352,7 +367,12 @@ describe('board page ownership (#64)', () => {
             effect: 'simple',
             reason: 'normal',
           }),
-        createGameState({ pool: { min: 1, max: 2_000 }, settings: { minSpinMs: 0 } }),
+        createGameState({
+          pool: { min: 1, max: 2_000 },
+          // The settings' pool matches the game's pool, as in a real game (#38): a new game
+          // derives its pool from the settings, so they must not diverge.
+          settings: { minSpinMs: 0, poolMin: 1, poolMax: 2_000, columnLabels: false },
+        }),
       ),
       mode,
     );
@@ -564,5 +584,202 @@ describe('bindProjectionHidden', () => {
     projection.closed = true;
     tick();
     expect(notice.hidden).toBe(true);
+  });
+});
+
+describe('pool settings in the operator window (#38)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** An in-memory storage, as the settings-reset tests use. */
+  function memoryStorage(): KeyValueStorage {
+    const data = new Map<string, string>();
+    return {
+      getItem: (key) => data.get(key) ?? null,
+      setItem: (key, value) => {
+        data.set(key, value);
+      },
+      removeItem: (key) => {
+        data.delete(key);
+      },
+    };
+  }
+
+  /** Services over the real stores in `storage`, with silent sound. */
+  function storageServices(storage: KeyValueStorage): SessionServices {
+    return {
+      store: createGameStore({ storage, now: () => 0 }),
+      settingsStore: createSettingsStore({ storage }),
+      sound: {
+        preload: () => Promise.resolve(),
+        unlock: () => Promise.resolve(),
+        isUnlocked: () => true,
+        play: () => {},
+        loop: () => () => {},
+        stopAll: () => {},
+        setVolume: () => {},
+        setMuted: () => {},
+      },
+      locale: 'en',
+    };
+  }
+
+  /**
+   * The number inputs of the settings section, in order: the pool's lowest and highest number,
+   * then the minimum spin time. The settings section comes before any other input.
+   */
+  const numberInputs = (root: FakeElement): FakeElement[] =>
+    [...root.walk()].filter((node) => node.tag === 'input' && node.type === 'number');
+  /** The pool inputs: the lowest and the highest number. */
+  const poolInputs = (root: FakeElement): [FakeElement, FakeElement] => {
+    const found = numberInputs(root);
+    const min = found[0];
+    const max = found[1];
+    if (min === undefined || max === undefined) {
+      throw new Error('the settings show no pool inputs');
+    }
+    return [min, max];
+  };
+  /** The checkboxes of the settings section; the labels checkbox comes first. */
+  const labelsCheckbox = (root: FakeElement): FakeElement => {
+    const found = [...root.walk()].find((node) => node.tag === 'input' && node.type === 'checkbox');
+    if (found === undefined) {
+      throw new Error('the settings show no labels checkbox');
+    }
+    return found;
+  };
+  const byClass = (root: FakeElement, name: string): FakeElement | undefined =>
+    [...root.walk()].find((node) => node.className.split(' ').includes(name));
+  const fire = (el: FakeElement, type: string): void => {
+    for (const listener of el.listeners.get(type) ?? []) {
+      (listener as () => void)();
+    }
+  };
+  const click = (el: FakeElement): void => fire(el, 'click');
+  /** The button with the given text. */
+  const buttonWith = (root: FakeElement, text: string): FakeElement => {
+    const found = [...root.walk()].find(
+      (node) => node.tag === 'button' && node.textContent === text,
+    );
+    if (found === undefined) {
+      throw new Error(`no "${text}" button`);
+    }
+    return found;
+  };
+
+  it('shows the configured range and label choice, editable while nothing is drawn', () => {
+    const root = mountOperator({
+      state: createGameState({ settings: { poolMin: 100, poolMax: 199, columnLabels: false } }),
+    });
+    const [min, max] = poolInputs(root);
+    expect(min.value).toBe('100');
+    expect(max.value).toBe('199');
+    expect(labelsCheckbox(root).checked).toBe(false);
+    expect(min.disabled).toBe(false);
+    expect(max.disabled).toBe(false);
+    expect(byClass(root, 'operator-pool-locked')?.hidden).toBe(true);
+    expect(byClass(root, 'operator-pool-error')?.hidden).toBe(true);
+  });
+
+  it('applies a range edit to the undrawn game and saves it', () => {
+    const storage = memoryStorage();
+    const root = mountOperator({}, storageServices(storage));
+    const [min, max] = poolInputs(root);
+    min.value = '10';
+    max.value = '109';
+    fire(min, 'change');
+    // 10–109 is 100 numbers: five equal columns of 20 with the labels on.
+    expect(createSettingsStore({ storage }).load()).toMatchObject({
+      status: 'loaded',
+      settings: { poolMin: 10, poolMax: 109, columnLabels: true },
+    });
+    expect(createGameStore({ storage, now: () => 0 }).load()).toMatchObject({
+      status: 'loaded',
+      state: { pool: { min: 10, max: 109, labels: ['B', 'I', 'N', 'G', 'O'] } },
+    });
+    // The inputs keep the new range, and the rejection notice stays hidden.
+    expect(min.value).toBe('10');
+    expect(max.value).toBe('109');
+    expect(byClass(root, 'operator-pool-error')?.hidden).toBe(true);
+  });
+
+  it('turns the column labels off', () => {
+    const storage = memoryStorage();
+    const root = mountOperator({}, storageServices(storage));
+    labelsCheckbox(root).checked = false;
+    fire(labelsCheckbox(root), 'change');
+    expect(createSettingsStore({ storage }).load()).toMatchObject({
+      status: 'loaded',
+      settings: { poolMin: 1, poolMax: 75, columnLabels: false },
+    });
+    expect(createGameStore({ storage, now: () => 0 }).load()).toMatchObject({
+      status: 'loaded',
+      state: { pool: { min: 1, max: 75, labels: null } },
+    });
+  });
+
+  it('shows a rejection message, reverts the inputs, and saves nothing', () => {
+    const storage = memoryStorage();
+    const root = mountOperator({}, storageServices(storage));
+    const [min, max] = poolInputs(root);
+    min.value = '0';
+    fire(min, 'change');
+    const error = byClass(root, 'operator-pool-error');
+    expect(error?.hidden).toBe(false);
+    expect(error?.textContent).toBe(en.settingsPoolInvalid);
+    // The inputs go back to the settings in effect.
+    expect(min.value).toBe('1');
+    expect(max.value).toBe('75');
+    expect(createSettingsStore({ storage }).load()).toEqual({ status: 'empty' });
+    expect(createGameStore({ storage, now: () => 0 }).load()).toEqual({ status: 'empty' });
+  });
+
+  it('rejects a labeled pool that does not split into equal columns', () => {
+    const storage = memoryStorage();
+    const root = mountOperator({}, storageServices(storage));
+    const [, max] = poolInputs(root);
+    max.value = '77';
+    fire(max, 'change');
+    expect(byClass(root, 'operator-pool-error')?.textContent).toBe(en.settingsPoolLabels);
+    expect(max.value).toBe('75');
+    expect(createGameStore({ storage, now: () => 0 }).load()).toEqual({ status: 'empty' });
+  });
+
+  it('locks the pool controls once a number has been drawn', () => {
+    const state = recordDraw(createGameState(), {
+      number: 7,
+      label: 'B',
+      timestamp: 0,
+      effect: 'simple',
+      reason: 'normal',
+    });
+    const root = mountOperator({ state });
+    const [min, max] = poolInputs(root);
+    expect(min.disabled).toBe(true);
+    expect(max.disabled).toBe(true);
+    expect(labelsCheckbox(root).disabled).toBe(true);
+    expect(byClass(root, 'operator-pool-locked')?.hidden).toBe(false);
+  });
+
+  it('resets the pool of an undrawn game with the settings', () => {
+    const storage = memoryStorage();
+    const state = createGameState({
+      settings: { poolMin: 100, poolMax: 199, columnLabels: false },
+    });
+    const root = mountOperator({ state }, storageServices(storage));
+    click(buttonWith(root, en.settingsReset));
+    const dialog = [...root.walk()].find((node) => node.tag === 'dialog' && node.open);
+    const confirm =
+      dialog === undefined ? undefined : buttonWith(dialog, en.settingsResetConfirmYes);
+    click(confirm as FakeElement);
+    expect(createGameStore({ storage, now: () => 0 }).load()).toMatchObject({
+      status: 'loaded',
+      state: { pool: { min: 1, max: 75, labels: ['B', 'I', 'N', 'G', 'O'] } },
+    });
+    const [min, max] = poolInputs(root);
+    expect(min.value).toBe('1');
+    expect(max.value).toBe('75');
+    expect(labelsCheckbox(root).checked).toBe(true);
   });
 });
