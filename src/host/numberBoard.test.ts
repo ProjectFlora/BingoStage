@@ -396,6 +396,31 @@ describe('countBoardPages and latestBoardPage', () => {
     expect(latestBoardPage(labeled, labeledGrid, 10_000)).toBe(222);
   });
 
+  it('selects the page of the latest number when labels repeat', () => {
+    // Repeated labels are valid: validatePoolConfig accepts them. The column of the latest number
+    // must come from its offset, not from its label text, or the automatic page hides the latest
+    // draw (review finding on #64).
+    const pool = { min: 1, max: 80, labels: ['A', 'A'] };
+    const grid = pageGridFor(pool);
+    // perLabel 40, 9 cells per chunk: each page holds one chunk of both columns, so page 0 holds
+    // 1-9 and 41-49, page 1 holds 10-18 and 50-58, and page 4 the thin last chunks 37-40, 77-80.
+    expect(countBoardPages(pool, grid)).toBe(5);
+    expect(latestBoardPage(pool, grid, 1)).toBe(0);
+    expect(latestBoardPage(pool, grid, 40)).toBe(4);
+    expect(latestBoardPage(pool, grid, 41)).toBe(0);
+    expect(latestBoardPage(pool, grid, 50)).toBe(1);
+    expect(latestBoardPage(pool, grid, 80)).toBe(4);
+    // The selected page holds the number on the pages buildBoardPages lays out.
+    const latest = 50;
+    const built = buildBoardPages(pool, [latest], latest, grid);
+    const page = built.latestPage;
+    expect(latestBoardPage(pool, grid, latest)).toBe(page);
+    const holds = built.pages[page]?.board.columns.some((column) =>
+      column.cells.some((cell) => cell.number === latest),
+    );
+    expect(holds).toBe(true);
+  });
+
   it('keeps latestBoardPage within the pages of a pool that fits one', () => {
     expect(latestBoardPage(standardPool, pageGridFor(standardPool), 75)).toBe(0);
     expect(latestBoardPage(poolOf(90), pageGridFor(poolOf(90)), 90)).toBe(0);

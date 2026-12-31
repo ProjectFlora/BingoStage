@@ -234,12 +234,14 @@ export function latestBoardPage(pool: StoredPool, grid: GridSize, latest: number
   if (pool.labels === null) {
     return clamp(Math.floor((latest - pool.min) / (grid.columns * grid.rows)));
   }
-  const label = labelForNumber(pool, latest);
-  const labelIndex = label === null ? -1 : pool.labels.indexOf(label);
-  if (labelIndex < 0) {
+  // A number outside the pool has no page of its own; only drawn numbers reach this function.
+  if (labelForNumber(pool, latest) === null) {
     return 0;
   }
   const perLabel = (pool.max - pool.min + 1) / pool.labels.length;
+  // The column index comes from the number's offset, the same split labelForNumber makes. An
+  // indexOf(label) lookup would select the first of repeated labels, hiding the latest number.
+  const labelIndex = Math.floor((latest - pool.min) / perLabel);
   const cells = labeledPageCells(pool);
   const chunks = Math.ceil(perLabel / cells);
   return clamp(
