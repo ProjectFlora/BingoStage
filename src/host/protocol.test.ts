@@ -104,6 +104,59 @@ describe('parseMessage to the projection window', () => {
     });
   });
 
+  it('accepts recap commands (#117)', () => {
+    expect(
+      parseMessage(
+        envelope('recap', { action: 'start', order: 'draw', speed: 1 }),
+        'to-projection',
+      ),
+    ).toEqual({
+      ok: true,
+      message: { type: 'recap', payload: { action: 'start', order: 'draw', speed: 1 } },
+    });
+    expect(
+      parseMessage(
+        envelope('recap', { action: 'start', order: 'ascending', speed: 2.5 }),
+        'to-projection',
+      ),
+    ).toEqual({
+      ok: true,
+      message: { type: 'recap', payload: { action: 'start', order: 'ascending', speed: 2.5 } },
+    });
+    expect(parseMessage(envelope('recap', { action: 'stop' }), 'to-projection')).toEqual({
+      ok: true,
+      message: { type: 'recap', payload: { action: 'stop' } },
+    });
+    expect(parseMessage(envelope('recap', { action: 'pause' }), 'to-projection')).toEqual({
+      ok: true,
+      message: { type: 'recap', payload: { action: 'pause' } },
+    });
+    expect(parseMessage(envelope('recap', { action: 'resume' }), 'to-projection')).toEqual({
+      ok: true,
+      message: { type: 'recap', payload: { action: 'resume' } },
+    });
+    expect(parseMessage(envelope('recap', { action: 'step', delta: -1 }), 'to-projection')).toEqual(
+      {
+        ok: true,
+        message: { type: 'recap', payload: { action: 'step', delta: -1 } },
+      },
+    );
+    expect(
+      parseMessage(envelope('recap', { action: 'speed', speed: 0.5 }), 'to-projection'),
+    ).toEqual({
+      ok: true,
+      message: { type: 'recap', payload: { action: 'speed', speed: 0.5 } },
+    });
+  });
+
+  it('drops unknown payload fields on recap (#117)', () => {
+    const result = parseMessage(
+      envelope('recap', { action: 'pause', order: 'draw', speed: 2, extra: true }),
+      'to-projection',
+    );
+    expect(result).toEqual({ ok: true, message: { type: 'recap', payload: { action: 'pause' } } });
+  });
+
   it('drops unknown payload fields', () => {
     const result = parseMessage(
       envelope('display-mode', { mode: 'effect', x: 1 }),
@@ -196,6 +249,32 @@ describe('parseMessage to the projection window', () => {
     ['board-page with a non-finite page', envelope('board-page', { page: Infinity })],
     ['board-page with a string page', envelope('board-page', { page: '2' })],
     ['board-page with a non-object payload', envelope('board-page', 3)],
+    ['recap without an action', envelope('recap', {})],
+    ['recap with an unknown action', envelope('recap', { action: 'spin' })],
+    ['recap start without an order', envelope('recap', { action: 'start', speed: 1 })],
+    [
+      'recap start with an unknown order',
+      envelope('recap', { action: 'start', order: 'random', speed: 1 }),
+    ],
+    ['recap start without a speed', envelope('recap', { action: 'start', order: 'draw' })],
+    [
+      'recap start with a zero speed',
+      envelope('recap', { action: 'start', order: 'draw', speed: 0 }),
+    ],
+    [
+      'recap start with a negative speed',
+      envelope('recap', { action: 'start', order: 'draw', speed: -1 }),
+    ],
+    [
+      'recap start with a non-finite speed',
+      envelope('recap', { action: 'start', order: 'draw', speed: Infinity }),
+    ],
+    ['recap speed without a speed', envelope('recap', { action: 'speed' })],
+    ['recap speed with a string speed', envelope('recap', { action: 'speed', speed: '2' })],
+    ['recap step without a delta', envelope('recap', { action: 'step' })],
+    ['recap step with a delta of 2', envelope('recap', { action: 'step', delta: 2 })],
+    ['recap step with a string delta', envelope('recap', { action: 'step', delta: '1' })],
+    ['recap with a non-object payload', envelope('recap', 3)],
     ['a visibility report', envelope('visibility', { hidden: true })],
     ['an unknown type', envelope('reload', {})],
     ['an operator-bound type', envelope('hello', {})],
