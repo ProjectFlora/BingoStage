@@ -482,7 +482,11 @@ body {
   transform: translateX(-50%);
   z-index: 10;
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
   gap: calc(var(--u) * 1);
+  max-width: calc(100vw - var(--u) * 4);
   padding: calc(var(--u) * 1.25) calc(var(--u) * 2);
   border-radius: calc(var(--u) * 1.5);
   background: var(--panel);
@@ -516,6 +520,38 @@ body {
   color: var(--muted);
   cursor: default;
   opacity: 0.6;
+}
+
+/*
+ * The recap's order select and speed slider in the toolbar (#117), and the playback group they
+ * share, shown only while the recap runs.
+ */
+.single-toolbar-select {
+  font: inherit;
+  font-size: calc(var(--u) * 1.8);
+  font-weight: 600;
+  padding: calc(var(--u) * 0.75) calc(var(--u) * 1);
+  border: calc(var(--u) * 0.2) solid var(--muted);
+  border-radius: calc(var(--u) * 0.75);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.single-toolbar-select:disabled {
+  color: var(--muted);
+  opacity: 0.6;
+}
+
+.single-toolbar-speed {
+  width: calc(var(--u) * 10);
+  accent-color: var(--accent);
+}
+
+.single-recap-playback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--u) * 1);
 }
 
 /*

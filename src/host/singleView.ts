@@ -30,6 +30,7 @@ import { createWindowEffectStage } from './effectStage';
 import { countBoardPages, pageGridFor } from './numberBoard';
 import { createProjectionDom } from './projectionDom';
 import { createProjectionRenderer } from './projectionRenderer';
+import type { RecapOrder, RecapPayload } from './protocol';
 import {
   applySoundSettings,
   createSessionDrawController,
@@ -104,6 +105,27 @@ export function mountSingleView(
     if (page !== null) {
       renderer.render({ type: 'board-page', payload: { page } });
     }
+  };
+
+  // The scrolling recap (#117): this window owns whether it runs, its order, speed, and paused
+  // state, and renders the commands into the renderer directly. The renderer owns the scroll.
+  let recapActive = false;
+  let recapPaused = false;
+  let recapOrder: RecapOrder = 'draw';
+  let recapSpeed = 1;
+  const sendRecap = (payload: RecapPayload) => {
+    renderer.render({ type: 'recap', payload });
+  };
+  const startRecap = () => {
+    recapActive = true;
+    recapPaused = false;
+    sendRecap({ action: 'start', order: recapOrder, speed: recapSpeed });
+    updateRecapControls();
+  };
+  const endRecap = () => {
+    recapActive = false;
+    sendRecap({ action: 'stop' });
+    updateRecapControls();
   };
 
   // The reach reservation and the mute state, checkable in the toolbar while they are on (#10).
@@ -190,6 +212,45 @@ export function mountSingleView(
   nextPageButton.className = 'single-toolbar-button';
   nextPageButton.textContent = messages.boardNextPage;
 
+  // The scrolling recap's controls (#117), rendered into the renderer directly. Start/End and the
+  // order are the entry point; the playback controls show only while the recap runs.
+  const recapToggleButton = document.createElement('button');
+  recapToggleButton.type = 'button';
+  recapToggleButton.className = 'single-toolbar-button';
+  const recapOrderSelect = document.createElement('select');
+  recapOrderSelect.className = 'single-toolbar-select';
+  for (const [value, text] of [
+    ['draw', messages.recapOrderDraw],
+    ['ascending', messages.recapOrderAscending],
+  ] as const) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = text;
+    recapOrderSelect.append(option);
+  }
+  const recapPauseButton = document.createElement('button');
+  recapPauseButton.type = 'button';
+  recapPauseButton.className = 'single-toolbar-button';
+  const recapPrevButton = document.createElement('button');
+  recapPrevButton.type = 'button';
+  recapPrevButton.className = 'single-toolbar-button';
+  recapPrevButton.textContent = messages.recapStepBack;
+  const recapNextButton = document.createElement('button');
+  recapNextButton.type = 'button';
+  recapNextButton.className = 'single-toolbar-button';
+  recapNextButton.textContent = messages.recapStepForward;
+  const recapSpeedInput = document.createElement('input');
+  recapSpeedInput.type = 'range';
+  recapSpeedInput.className = 'single-toolbar-speed';
+  recapSpeedInput.min = '0.5';
+  recapSpeedInput.max = '3';
+  recapSpeedInput.step = '0.25';
+  recapSpeedInput.value = '1';
+  const recapPlayback = document.createElement('div');
+  recapPlayback.className = 'single-recap-playback';
+  recapPlayback.append(recapPauseButton, recapPrevButton, recapNextButton, recapSpeedInput);
+  recapPlayback.hidden = true;
+
   const backButton = document.createElement('button');
   backButton.type = 'button';
   backButton.className = 'single-toolbar-button';
@@ -202,6 +263,9 @@ export function mountSingleView(
     displayButton,
     prevPageButton,
     nextPageButton,
+    recapToggleButton,
+    recapOrderSelect,
+    recapPlayback,
     backButton,
     reachMark,
     muteMark,
@@ -228,6 +292,10 @@ export function mountSingleView(
   // interrupted): sync the page control and render its page before the toolbar refreshes (#64).
   let lastPhase = controller.phase;
   controller.onChange(() => {
+    // A draw start ends the recap and returns to the previous display (#117).
+    if (controller.phase !== 'waiting' && recapActive) {
+      endRecap();
+    }
     if (controller.phase === 'waiting' && lastPhase !== 'waiting') {
       syncBoardPage();
       renderBoardPage();
@@ -235,6 +303,7 @@ export function mountSingleView(
     lastPhase = controller.phase;
     updateDrawButton();
     updatePageButtons();
+    updateRecapControls();
   });
   updateDrawButton();
 
@@ -265,6 +334,41 @@ export function mountSingleView(
   prevPageButton.addEventListener('click', () => stepBoardPage(-1));
   nextPageButton.addEventListener('click', () => stepBoardPage(1));
 
+  // The recap controls (#117): the toggle starts or ends it, pause and resume hold the scroll, the
+  // step buttons move one number while paused, and the speed and order shape the next start.
+  recapToggleButton.addEventListener('click', () => {
+    if (recapActive) {
+      endRecap();
+    } else {
+      startRecap();
+    }
+  });
+  recapPauseButton.addEventListener('click', () => {
+    recapPaused = !recapPaused;
+    sendRecap({ action: recapPaused ? 'pause' : 'resume' });
+    updateRecapControls();
+  });
+  recapPrevButton.addEventListener('click', () => sendRecap({ action: 'step', delta: -1 }));
+  recapNextButton.addEventListener('click', () => sendRecap({ action: 'step', delta: 1 }));
+  recapSpeedInput.addEventListener('input', () => {
+    recapSpeed = Number(recapSpeedInput.value);
+    sendRecap({ action: 'speed', speed: recapSpeed });
+  });
+  recapOrderSelect.addEventListener('change', () => {
+    recapOrder = recapOrderSelect.value as RecapOrder;
+  });
+  /** Keeps the recap controls in step with the running recap and the round (#117). */
+  const updateRecapControls = () => {
+    const phase = controller.phase;
+    recapToggleButton.textContent = recapActive ? messages.recapStop : messages.recapStart;
+    recapToggleButton.disabled = phase !== 'waiting' || gameState.history.length === 0;
+    recapOrderSelect.disabled = recapActive;
+    recapPlayback.hidden = !recapActive;
+    recapPauseButton.textContent = recapPaused ? messages.recapResume : messages.recapPause;
+    recapPrevButton.disabled = !recapPaused;
+    recapNextButton.disabled = !recapPaused;
+  };
+
   /** Shows the page buttons only for a paged pool in the board display mode (#64). */
   const updatePageButtons = () => {
     const paged =
@@ -274,6 +378,7 @@ export function mountSingleView(
     nextPageButton.hidden = !paged;
   };
   updatePageButtons();
+  updateRecapControls();
 
   // The shortcut keys (#10) through the shared mapping. B toggles the display mode (#76): the
   // button and the key run the same toggle.
