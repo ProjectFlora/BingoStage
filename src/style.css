@@ -713,6 +713,19 @@ body {
   gap: 0.5rem;
 }
 
+/* The scrolling recap's controls (#117): the start/order row, and the playback row it reveals. */
+.operator-recap-row,
+.operator-recap-playback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.operator-recap-playback input[type='range'] {
+  width: 8rem;
+}
+
 .operator-reach[aria-pressed='true'] {
   background: #d97706;
   color: #fff;
