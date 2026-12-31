@@ -2,15 +2,19 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { en } from '../../i18n/messages/en';
-import type { EffectInstance, EffectResult } from '../types';
+import { resolveEffectSounds, type EffectInstance, type EffectResult } from '../types';
 import {
   createSplitFlapEffect,
+  lastTileSettleMs,
   settleFlipTimesMs,
+  settleMs,
   splitFlapEffect,
+  splitFlapTileCount,
   SPLITFLAP_FLIP_MS,
   SPLITFLAP_GLOW_MS,
   SPLITFLAP_LABEL_CYCLE,
   SPLITFLAP_LAST_TILE_SETTLE_MS,
+  SPLITFLAP_MAX_DIGITS,
   SPLITFLAP_SETTLE_FIRST_MS,
   SPLITFLAP_SETTLE_FLIPS,
   SPLITFLAP_SETTLE_GROWTH,
@@ -113,13 +117,14 @@ function fakeTimers() {
 /** Lets promise callbacks run. */
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-function setup(reducedMotion = false) {
+function setup(reducedMotion = false, poolMax?: number) {
   const timers = fakeTimers();
   const container = new FakeDocument().createElement('div');
   const effect = createSplitFlapEffect(timers.deps).create({
     container: container as unknown as HTMLElement,
     messages: en,
     reducedMotion,
+    ...(poolMax === undefined ? {} : { poolMax }),
   });
   return { timers, container, effect };
 }
@@ -150,7 +155,7 @@ describe('splitFlapEffect', () => {
   it('is the DOM effect with id "split-flap", timed flap clacks, and a reveal chime, and no loop', () => {
     expect(splitFlapEffect.id).toBe('split-flap');
     expect(splitFlapEffect.rendering).toBe('dom');
-    expect(splitFlapEffect.sounds).toEqual({
+    expect(resolveEffectSounds(splitFlapEffect.sounds, {})).toEqual({
       stop: settleFlipTimesMs().map((atMs) => ({ sound: 'flap', atMs })),
       reveal: 'chime',
     });
@@ -209,6 +214,116 @@ describe('splitFlapEffect', () => {
     expect(times[SPLITFLAP_SETTLE_FLIPS]).toBe(
       SPLITFLAP_TILE_STAGGER_MS + SPLITFLAP_SETTLE_FIRST_MS,
     );
+  });
+
+  describe('pool-sized tiles', () => {
+    it('counts the tiles from the pool max: the label tile plus one per digit, capped', () => {
+      expect(splitFlapTileCount(undefined)).toBe(3);
+      expect(splitFlapTileCount(75)).toBe(3);
+      expect(splitFlapTileCount(999)).toBe(4);
+      expect(splitFlapTileCount(9999)).toBe(1 + SPLITFLAP_MAX_DIGITS);
+      // The engine allows pools up to 10,000 numbers; beyond four digits the tiles cap.
+      expect(splitFlapTileCount(99_999)).toBe(1 + SPLITFLAP_MAX_DIGITS);
+      expect(splitFlapTileCount(-1)).toBe(3);
+    });
+
+    it('keeps the standard timings and stretches the schedule with more tiles', () => {
+      // The standard display keeps its original settle and glow timings...
+      expect(SPLITFLAP_LAST_TILE_SETTLE_MS).toBe(lastTileSettleMs(3));
+      expect(SPLITFLAP_SETTLE_MS).toBe(settleMs(3));
+      expect(settleFlipTimesMs()).toEqual(settleFlipTimesMs(3));
+      // ...and every extra tile adds its own staggered flips, the ones tile settling last.
+      expect(settleFlipTimesMs(4)).toHaveLength(4 * SPLITFLAP_SETTLE_FLIPS);
+      expect(lastTileSettleMs(4)).toBeGreaterThan(lastTileSettleMs(3));
+      expect(settleMs(4)).toBe(Math.round(lastTileSettleMs(4)) + SPLITFLAP_GLOW_MS);
+    });
+
+    it('gives the clacks the tile count of the pool', () => {
+      expect(resolveEffectSounds(splitFlapEffect.sounds, { poolMax: 999 }).stop).toEqual(
+        settleFlipTimesMs(4).map((atMs) => ({ sound: 'flap', atMs })),
+      );
+    });
+
+    it('builds one digit tile per pool digit, most significant first', () => {
+      const { container, effect } = setup(false, 999);
+      effect.start();
+      expect(container.find('split-flap').styles.get('--splitflap-tile-count')).toBe('4');
+      const tiles = container.findAll('split-flap-tile');
+      expect(tiles.map((tile) => tile.className)).toEqual([
+        'split-flap-tile split-flap-tile--label',
+        'split-flap-tile split-flap-tile--hundreds',
+        'split-flap-tile split-flap-tile--tens',
+        'split-flap-tile split-flap-tile--ones',
+      ]);
+    });
+
+    it('caps the digit tiles at four digits, however large the pool', () => {
+      const { container, effect } = setup(false, 99_999);
+      effect.start();
+      expect(container.findAll('split-flap-tile')).toHaveLength(1 + SPLITFLAP_MAX_DIGITS);
+    });
+
+    it('starts each digit tile a few glyphs ahead of the one before it', () => {
+      const { container, effect } = setup(false, 999);
+      effect.start();
+      expect(glyphOf(container, 'split-flap-tile--hundreds')).toBe('0');
+      expect(glyphOf(container, 'split-flap-tile--tens')).toBe('7');
+      expect(glyphOf(container, 'split-flap-tile--ones')).toBe('4');
+    });
+
+    it('settles the extra tiles left to right and lands 42 on blank, four, and two', async () => {
+      const { timers, container, effect } = setup(false, 999);
+      effect.start();
+      const state = stop(effect, { number: 42, label: null, reason: 'normal' });
+      // The last landing flip is the ones tile's, the last of the four tiles'.
+      const lastLanding = settleFlipTimesMs(4)[4 * SPLITFLAP_SETTLE_FLIPS - 1] ?? 0;
+      timers.advance(lastLanding);
+      // 42 on four tiles reads " 42": the hundreds place stays blank, like a real board.
+      expect(glyphOf(container, 'split-flap-tile--hundreds')).toBe('');
+      expect(glyphOf(container, 'split-flap-tile--tens')).toBe('4');
+      expect(glyphOf(container, 'split-flap-tile--ones')).toBe('2');
+      timers.advance(lastTileSettleMs(4) - lastLanding);
+      expect(container.find('split-flap').className).toContain('split-flap--glowing');
+      timers.advance(settleMs(4) - lastTileSettleMs(4));
+      await flush();
+      expect(state.settled).toBe(true);
+      expect(container.find('split-flap').className).toContain('split-flap--settled');
+      expect(container.find('split-flap-mirror').textContent).toBe('42');
+    });
+
+    it('keeps every place above the number blank', async () => {
+      const { timers, container, effect } = setup(false, 9999);
+      effect.start();
+      stop(effect, { number: 7, label: 'B', reason: 'normal' });
+      const lastLanding = settleFlipTimesMs(5)[5 * SPLITFLAP_SETTLE_FLIPS - 1] ?? 0;
+      timers.advance(lastLanding);
+      expect(glyphOf(container, 'split-flap-tile--thousands')).toBe('');
+      expect(glyphOf(container, 'split-flap-tile--hundreds')).toBe('');
+      expect(glyphOf(container, 'split-flap-tile--tens')).toBe('');
+      expect(glyphOf(container, 'split-flap-tile--ones')).toBe('7');
+    });
+
+    it('shows the plain display for a number the tiles cannot hold', async () => {
+      const { timers, container, effect } = setup(false, 999);
+      effect.start();
+      const state = stop(effect, { number: 1000, label: null, reason: 'normal' });
+      await flush();
+      expect(state.settled).toBe(true);
+      expect(timers.pending).toBe(0);
+      expect(container.find('split-flap-frame').hidden).toBe(true);
+      expect(container.find('split-flap-plain').hidden).toBe(false);
+      expect(container.find('split-flap-plain-number').textContent).toBe('1000');
+    });
+
+    it('builds empty tiles per pool digit under reduced motion', () => {
+      const { container, effect } = setup(true, 999);
+      effect.start();
+      const tiles = container.findAll('split-flap-tile');
+      expect(tiles).toHaveLength(4);
+      for (const tile of tiles) {
+        expect(tile.find('split-flap-glyph').textContent).toBe('');
+      }
+    });
   });
 
   it('does not speed the label tile up when Stop lands right after a label flip', () => {

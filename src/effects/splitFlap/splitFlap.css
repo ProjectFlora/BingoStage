@@ -21,7 +21,7 @@
   display: none;
 }
 
-/* The board frame that holds the three tiles. */
+/* The board frame that holds the tiles. */
 .split-flap-frame {
   position: relative;
   display: flex;
@@ -36,11 +36,24 @@
  * One flap tile: a dark card with a hinge line across the middle and a slightly different shade
  * above and below it, like a departure board. The perspective lets the leaf sweep read as a 3D
  * turn around the hinge.
+ *
+ * The tile count comes from the pool (see --splitflap-tile-count in splitFlapEffect.ts): the
+ * width shrinks from the standard 20cqmin so five tiles (four digits plus the label) still fit a
+ * square container, and the standard three tiles keep the original size. The frame's padding and
+ * border (7.2cqmin together) and the 2cqmin gaps stay out of the 92cqi budget the glow's
+ * inset leaves. A glyph at 22cqmin is at most about 14cqmin wide, inside the shrunk width at any
+ * count the effect builds.
  */
 .split-flap-tile {
   position: relative;
   display: flex;
-  width: 20cqmin;
+  width: min(
+    20cqmin,
+    calc(
+      (92cqi - (var(--splitflap-tile-count, 3) - 1) * 2cqmin - 7.2cqmin) /
+        var(--splitflap-tile-count, 3)
+    )
+  );
   height: 28cqmin;
   align-items: center;
   justify-content: center;
@@ -150,9 +163,9 @@
 }
 
 /*
- * The plain display: results the tiles cannot show — numbers the two digit tiles cannot hold,
- * and labels longer than one tile glyph. Both parts are sized from their content, like the Slot
- * effect's number: the number from its digit count and the badge from its length, capped at
+ * The plain display: results the tiles cannot show — numbers with more digits than the display
+ * has, and labels longer than one tile glyph. Both parts are sized from their content, like the
+ * Slot effect's number: the number from its digit count and the badge from its length, capped at
  * `20cqmin` like the number's `60cqmin` cap. The badge budget reserves one em per glyph — the
  * width a full-width glyph such as CJK takes — plus the badge's `0.6em` of horizontal padding,
  * the projection badge's `100cqi / (length + 0.6)` approach, so even a full-width label stays
