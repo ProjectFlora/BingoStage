@@ -12,7 +12,7 @@ Operator guides: [English](docs/user-guide.md) ·
 
 ## Status
 
-Version 1.0. The app is available at
+Version 1.1. The app is available at
 <https://projectflora.github.io/BingoStage/>. Before an event, run through
 the [event checklist](docs/event-checklist.md) on the venue hardware. See the
 [issues](https://github.com/ProjectFlora/BingoStage/issues) for what comes
@@ -108,11 +108,11 @@ Browser limits:
 Tested offline (server stopped after the first visit) in Microsoft Edge 159
 on Windows 11, in two-window mode and single-screen mode.
 
-## Non-goals for 1.0
+## Non-goals for 1.1
 
 - Participant electronic cards: players use paper cards and call reach
-  themselves. Phone cards with automatic reach detection are planned after
-  1.0 ([#35](https://github.com/ProjectFlora/BingoStage/issues/35))
+  themselves. Phone cards with automatic reach detection are planned for a
+  later version ([#35](https://github.com/ProjectFlora/BingoStage/issues/35))
 
 ## Contributing
 
