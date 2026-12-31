@@ -100,15 +100,19 @@ export {
   type TestDoubleEffect,
   type TestDoubleEffectOptions,
 } from './testDoubleEffect';
+export { digitCountOf } from './poolDigits';
 export type {
   EffectContext,
   EffectDefinition,
   EffectInstance,
+  EffectPoolInfo,
   EffectRendering,
   EffectResult,
   EffectSounds,
+  EffectSoundsSource,
   SoundCue,
   StopSound,
   TimedSound,
 } from './types';
+export { resolveEffectSounds } from './types';
 export { EFFECTS, findEffect } from './registry';

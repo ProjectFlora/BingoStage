@@ -5,7 +5,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import { en } from '../../i18n/messages/en';
-import type { EffectInstance, EffectResult, TimedSound } from '../types';
+import {
+  resolveEffectSounds,
+  type EffectInstance,
+  type EffectResult,
+  type TimedSound,
+} from '../types';
 import { FIREWORKS_SHELL_ANCHOR_Y } from './fireworks';
 import {
   createFireworksEffect,
@@ -241,9 +246,10 @@ describe('fireworksEffect', () => {
   it('is the canvas effect with id "fireworks" and the distant-pops, whistle, boom, chime sounds', () => {
     expect(fireworksEffect.id).toBe('fireworks');
     expect(fireworksEffect.rendering).toBe('canvas');
-    expect(fireworksEffect.sounds.loop).toBe('distant-pops');
-    expect(fireworksEffect.sounds.reveal).toBe('chime');
-    const stopSounds = fireworksEffect.sounds.stop as readonly TimedSound[];
+    const sounds = resolveEffectSounds(fireworksEffect.sounds, {});
+    expect(sounds.loop).toBe('distant-pops');
+    expect(sounds.reveal).toBe('chime');
+    const stopSounds = sounds.stop as readonly TimedSound[];
     expect(stopSounds).toEqual([
       { sound: 'whistle', atMs: FIREWORKS_SHELL_DELAY_MS },
       { sound: 'boom', atMs: FIREWORKS_BURST_MS },

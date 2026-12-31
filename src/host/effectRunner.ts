@@ -8,7 +8,12 @@
  *
  * The clock, the timers, and the sound player are injected, so the runner is tested without a DOM.
  */
-import type { EffectContext, EffectDefinition, EffectResult } from '../effects';
+import {
+  resolveEffectSounds,
+  type EffectContext,
+  type EffectDefinition,
+  type EffectResult,
+} from '../effects';
 import { type CancelSounds, NOTHING_SCHEDULED, scheduleSounds } from './soundSchedule';
 import { LOG_PREFIX, type Logger } from './windowMessaging';
 
@@ -70,7 +75,9 @@ export interface EffectRunner {
 export function createEffectRunner(deps: EffectRunnerDeps): EffectRunner {
   return {
     run(definition, context, { minSpinMs }) {
-      const { sounds } = definition;
+      // The cues may depend on the pool (Slot's clacks follow its reel count), so they are
+      // resolved once with the context the effect was created with.
+      const sounds = resolveEffectSounds(definition.sounds, context);
       const instance = definition.create(context);
       instance.start();
       const startedAt = deps.now();

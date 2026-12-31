@@ -39,6 +39,14 @@ export interface EffectContext {
    * than show numbers the host did not confirm as undrawn.
    */
   readonly remaining?: readonly number[];
+  /**
+   * The largest number of the pool the draw was made from, or `undefined` when the host does not
+   * provide it. Fixed for the whole game: it never depends on the drawn number, so a reel or tile
+   * count an effect builds from it at `create()` time cannot hint at the drawn number (Slot and
+   * Split-flap size their digits with it). With the field absent an effect falls back to the
+   * standard two-digit display rather than guess.
+   */
+  readonly poolMax?: number;
 }
 
 /**
@@ -71,6 +79,33 @@ export interface EffectSounds {
 }
 
 /**
+ * The pool facts an effect's sound cues may depend on. The effect context is one, so a cue
+ * function can take the full context where it needs more than the pool.
+ */
+export interface EffectPoolInfo {
+  /**
+   * The largest number of the pool the draw was made from, or `undefined` when the host does not
+   * provide it. Fixed for the whole game, never derived from the drawn number.
+   */
+  readonly poolMax?: number;
+}
+
+/**
+ * An effect's sound cues, either fixed or computed from the pool: an effect whose cues depend on
+ * the pool (Slot's stop cue clacks once per reel, and the reel count comes from `poolMax`) gives a
+ * function instead. {@link resolveEffectSounds} reads either form.
+ */
+export type EffectSoundsSource = EffectSounds | ((pool: EffectPoolInfo) => EffectSounds);
+
+/** Resolves an effect's sound cues: a function source is called with the pool info. */
+export function resolveEffectSounds(
+  source: EffectSoundsSource,
+  pool: EffectPoolInfo,
+): EffectSounds {
+  return typeof source === 'function' ? source(pool) : source;
+}
+
+/**
  * How an effect draws: `dom` (elements animated with CSS) or `canvas`. See "DOM/CSS or canvas"
  * in `docs/effects.md`.
  */
@@ -93,6 +128,6 @@ export interface EffectInstance {
 export interface EffectDefinition {
   readonly id: EffectId;
   readonly rendering: EffectRendering;
-  readonly sounds: EffectSounds;
+  readonly sounds: EffectSoundsSource;
   create(context: EffectContext): EffectInstance;
 }

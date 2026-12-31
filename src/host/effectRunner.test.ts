@@ -392,6 +392,44 @@ describe('createEffectRunner', () => {
     });
   });
 
+  describe('pool-dependent sound cues', () => {
+    it('resolves a function sounds source with the run context and plays its cues', async () => {
+      const clock = createFakeClock();
+      const sound = createSoundLog();
+      const logger = { warn: vi.fn() };
+      const double = createTestDoubleEffect();
+      // The cue depends on the pool: with poolMax 300 the clack lands at 300 ms, not at the
+      // fallback's 1000 ms.
+      const definition: EffectDefinition = {
+        ...double.definition,
+        sounds: (pool) => ({
+          stop: [{ sound: 'clack', atMs: pool.poolMax ?? 1000 }],
+          reveal: 'chime',
+        }),
+      };
+      const runner = createEffectRunner({ ...clock, sounds: sound.player, logger });
+      const running = runner.run(
+        definition,
+        {
+          container: {} as HTMLElement,
+          messages: getMessages('en'),
+          reducedMotion: false,
+          poolMax: 300,
+        },
+        { minSpinMs: 0 },
+      );
+      void running.requestStop(RESULT);
+      clock.advance(299);
+      expect(sound.events).toEqual([]);
+      clock.advance(1);
+      expect(sound.events).toEqual(['play clack']);
+      double.settle();
+      await flush();
+      expect(sound.events).toEqual(['play clack', 'play chime']);
+      expect(clock.pending).toBe(0);
+    });
+  });
+
   describe('dispose', () => {
     it('cancels a waiting stop, ends the loop, disposes the effect, and resolves disposed', async () => {
       const { clock, sound, running, methods, track } = setup({ sounds: { loop: 'drumroll' } });
