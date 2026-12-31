@@ -41,6 +41,8 @@ class FakeElement {
     transform: '',
     setProperty: (name: string, value: string) => this.styles.set(name, value),
   };
+  /** The layout rect the effect measures glyphs against; the test sets it to fake a layout. */
+  rect = { left: 0, top: 0, width: 0, height: 0 };
 
   constructor(
     readonly ownerDocument: FakeDocument,
@@ -60,6 +62,10 @@ class FakeElement {
 
   setAttribute(name: string, value: string): void {
     this.attributes.set(name, value);
+  }
+
+  getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
+    return this.rect;
   }
 
   find(className: string): FakeElement {
@@ -342,6 +348,42 @@ describe('splitFlapEffect', () => {
       expect(container.find('split-flap-plain-label').hidden).toBe(false);
       expect(container.find('split-flap-plain-number').textContent).toBe('4821');
       expect(container.find('split-flap-mirror').textContent).toBe('漢 4821');
+    });
+
+    it('routes a glyph the font draws wider than the tile to the plain display, measured at the tile', async () => {
+      const { timers, container, effect } = setup(false, 9999);
+      effect.start();
+      // The five tiles of a four-digit pool narrow to 76.8px each in a 500×500 square stage, and
+      // a bold system font draws `W` about 97px wide at the shrunk tile font — wider than the
+      // 0.83em the CSS font sizing assumes, so the static width table lets it through. Measured
+      // against the tile it cannot fit: the plain display shows it instead of a clipped tile.
+      const labelTile = container.find('split-flap-tile--label');
+      labelTile.rect = { left: 0, top: 0, width: 76.8, height: 140 };
+      labelTile.find('split-flap-glyph').rect = { left: 0, top: 0, width: 97.08, height: 92 };
+      const state = stop(effect, { number: 4821, label: 'W', reason: 'normal' });
+      await flush();
+      expect(state.settled).toBe(true);
+      expect(timers.pending).toBe(0);
+      expect(container.find('split-flap-frame').hidden).toBe(true);
+      expect(container.find('split-flap-plain').hidden).toBe(false);
+      expect(container.find('split-flap-plain-label').textContent).toBe('W');
+      expect(container.find('split-flap-plain-number').textContent).toBe('4821');
+      expect(container.find('split-flap-mirror').textContent).toBe('W 4821');
+    });
+
+    it('keeps the tiles for a glyph the measurement says fits the tile', () => {
+      const { timers, container, effect } = setup(false, 9999);
+      effect.start();
+      // The same `W` in a font that draws it narrower than the tile keeps the tiles' look: the
+      // measurement, not the static table, decides.
+      const labelTile = container.find('split-flap-tile--label');
+      labelTile.rect = { left: 0, top: 0, width: 76.8, height: 140 };
+      labelTile.find('split-flap-glyph').rect = { left: 0, top: 0, width: 60, height: 92 };
+      stop(effect, { number: 4821, label: 'W', reason: 'normal' });
+      // The label tile is the first to land: at its landing flip the tile shows the label.
+      timers.advance(settleFlipTimesMs(5)[SPLITFLAP_SETTLE_FLIPS - 1] ?? 0);
+      expect(glyphOf(container, 'split-flap-tile--label')).toBe('W');
+      expect(container.find('split-flap-frame').hidden).toBe(false);
     });
 
     it('builds empty tiles per pool digit under reduced motion', () => {

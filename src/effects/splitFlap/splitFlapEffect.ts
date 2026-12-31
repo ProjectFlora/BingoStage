@@ -8,9 +8,10 @@
  *   {@link SPLITFLAP_MAX_DIGITS}: a pool up to 9,999 gets a tile for every digit, and because the
  *   count is fixed for the whole game it cannot hint at the drawn number. Without `poolMax` the
  *   effect falls back to the standard three tiles. Numbers that need more digits than the tiles
- *   show, or labels of more than one character, or a single glyph too wide for any tile (full
- *   width and CJK characters, emoji — see {@link labelFitsTile}), land on the plain display at
- *   once instead of a wrong, partial, or clipped result
+ *   show, or labels of more than one character, or a single glyph wider than a tile (measured
+ *   against the tile at the stop; the static width table catches full-width and CJK glyphs where
+ *   there is no layout — see {@link labelFitsTile}), land on the plain display at once instead of
+ *   a wrong, partial, or clipped result
  * - Suspense: one injected tick timer (like the Slot's) advances each tile's glyph, so the
  *   loop runs indefinitely and the effect always knows what every tile shows. The digit tiles
  *   cycle 0–9, each starting a few glyphs ahead of the one before it, and the label tile cycles
@@ -110,11 +111,18 @@ const WIDE_GLYPH_RANGES: readonly (readonly [number, number])[] = [
 ];
 
 /**
- * Whether a single-character label can show on a tile: glyphs a full em wide (full-width and
- * CJK characters, emoji) are wider than the widest tile at the `22cqmin` glyph font at every
- * tile count, so they land on the plain display, which sizes its badge from the label's length
- * instead of clipping. Narrow labels — the `B I N G O` column labels and the other narrow
- * scripts — keep the tiles at every count.
+ * Whether a single-character label can show on a tile, by the static width table: glyphs a full em
+ * wide (full-width and CJK characters, emoji) are wider than the widest tile at the `22cqmin`
+ * glyph font at every tile count, so they land on the plain display, which sizes its badge from
+ * the label's length instead of clipping. Narrow labels — the `B I N G O` column labels and the
+ * other narrow scripts — keep the tiles at every count.
+ *
+ * This is the fallback for when there is no layout to measure against; the primary check measures
+ * the glyph in the tile's own font and compares it with the tile's width (see
+ * `labelGlyphFitsTile` in `create`), because the table cannot name every glyph a font draws wider
+ * than the CSS's 0.83em assumption — `W` in many bold faces, for one. A glyph the table calls wide
+ * but a font happens to draw narrow only loses the tiles' look when the table decides, never
+ * correctness.
  */
 export function labelFitsTile(label: string): boolean {
   const codePoint = label.codePointAt(0);
@@ -235,8 +243,9 @@ const DEFAULT_DEPS: SplitFlapEffectDeps = {
   clearTimeout: (id) => globalThis.clearTimeout(id as ReturnType<typeof setTimeout>),
 };
 
-/** One flap tile: its glyph element and the leaf that sweeps over it on every flip. */
+/** One flap tile: its element, the glyph element inside it, and the leaf that sweeps over it. */
 interface Tile {
+  readonly element: HTMLElement;
   readonly glyph: HTMLElement;
   readonly leaf: HTMLElement;
 }
@@ -285,7 +294,7 @@ export function createSplitFlapEffect(deps: SplitFlapEffectDeps = DEFAULT_DEPS):
         tile.setAttribute('aria-hidden', 'true');
         const glyph = element('span', 'split-flap-glyph', tile);
         const leaf = element('div', 'split-flap-leaf', tile);
-        return { glyph, leaf };
+        return { element: tile, glyph, leaf };
       };
       const labelTile = buildTile('label');
       // The digit tiles run left to right from the most significant place down; the class names
@@ -413,6 +422,32 @@ export function createSplitFlapEffect(deps: SplitFlapEffectDeps = DEFAULT_DEPS):
         return [result.label ?? '', ...digits];
       };
 
+      /**
+       * Whether a single-glyph `label` fits the label tile. The CSS glyph font assumes a narrow
+       * 0.83em advance (see `splitFlap.css`), but fonts draw some Latin glyphs — `W` in many bold
+       * faces — wider than that, and the tile's `overflow: hidden` clips whatever overflows it.
+       * So with layout available, measure the glyph in the tile's own font and compare it with
+       * the tile's width: a glyph wider than the tile lands on the plain display, which sizes its
+       * badge from the label instead of clipping. Without layout to measure against (a hidden
+       * window, or the DOM-less test fakes) the static width table ({@link labelFitsTile})
+       * decides instead.
+       */
+      const labelGlyphFitsTile = (label: string): boolean => {
+        const tileRect = labelTile.element.getBoundingClientRect();
+        if (tileRect.width <= 0) {
+          return labelFitsTile(label);
+        }
+        const glyph = labelTile.glyph;
+        const previous = glyph.textContent;
+        glyph.textContent = label;
+        const glyphWidth = glyph.getBoundingClientRect().width;
+        glyph.textContent = previous;
+        if (glyphWidth <= 0) {
+          return labelFitsTile(label);
+        }
+        return glyphWidth <= tileRect.width;
+      };
+
       return {
         start() {
           container.append(root);
@@ -440,14 +475,16 @@ export function createSplitFlapEffect(deps: SplitFlapEffectDeps = DEFAULT_DEPS):
           frame.setAttribute('aria-hidden', 'true');
 
           // A number with more digits than the display has, and a label the tiles cannot show —
-          // more than one character, or a single glyph too wide for any tile (see
-          // {@link labelFitsTile}) — cannot fit the tiles: the plain display shows label and
-          // number together, at once, rather than a partial or clipped result.
+          // more than one character, or a single glyph wider than a tile (measured against the
+          // tile, with {@link labelFitsTile} as the no-layout fallback) — cannot fit the tiles:
+          // the plain display shows label and number together, at once, rather than a partial or
+          // clipped result.
           const tileable =
             Number.isInteger(result.number) &&
             result.number >= 0 &&
             String(result.number).length <= tileCount - 1 &&
-            (result.label === null || (result.label.length <= 1 && labelFitsTile(result.label)));
+            (result.label === null ||
+              (result.label.length <= 1 && labelGlyphFitsTile(result.label)));
           if (!tileable) {
             // The tiles cannot show this result: the plain display shows it exactly, at once.
             frame.hidden = true;

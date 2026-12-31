@@ -47,9 +47,11 @@
  * font stays, because a narrow glyph then fits the tile with room to spare; from five tiles up,
  * in a square container, the narrowed tile would clip even a column label such as `G` (about
  * 0.78em wide), so the font shrinks with the tile (the 1.2 factor keeps a 0.83em glyph inside
- * the tile). A glyph a full em wide — full-width and CJK characters, emoji — cannot fit any
- * tile at any count, so the effect sends those labels to the plain display instead (see
- * labelFitsTile in splitFlapEffect.ts) rather than clipping them here.
+ * the tile). The font cannot know every glyph: a font draws some Latin glyphs — `W` in many bold
+ * faces — wider than the 0.83em the factor assumes. So the effect measures a single-glyph label
+ * against the tile at the stop and sends whatever overflows to the plain display, which sizes its
+ * badge from the label instead of clipping it here (see `labelGlyphFitsTile` and `labelFitsTile`
+ * in splitFlapEffect.ts).
  */
 .split-flap-frame {
   position: relative;
