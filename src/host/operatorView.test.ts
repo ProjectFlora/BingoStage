@@ -656,7 +656,9 @@ describe('the scrolling recap (#117)', () => {
     click(buttonWith(h.root, en.recapStart));
     h.clear();
     h.receive(createMessage({ type: 'hello', payload: {} }));
-    expect(h.sent.map((message) => message.type)).toEqual(['recap', 'state-sync']);
+    // The state sync goes first: a display that just loaded has no history yet, and the recap
+    // start needs it to build its list. The second sync is the link's own answer to the hello.
+    expect(h.sent.map((message) => message.type)).toEqual(['state-sync', 'recap', 'state-sync']);
     expect(recapCommands(h)).toEqual([{ action: 'start', order: 'draw', speed: 1 }]);
   });
 

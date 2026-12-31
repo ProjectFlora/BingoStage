@@ -346,6 +346,10 @@ export function mountOperatorView(
     if (!recapActive) {
       return;
     }
+    // A display that just loaded has no state yet, and a recap start needs the drawn history to
+    // build its list. Sync first, so the start lands on a window that has the state: the link's
+    // own `state-sync` after `hello` reaches the display only after the listeners run, too late.
+    target.syncState();
     target.send({ type: 'recap', payload: recapStartPayload() });
     if (recapPaused) {
       target.send({ type: 'recap', payload: { action: 'pause' } });
