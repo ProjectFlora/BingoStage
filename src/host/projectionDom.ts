@@ -8,7 +8,7 @@
 import type { DisplayMode } from '../core';
 import type { Messages } from '../i18n';
 import { boardGridSize, type NumberBoard } from './numberBoard';
-import type { ProjectionNumber, ProjectionScreen } from './projectionRenderer';
+import type { ProjectionNumber, ProjectionScreen, RecapItem } from './projectionRenderer';
 
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -49,6 +49,13 @@ export function nextFit(fit: number, box: Size, content: Size): number | null {
 
 /** Steps of `nextFit` before giving up; wrapping can need more than one. */
 const MAX_FIT_STEPS = 6;
+
+/**
+ * How far the recap list scrolls at speed 1, in item rows per second (#117): one row every two
+ * seconds, so a number rests in the read band long enough to read aloud. The speed multiplier scales
+ * it.
+ */
+const RECAP_ROWS_PER_SECOND = 0.5;
 
 /** Writes the number board: one group per column, each with its label and its numbers. */
 function renderBoard(board: NumberBoard, messages: Messages): Node[] {
@@ -141,7 +148,89 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
   const boardGrid = element('div', 'projection-board-grid');
   const board = element('section', 'projection-board', boardHeading, boardGrid, boardPage);
   board.setAttribute('aria-labelledby', boardHeading.id);
-  root.replaceChildren(announcement, main, board);
+  // The scrolling recap (#117): a full-screen list of the drawn numbers, scrolled through a read
+  // band at the center. Shown over the rest of the screen while it runs; a draw start ends it.
+  const recapHeading = element('h2', 'visually-hidden');
+  recapHeading.id = 'projection-recap-heading';
+  recapHeading.textContent = messages.recapHeading;
+  const recapBand = element('div', 'projection-recap-band');
+  recapBand.setAttribute('aria-hidden', 'true');
+  const recapList = element('ol', 'projection-recap-list');
+  const recapSection = element('section', 'projection-recap', recapHeading, recapBand, recapList);
+  recapSection.setAttribute('aria-labelledby', recapHeading.id);
+  recapSection.hidden = true;
+  root.replaceChildren(announcement, main, board, recapSection);
+
+  // The recap's scroll state (#117). `recapPosition` is the scroll offset in item rows; the item at
+  // `floor(recapPosition)` is the one in the read band. The view owns this: the operator window sends
+  // commands, and the position is a rendering detail, like the effect's spin.
+  let recapItems: readonly RecapItem[] | null = null;
+  let recapListItems: HTMLElement[] = [];
+  let recapPosition = 0;
+  let recapPlaying = false;
+  let recapSpeed = 1;
+  let recapStepSeq = 0;
+  let recapRafId: number | null = null;
+  let recapLastTime: number | null = null;
+
+  /** Marks the item in the read band and hands the scroll offset to the stylesheet. */
+  const applyRecap = () => {
+    const count = recapItems?.length ?? 0;
+    if (count === 0) {
+      return;
+    }
+    const active = Math.min(Math.max(Math.floor(recapPosition), 0), count - 1);
+    recapListItems.forEach((li, index) => {
+      if (index === active) {
+        li.dataset.active = 'true';
+      } else {
+        delete li.dataset.active;
+      }
+    });
+    recapList.style.setProperty('--recap-position', `${recapPosition}`);
+  };
+
+  const recapFrame = (timestamp: number) => {
+    if (recapLastTime === null) {
+      recapLastTime = timestamp;
+    }
+    const dt = (timestamp - recapLastTime) / 1000;
+    recapLastTime = timestamp;
+    const count = recapItems?.length ?? 0;
+    if (recapPlaying && count > 0) {
+      recapPosition += recapSpeed * RECAP_ROWS_PER_SECOND * dt;
+      // A pass ends once the last number has scrolled through the band; the next pass starts over.
+      if (recapPosition >= count) {
+        recapPosition %= count;
+      }
+      applyRecap();
+    }
+    recapRafId = requestAnimationFrame(recapFrame);
+  };
+
+  const startRecapLoop = () => {
+    if (recapRafId === null) {
+      recapLastTime = null;
+      recapRafId = requestAnimationFrame(recapFrame);
+    }
+  };
+
+  const stopRecapLoop = () => {
+    if (recapRafId !== null) {
+      cancelAnimationFrame(recapRafId);
+      recapRafId = null;
+      recapLastTime = null;
+    }
+  };
+
+  /** Builds the recap list and restarts it at the first number. */
+  const buildRecapList = (items: readonly RecapItem[]) => {
+    recapListItems = items.map((item) =>
+      element('li', 'projection-recap-item', ...numberParts(item, 'projection-recap')),
+    );
+    recapList.replaceChildren(...recapListItems);
+    recapPosition = 0;
+  };
 
   // Long column labels can make the content larger than the column. Scale it down until it fits
   // (the stylesheet multiplies every size in the column by --fit) instead of clipping it.
@@ -226,6 +315,38 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
       } else {
         board.dataset.paged = 'true';
       }
+      // The scrolling recap (#117): shown over the rest of the screen while it runs. The list is
+      // rebuilt, and the scroll restarts, only when its numbers change, so a state sync for another
+      // reason keeps the running position. A step moves the centered number while paused.
+      const recap = screen.recap;
+      if (recap === null) {
+        root.dataset.recap = 'false';
+        recapSection.hidden = true;
+        stopRecapLoop();
+        recapItems = null;
+        recapListItems = [];
+        recapPosition = 0;
+        recapPlaying = false;
+        recapStepSeq = 0;
+      } else {
+        root.dataset.recap = 'true';
+        recapSection.hidden = false;
+        if (recap.items !== recapItems) {
+          recapItems = recap.items;
+          buildRecapList(recap.items);
+        }
+        recapPlaying = recap.playing;
+        recapSpeed = recap.speed;
+        const step = recap.step;
+        if (step !== null && step.seq > recapStepSeq) {
+          recapStepSeq = step.seq;
+          const count = recap.items.length;
+          const current = Math.min(Math.max(Math.floor(recapPosition), 0), count - 1);
+          recapPosition = Math.min(Math.max(current + step.delta, 0), count - 1);
+        }
+        startRecapLoop();
+        applyRecap();
+      }
       fitMain();
     },
     setDisplayMode(mode: DisplayMode) {
@@ -233,6 +354,7 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
     },
     dispose() {
       observer.disconnect();
+      stopRecapLoop();
     },
   };
 }

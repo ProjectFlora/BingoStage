@@ -374,6 +374,89 @@ body {
 }
 
 /*
+ * The scrolling recap (#117): a full-screen list of the drawn numbers, scrolled through a read band
+ * at the center while it runs. Like the board mode, the main column and the board give way; a draw
+ * start ends the recap. The view scrolls the list with --recap-position (in item rows) and marks the
+ * item in the band with data-active, so the number at the center is the one to read.
+ */
+.projection[data-recap='true'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.projection[data-recap='true'] .projection-main,
+.projection[data-recap='true'] .projection-board {
+  display: none;
+}
+
+.projection-recap {
+  --u: var(--frame-u);
+  /* One item row: tall enough that the centered number is clearly larger than the board's text. */
+  --recap-row: calc(var(--u) * 12);
+
+  box-sizing: border-box;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The read band: a faint strip one row tall at the center, where the number to read passes. */
+.projection-recap-band {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--u) * 2);
+  right: calc(var(--u) * 2);
+  height: var(--recap-row);
+  transform: translateY(-50%);
+  border-radius: calc(var(--u) * 1);
+  background: rgb(255 255 255 / 0.05);
+  pointer-events: none;
+}
+
+/*
+ * The list scrolls up through the band: its top starts at the center and --recap-position (set by
+ * the view) moves it up by that many rows, so the item at floor(position) is the one in the band.
+ */
+.projection-recap-list {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transform: translateY(calc(var(--recap-row) * var(--recap-position, 0) * -1));
+}
+
+.projection-recap-item {
+  display: flex;
+  height: var(--recap-row);
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 1.5);
+  color: var(--muted);
+  font-size: calc(var(--u) * 4);
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* The number in the read band, enlarged to be read from the back of the room. */
+.projection-recap-item[data-active='true'] {
+  color: var(--text);
+  font-size: calc(var(--u) * 9);
+}
+
+.projection-recap-label {
+  color: var(--accent);
+  font-size: 0.5em;
+  font-weight: 600;
+}
+
+.projection-recap-value {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
  * Single-screen mode (#9): the projection layout fills the window, and the operator toolbar
  * overlays it at the bottom center. The toolbar appears on mouse movement and hides after a
  * period without input (see toolbarAutoHide.ts); while hidden it keeps no space in the layout.

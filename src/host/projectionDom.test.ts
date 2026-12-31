@@ -127,6 +127,54 @@ function boardAndIndicator(root: FakeNode) {
   return { board, indicator };
 }
 
+/**
+ * Stubs `requestAnimationFrame`/`cancelAnimationFrame` with a queue the test drives by hand, so the
+ * recap's scroll loop runs on a clock the test controls (#117).
+ */
+function stubFrames() {
+  const callbacks = new Map<number, (time: number) => void>();
+  let nextId = 1;
+  let now = 0;
+  vi.stubGlobal('requestAnimationFrame', (callback: (time: number) => void) => {
+    const id = nextId++;
+    callbacks.set(id, callback);
+    return id;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+    callbacks.delete(id);
+  });
+  return {
+    /** Advances the clock by `ms` and runs the frames scheduled so far. */
+    tick(ms: number) {
+      now += ms;
+      const pending = [...callbacks.values()];
+      callbacks.clear();
+      for (const callback of pending) {
+        callback(now);
+      }
+    },
+  };
+}
+
+/** The recap section, its list, and helpers to read its items and the active one (#117). */
+function recapEls(root: FakeNode) {
+  const section = [...root.walk()].find((node) => node.className === 'projection-recap');
+  const list = [...root.walk()].find((node) => node.className === 'projection-recap-list');
+  if (section === undefined || list === undefined) {
+    throw new Error('no recap section or list');
+  }
+  return {
+    section,
+    list,
+    items: () => list.children.filter((node) => node.className === 'projection-recap-item'),
+    activeIndex: () => list.children.findIndex((node) => node.dataset.active === 'true'),
+    /** The text of an item and everything below it, as the layout would read it. */
+    text: (node: FakeNode) => [...node.walk()].map((part) => part.textContent).join(''),
+  };
+}
+
+const recapItem = (number: number, label: string | null = null) => ({ number, label });
+
 describe('createProjectionDom', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -191,6 +239,136 @@ describe('createProjectionDom', () => {
       // The compact board keeps its own grid: the 2,000-number pool shapes to the tall slot.
       expect(section.styleProperties.get('--board-compact-cols')).toBe('30');
       expect(section.styleProperties.get('--board-compact-rows')).toBe('67');
+    });
+  });
+
+  describe('the scrolling recap (#117)', () => {
+    const three = [recapItem(1), recapItem(2), recapItem(3)];
+
+    it('is hidden until a recap arrives, then shown with its items and marked on the root', () => {
+      stubFrames();
+      const { root, dom } = setupDom();
+      const { section, items } = recapEls(root);
+      expect(section.hidden).toBe(true);
+
+      dom.show(screen({ recap: { items: three, playing: false, speed: 1, step: null } }));
+      expect(section.hidden).toBe(false);
+      expect(items()).toHaveLength(3);
+      expect(root.dataset.recap).toBe('true');
+    });
+
+    it('hides again and clears the root mark when the recap ends', () => {
+      stubFrames();
+      const { root, dom } = setupDom();
+      const { section, items } = recapEls(root);
+      dom.show(screen({ recap: { items: three, playing: false, speed: 1, step: null } }));
+      expect(section.hidden).toBe(false);
+
+      dom.show(screen({ recap: null }));
+      expect(section.hidden).toBe(true);
+      expect(root.dataset.recap).toBe('false');
+      expect(items()).toHaveLength(3);
+    });
+
+    it('marks the first item active while paused', () => {
+      stubFrames();
+      const { root, dom } = setupDom();
+      const { activeIndex } = recapEls(root);
+      dom.show(screen({ recap: { items: three, playing: false, speed: 1, step: null } }));
+      expect(activeIndex()).toBe(0);
+    });
+
+    it('advances the active item as it plays, and wraps after the last number', () => {
+      const frames = stubFrames();
+      const { root, dom } = setupDom();
+      const { activeIndex } = recapEls(root);
+      dom.show(screen({ recap: { items: three, playing: true, speed: 1, step: null } }));
+
+      frames.tick(16); // first frame sets the clock; nothing moves yet
+      expect(activeIndex()).toBe(0);
+      frames.tick(2000); // 2 s at speed 1 = one row
+      expect(activeIndex()).toBe(1);
+      frames.tick(2000);
+      expect(activeIndex()).toBe(2);
+      frames.tick(2000); // past the last number: the next pass starts over
+      expect(activeIndex()).toBe(0);
+    });
+
+    it('does not advance while paused', () => {
+      const frames = stubFrames();
+      const { root, dom } = setupDom();
+      const { activeIndex } = recapEls(root);
+      dom.show(screen({ recap: { items: three, playing: false, speed: 1, step: null } }));
+      frames.tick(16);
+      frames.tick(10_000);
+      expect(activeIndex()).toBe(0);
+    });
+
+    it('scales the scroll by the speed multiplier', () => {
+      const frames = stubFrames();
+      const { root, dom } = setupDom();
+      const { activeIndex } = recapEls(root);
+      dom.show(screen({ recap: { items: three, playing: true, speed: 2, step: null } }));
+      frames.tick(16);
+      frames.tick(1000); // 1 s at speed 2 = one row
+      expect(activeIndex()).toBe(1);
+    });
+
+    it('steps the active item while paused and clamps at both ends', () => {
+      stubFrames();
+      const { root, dom } = setupDom();
+      const { activeIndex } = recapEls(root);
+      const show = (delta: number, seq: number) =>
+        dom.show(
+          screen({
+            recap: { items: three, playing: false, speed: 1, step: { delta, seq } },
+          }),
+        );
+
+      show(1, 1);
+      expect(activeIndex()).toBe(1);
+      show(1, 2);
+      expect(activeIndex()).toBe(2);
+      show(1, 3); // clamped at the last number
+      expect(activeIndex()).toBe(2);
+      show(-1, 4);
+      expect(activeIndex()).toBe(1);
+      show(-1, 5);
+      expect(activeIndex()).toBe(0);
+      show(-1, 6); // clamped at the first number
+      expect(activeIndex()).toBe(0);
+    });
+
+    it('applies each step once, by its sequence number', () => {
+      stubFrames();
+      const { root, dom } = setupDom();
+      const { activeIndex } = recapEls(root);
+      const recap = { items: three, playing: false, speed: 1, step: { delta: 1, seq: 1 } };
+      dom.show(screen({ recap }));
+      expect(activeIndex()).toBe(1);
+      // The same step sequence shown again is not applied a second time.
+      dom.show(screen({ recap }));
+      expect(activeIndex()).toBe(1);
+    });
+
+    it('keeps the position when the same list is shown again, and restarts on a new list', () => {
+      const frames = stubFrames();
+      const { root, dom } = setupDom();
+      const { activeIndex, items, text } = recapEls(root);
+      dom.show(screen({ recap: { items: three, playing: true, speed: 1, step: null } }));
+      frames.tick(16);
+      frames.tick(2000);
+      expect(activeIndex()).toBe(1);
+
+      // The same list reference (an unrelated state sync): no rebuild, the position holds.
+      dom.show(screen({ recap: { items: three, playing: true, speed: 1, step: null } }));
+      expect(activeIndex()).toBe(1);
+
+      // A different list (an undo or a new order): rebuild and restart at the first number.
+      const other = [recapItem(9), recapItem(8), recapItem(7)];
+      dom.show(screen({ recap: { items: other, playing: true, speed: 1, step: null } }));
+      expect(text(items()[0]!)).toContain('9');
+      expect(activeIndex()).toBe(0);
     });
   });
 });
