@@ -190,12 +190,15 @@ function labeledSinglePageCells(pool: StoredPool): number {
 
 /**
  * Whether the full-screen board shows the pool as pages: a labeled pool of more than 15 labels or
- * more than its single-page cell limit per label, a pool without labels of more numbers than its
+ * more than its single-page cell limit per label, a pool without labels of more numbers than the
  * page grid holds. A pool that fits one page keeps today's rendering.
+ *
+ * @param grid The page grid a pool without labels is measured against; the digit-count grid of
+ *   {@link pageGridFor} by default, so the decision follows the same grid the pages are built on.
+ *   A labeled pool's pages follow its digit count and ignore the grid.
  */
-export function needsBoardPaging(pool: StoredPool): boolean {
+export function needsBoardPaging(pool: StoredPool, grid: GridSize = pageGridFor(pool)): boolean {
   if (pool.labels === null) {
-    const grid = pageGridFor(pool);
     return pool.max - pool.min + 1 > grid.columns * grid.rows;
   }
   const perLabel = (pool.max - pool.min + 1) / pool.labels.length;
@@ -273,8 +276,10 @@ export interface BoardPages {
  * The page grid is fixed at the cell limit plus the label column, so a thin last chunk keeps the
  * page's font size.
  *
- * @param grid The page grid of a pool without labels, from {@link pageGridFor} for now. A labeled
- *   pool's pages follow its digit count and ignore it.
+ * @param grid The page grid of a pool without labels: it decides whether the pool pages and sizes
+ *   every page, so {@link countBoardPages} and {@link latestBoardPage} agree with these pages for
+ *   the same grid. {@link pageGridFor} supplies it for now. A labeled pool's pages follow its digit
+ *   count and ignore it.
  */
 export function buildBoardPages(
   pool: StoredPool,
@@ -282,15 +287,14 @@ export function buildBoardPages(
   latest: number | null,
   grid: GridSize,
 ): BoardPages {
-  if (!needsBoardPaging(pool)) {
+  if (!needsBoardPaging(pool, grid)) {
     const board = buildNumberBoard(pool, drawn, latest);
     if (pool.labels !== null) {
       // A labeled pool that fits one page renders exactly as the whole board today.
       return { pages: [{ board, grid: boardGridSize(board).full }], latestPage: 0 };
     }
-    // A pool without labels keeps the whole board, on the digit-count grid: the same 10 columns
-    // up to 5 digits (as today), the narrower grids from 6 digits, with the rows it fills.
-    const grid = pageGridFor(pool);
+    // A pool without labels keeps the whole board, on the page grid it was given: the same columns,
+    // with the rows the pool fills.
     return {
       pages: [
         {

@@ -217,6 +217,37 @@ describe('buildBoardPages', () => {
     expect(ninety.pages[0]?.grid).toEqual({ columns: 10, rows: 9 });
   });
 
+  it('pages an unlabeled pool on a supplied grid smaller than its digit-count grid', () => {
+    // 1-100 fits the 10x15 digit-count grid on one page, but not a 5x10 grid of 50 cells.
+    const pool = poolOf(100);
+    const grid = { columns: 5, rows: 10 };
+    // The paging decision, the page count, the latest page, and the built pages all agree.
+    expect(needsBoardPaging(pool, grid)).toBe(true);
+    expect(countBoardPages(pool, grid)).toBe(2);
+    expect(latestBoardPage(pool, grid, 80)).toBe(1);
+    const pages = buildBoardPages(pool, [], null, grid);
+    expect(pages.pages).toHaveLength(2);
+    expect(pageNumbers(pages.pages[0]?.board.columns ?? [])).toEqual(
+      Array.from({ length: 50 }, (_, i) => i + 1),
+    );
+    expect(pageNumbers(pages.pages[1]?.board.columns ?? [])).toEqual(
+      Array.from({ length: 50 }, (_, i) => 51 + i),
+    );
+    expect(pages.pages[0]?.grid).toEqual(grid);
+    expect(pages.pages[1]?.grid).toEqual(grid);
+  });
+
+  it('lays a pool that fits one supplied grid out on that grid', () => {
+    // 1-40 fits the 5x10 grid (50 cells), so it stays one page — on the supplied columns, not the
+    // 10-column digit-count grid.
+    const pool = poolOf(40);
+    const grid = { columns: 5, rows: 10 };
+    expect(needsBoardPaging(pool, grid)).toBe(false);
+    const pages = buildBoardPages(pool, [], null, grid);
+    expect(pages.pages).toHaveLength(1);
+    expect(pages.pages[0]?.grid).toEqual({ columns: 5, rows: 8 });
+  });
+
   it('pages a 1-2,000 pool into 14 pages, the last one partial', () => {
     const pool = poolOf(2_000);
     const pages = buildBoardPages(pool, [150, 160], 160, pageGridFor(pool));
