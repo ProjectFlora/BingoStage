@@ -93,7 +93,9 @@ export interface EffectStartPayload {
    * derived from the drawn number: effects that size themselves from the pool (Slot, Split-flap)
    * build their digit count from it before the stop, so their reel or tile count cannot hint at
    * the drawn number. Optional, and an effect without it falls back to the standard two-digit
-   * display (see `EffectContext.poolMax`).
+   * display (see `EffectContext.poolMax`). Any safe integer is accepted, like the drawn number
+   * and the remaining pool numbers: a pool of negative numbers has a negative maximum, and the
+   * effects treat that as no usable value and fall back the same way (see `digitCountOf`).
    */
   readonly poolMax?: number;
   /**
@@ -235,9 +237,9 @@ function parseToProjection(
       }
       if (
         poolMax !== undefined &&
-        (typeof poolMax !== 'number' || !Number.isSafeInteger(poolMax) || poolMax < 0)
+        (typeof poolMax !== 'number' || !Number.isSafeInteger(poolMax))
       ) {
-        return reject('effect-start: poolMax must be a non-negative integer');
+        return reject('effect-start: poolMax must be an integer');
       }
       const attempt = parseAttempt(type, payload);
       if (!attempt.ok) {
