@@ -342,7 +342,9 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
           recapStepSeq = step.seq;
           const count = recap.items.length;
           const current = Math.min(Math.max(Math.floor(recapPosition), 0), count - 1);
-          recapPosition = Math.min(Math.max(current + step.delta, 0), count - 1);
+          // Land the stepped-to number in the middle of the read band: an item rests centered at
+          // the middle of its slot, half a row past the slot's start.
+          recapPosition = Math.min(Math.max(current + step.delta, 0), count - 1) + 0.5;
         }
         startRecapLoop();
         applyRecap();
