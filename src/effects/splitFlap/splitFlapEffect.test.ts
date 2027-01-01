@@ -26,6 +26,7 @@ import {
   tileFirstSettleMs,
   tileSettleMs,
   tileSuspensePeriodMs,
+  type SplitFlapEffectDeps,
 } from './splitFlapEffect';
 
 /** Just the parts of an element the effect uses, so the tests need no DOM. */
@@ -124,10 +125,14 @@ function fakeTimers() {
 /** Lets promise callbacks run. */
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-function setup(reducedMotion = false, poolMax?: number) {
+function setup(
+  reducedMotion = false,
+  poolMax?: number,
+  extraDeps: Partial<SplitFlapEffectDeps> = {},
+) {
   const timers = fakeTimers();
   const container = new FakeDocument().createElement('div');
-  const effect = createSplitFlapEffect(timers.deps).create({
+  const effect = createSplitFlapEffect({ ...timers.deps, ...extraDeps }).create({
     container: container as unknown as HTMLElement,
     messages: en,
     reducedMotion,
@@ -384,6 +389,98 @@ describe('splitFlapEffect', () => {
       timers.advance(settleFlipTimesMs(5)[SPLITFLAP_SETTLE_FLIPS - 1] ?? 0);
       expect(glyphOf(container, 'split-flap-tile--label')).toBe('W');
       expect(container.find('split-flap-frame').hidden).toBe(false);
+    });
+
+    it('rechecks a label the no-layout fallback let through when the tile becomes measurable again', async () => {
+      // Board mode hides the projection's main column, so a stop there has no layout to measure
+      // against: the static table decides, and it lets `W` through. When the operator switches
+      // back to effect mode the tile becomes measurable, and a bold face drawing `W` wider than
+      // the tile must land on the plain display instead of a clipped tile.
+      let onResize: (() => void) | null = null;
+      const triggerLabelResize = (): void => onResize?.();
+      const { timers, container, effect } = setup(false, 9999, {
+        watchLabelTile: (_tile, callback) => {
+          onResize = callback;
+          return () => {
+            onResize = null;
+          };
+        },
+      });
+      effect.start();
+      // Every rect is zero width: the stop decides with the table, which keeps `W` on the tiles.
+      const state = stop(effect, { number: 4821, label: 'W', reason: 'normal' });
+      timers.advance(settleMs(5));
+      await flush();
+      expect(state.settled).toBe(true);
+      expect(glyphOf(container, 'split-flap-tile--label')).toBe('W');
+      expect(container.find('split-flap-frame').hidden).toBe(false);
+      // Back to effect mode: the five tiles narrow to 77.66px each, and the bold face draws `W`
+      // about 98px wide — wider than the tile, so the recheck moves it to the plain display.
+      const labelTile = container.find('split-flap-tile--label');
+      labelTile.rect = { left: 0, top: 0, width: 77.66, height: 140 };
+      labelTile.find('split-flap-glyph').rect = { left: 0, top: 0, width: 98.16, height: 92 };
+      triggerLabelResize();
+      expect(container.find('split-flap-frame').hidden).toBe(true);
+      expect(container.find('split-flap-plain').hidden).toBe(false);
+      expect(container.find('split-flap-plain-label').textContent).toBe('W');
+      expect(container.find('split-flap-plain-number').textContent).toBe('4821');
+    });
+
+    it('keeps the tiles when the recheck measures the label as fitting', async () => {
+      // The same board-mode stop, but a font that draws the glyph narrower than the tile: the
+      // recheck keeps the tiles' look instead of forcing the plain display.
+      let onResize: (() => void) | null = null;
+      const triggerLabelResize = (): void => onResize?.();
+      const { timers, container, effect } = setup(false, 9999, {
+        watchLabelTile: (_tile, callback) => {
+          onResize = callback;
+          return () => {
+            onResize = null;
+          };
+        },
+      });
+      effect.start();
+      const state = stop(effect, { number: 4821, label: 'W', reason: 'normal' });
+      timers.advance(settleMs(5));
+      await flush();
+      expect(state.settled).toBe(true);
+      const labelTile = container.find('split-flap-tile--label');
+      labelTile.rect = { left: 0, top: 0, width: 77.66, height: 140 };
+      labelTile.find('split-flap-glyph').rect = { left: 0, top: 0, width: 60, height: 92 };
+      triggerLabelResize();
+      expect(container.find('split-flap-frame').hidden).toBe(false);
+      expect(container.find('split-flap-plain').hidden).toBe(true);
+    });
+
+    it('stops watching the label tile once the result has moved to the plain display', async () => {
+      // After the recheck switches to the plain display the watch is torn down: a further size
+      // change must not re-measure or flip the presentation again.
+      let onResize: (() => void) | null = null;
+      let watching = false;
+      const triggerLabelResize = (): void => onResize?.();
+      const { timers, container, effect } = setup(false, 9999, {
+        watchLabelTile: (_tile, callback) => {
+          watching = true;
+          onResize = callback;
+          return () => {
+            watching = false;
+            onResize = null;
+          };
+        },
+      });
+      effect.start();
+      expect(watching).toBe(true);
+      const state = stop(effect, { number: 4821, label: 'W', reason: 'normal' });
+      timers.advance(settleMs(5));
+      await flush();
+      expect(state.settled).toBe(true);
+      const labelTile = container.find('split-flap-tile--label');
+      labelTile.rect = { left: 0, top: 0, width: 77.66, height: 140 };
+      labelTile.find('split-flap-glyph').rect = { left: 0, top: 0, width: 98.16, height: 92 };
+      triggerLabelResize();
+      expect(container.find('split-flap-plain').hidden).toBe(false);
+      expect(watching).toBe(false);
+      expect(onResize).toBeNull();
     });
 
     it('builds empty tiles per pool digit under reduced motion', () => {

@@ -10,8 +10,10 @@
  *   effect falls back to the standard three tiles. Numbers that need more digits than the tiles
  *   show, or labels of more than one character, or a single glyph wider than a tile (measured
  *   against the tile at the stop; the static width table catches full-width and CJK glyphs where
- *   there is no layout — see {@link labelFitsTile}), land on the plain display at once instead of
- *   a wrong, partial, or clipped result
+ *   there is no layout — see {@link labelFitsTile} — and a stop made with no layout is rechecked
+ *   when the tile becomes measurable again, so a board-mode or hidden-window stop cannot end in a
+ *   clipped tile), land on the plain display at once instead of a wrong, partial, or clipped
+ *   result
  * - Suspense: one injected tick timer (like the Slot's) advances each tile's glyph, so the
  *   loop runs indefinitely and the effect always knows what every tile shows. The digit tiles
  *   cycle 0–9, each starting a few glyphs ahead of the one before it, and the label tile cycles
@@ -232,15 +234,38 @@ export function splitFlapTileCount(poolMax: number | undefined): number {
   return 1 + Math.min(digitCountOf(poolMax), SPLITFLAP_MAX_DIGITS);
 }
 
-/** The timers the effect uses. Injected so tests control time; the globals by default. */
+/** The timers and the layout watch the effect uses. Injected so tests control them; the globals by default. */
 export interface SplitFlapEffectDeps {
   readonly setTimeout: (callback: () => void, ms: number) => unknown;
   readonly clearTimeout: (id: unknown) => void;
+  /**
+   * Watches the label tile for size changes, calling `onResize` whenever its box changes, and
+   * returns a function that stops the watch. A stop in board mode (the projection hides the main
+   * column) or in a hidden window has no layout to measure the label against; when the tile
+   * becomes measurable again, the effect rechecks the settled label and routes it to the plain
+   * display if the glyph overflows the tile. The default wraps `ResizeObserver`, where the
+   * environment has one.
+   */
+  readonly watchLabelTile?: (tile: HTMLElement, onResize: () => void) => () => void;
 }
+
+/** The default {@link SplitFlapEffectDeps.watchLabelTile}: a ResizeObserver, where there is one. */
+const watchLabelTileWithResizeObserver: NonNullable<SplitFlapEffectDeps['watchLabelTile']> = (
+  tile,
+  onResize,
+) => {
+  if (typeof ResizeObserver === 'undefined') {
+    return () => {};
+  }
+  const observer = new ResizeObserver(onResize);
+  observer.observe(tile);
+  return () => observer.disconnect();
+};
 
 const DEFAULT_DEPS: SplitFlapEffectDeps = {
   setTimeout: (callback, ms) => globalThis.setTimeout(callback, ms),
   clearTimeout: (id) => globalThis.clearTimeout(id as ReturnType<typeof setTimeout>),
+  watchLabelTile: watchLabelTileWithResizeObserver,
 };
 
 /** One flap tile: its element, the glyph element inside it, and the leaf that sweeps over it. */
@@ -448,12 +473,43 @@ export function createSplitFlapEffect(deps: SplitFlapEffectDeps = DEFAULT_DEPS):
         return glyphWidth <= tileRect.width;
       };
 
+      // The label the tiles currently show, once a result has landed on them. A stop with no
+      // layout (board mode hides the main column, and so does a hidden window) decides with the
+      // static width table, which cannot catch every glyph a font draws wide — `W` in many bold
+      // faces. When the tile becomes measurable again, the watch below re-measures the settled
+      // label against the tile and routes it to the plain display if the glyph overflows, so a
+      // re-shown result is never clipped.
+      let settledLabel: string | null = null;
+      let stopWatchingLabelTile: (() => void) | null = null;
+
+      const recheckSettledLabel = (): void => {
+        const label = settledLabel;
+        if (label === null) {
+          return;
+        }
+        if (labelGlyphFitsTile(label)) {
+          return;
+        }
+        // The glyph does not fit after all: the plain display shows label and number together,
+        // exactly as a stop with layout available would have decided at the stop.
+        settledLabel = null;
+        stopWatchingLabelTile?.();
+        stopWatchingLabelTile = null;
+        frame.hidden = true;
+        plain.hidden = false;
+      };
+
       return {
         start() {
           container.append(root);
           if (!reducedMotion) {
             tickTimer = deps.setTimeout(tick, SPLITFLAP_TICK_MS);
           }
+          // Watch the label tile for layout: a stop with no layout (board mode, hidden window)
+          // decides with the static width table, and the recheck corrects it when the tile
+          // becomes measurable again.
+          const watchLabelTile = deps.watchLabelTile ?? watchLabelTileWithResizeObserver;
+          stopWatchingLabelTile = watchLabelTile(labelTile.element, recheckSettledLabel);
         },
         requestStop(result: EffectResult) {
           // Show exactly the result the draw engine decided. The plain display carries it for
@@ -494,6 +550,9 @@ export function createSplitFlapEffect(deps: SplitFlapEffectDeps = DEFAULT_DEPS):
           }
 
           const targets = targetGlyphs(result);
+          // The tiles now carry this label: remember it so the layout watch can re-measure the
+          // fit if the stop had no layout to measure against (see recheckSettledLabel).
+          settledLabel = result.label;
           if (reducedMotion) {
             // No flips and no glow: the tiles show the result at once, still.
             tiles.forEach((tile, index) => {
@@ -549,6 +608,9 @@ export function createSplitFlapEffect(deps: SplitFlapEffectDeps = DEFAULT_DEPS):
         },
         dispose() {
           stopTicking();
+          stopWatchingLabelTile?.();
+          stopWatchingLabelTile = null;
+          settledLabel = null;
           for (const timer of settleTimers) {
             deps.clearTimeout(timer);
           }
