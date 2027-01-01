@@ -900,5 +900,70 @@ describe('createProjectionRenderer', () => {
       t.renderer.render(sync(drawn()));
       expect(t.last().recap).toBeNull();
     });
+
+    it('starts a held recap once the late effect has landed', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      // A draw whose settle is late: the operator window ended its round by itself (#105) and
+      // offered the recap while this window still holds the effect.
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'ascending', speed: 2 }));
+      expect(t.last().recap).toBeNull();
+
+      fake.land();
+      await flush();
+      const recap = t.last().recap;
+      expect(recap?.items).toEqual([
+        { number: 7, label: 'B' },
+        { number: 42, label: 'N' },
+        { number: 63, label: 'O' },
+      ]);
+      expect(recap?.playing).toBe(true);
+      expect(recap?.speed).toBe(2);
+      expect(recap?.step).toBeNull();
+    });
+
+    it('drops a held recap start when a new draw starts', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      // A new draw takes precedence over the held request, and its play disposes the first
+      // draw's landing: nothing starts the recap.
+      t.renderer.render(effectStart(5, 11, 'I'));
+      await flush();
+      expect(t.last().recap).toBeNull();
+    });
+
+    it('drops a held recap start when the operator stops the recap', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      t.renderer.render(recapCmd({ action: 'stop' }));
+      fake.land();
+      await flush();
+      expect(t.last().recap).toBeNull();
+    });
+
+    it('drops a held recap start on reconnect', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      // The operator re-sends a recap that is still running when the window comes back.
+      t.renderer.reconnect();
+      fake.land();
+      await flush();
+      expect(t.last().recap).toBeNull();
+    });
   });
 });
