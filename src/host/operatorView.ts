@@ -623,13 +623,17 @@ export function mountOperatorView(
     poolDraftPending = false;
     poolError.hidden = true;
     poolEffective.hidden = true;
-    const s = gameState.settings;
     // An edit that changes nothing leaves the saved settings and the game as they are, so the
-    // draw can commit the inputs without a save on every press (#38 review).
+    // draw can commit the inputs without a save on every press (#38 review). The inputs show the
+    // pool the game draws from, not the settings, and the two differ after a settings reset in a
+    // locked game that was then undone: comparing with the settings would take that difference
+    // for an edit and re-save the game's pool, losing the reset defaults for the next game
+    // (#125 review).
+    const pool = gameState.pool;
     if (
-      result.poolMin !== s.poolMin ||
-      result.poolMax !== s.poolMax ||
-      result.columnLabels !== s.columnLabels
+      result.poolMin !== pool.min ||
+      result.poolMax !== pool.max ||
+      result.columnLabels !== (pool.labels !== null)
     ) {
       changeSettings({
         poolMin: result.poolMin,
@@ -1023,6 +1027,17 @@ export function mountOperatorView(
 
   singleButton.addEventListener('click', () => {
     if (controller.phase !== 'waiting') {
+      return;
+    }
+    // The click keeps the focus on a focused pool input, so its `change` event never runs: the
+    // switch commits the inputs first, like the draw does. The switch disposes this window with
+    // its notices and all, so a rejected draft holds the transition rather than discarding the
+    // edit or letting it slip past the draw guard, and Settings reopens so the notice is not
+    // hidden with the old view (#125 review).
+    if (!applyPoolEdit()) {
+      if (settings.hidden) {
+        setSettingsOpen(true);
+      }
       return;
     }
     controller.dispose();

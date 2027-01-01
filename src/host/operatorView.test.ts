@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createGameStore,
   createGameState,
@@ -592,6 +592,12 @@ describe('pool settings in the operator window (#38)', () => {
     vi.unstubAllGlobals();
   });
 
+  // The single-screen mock is shared across the file's tests, and the pool tests below assert its
+  // calls, so each of them starts from an empty call list.
+  beforeEach(() => {
+    mountSingleView.mockClear();
+  });
+
   /** An in-memory storage, as the settings-reset tests use. */
   function memoryStorage(): KeyValueStorage {
     const data = new Map<string, string>();
@@ -1014,6 +1020,82 @@ describe('pool settings in the operator window (#38)', () => {
     );
     // Nothing was drawn or saved: the button still offers to start.
     expect(buttonWith(root, en.drawStart).disabled).toBe(false);
+    expect(createSettingsStore({ storage }).load()).toEqual({ status: 'empty' });
+    expect(createGameStore({ storage, now: () => 0 }).load()).toEqual({ status: 'empty' });
+  });
+
+  it('keeps the reset defaults when the undrawn game draws after a reset and an undo', () => {
+    const storage = memoryStorage();
+    // A drawn game over an unlabeled 100-199 pool: the reset below carries the defaults to the
+    // next game while this game keeps its pool (#125 review).
+    const state = recordDraw(
+      createGameState({ settings: { poolMin: 100, poolMax: 199, columnLabels: false } }),
+      { number: 150, label: null, timestamp: 0, effect: 'simple', reason: 'normal' },
+    );
+    const root = mountOperator({ state }, storageServices(storage));
+    click(buttonWith(root, en.settingsReset));
+    const dialog = [...root.walk()].find((node) => node.tag === 'dialog' && node.open);
+    const confirm =
+      dialog === undefined ? undefined : buttonWith(dialog, en.settingsResetConfirmYes);
+    click(confirm as FakeElement);
+    // Undo the draw: the controls become editable again, showing the pool the game draws from.
+    click(buttonWith(root, en.undo));
+    const undoDialog = [...root.walk()].find((node) => node.tag === 'dialog' && node.open);
+    const undoConfirm =
+      undoDialog === undefined ? undefined : buttonWith(undoDialog, en.undoConfirmYes);
+    click(undoConfirm as FakeElement);
+    const [min, max] = poolInputs(root);
+    expect(min.value).toBe('100');
+    expect(max.value).toBe('199');
+    // Press Draw without editing anything: the inputs match the pool in effect, so the press is
+    // not an edit, and the reset defaults must survive for the next game rather than be
+    // overwritten by the game's pool (#125 review).
+    click(buttonWith(root, en.drawStart));
+    expect(createSettingsStore({ storage }).load()).toMatchObject({
+      status: 'loaded',
+      settings: { poolMin: 1, poolMax: 75, columnLabels: true },
+    });
+    expect(createGameStore({ storage, now: () => 0 }).load()).toMatchObject({
+      status: 'loaded',
+      state: { pool: { min: 100, max: 199, labels: null } },
+    });
+    // The draw went on from the pool in effect: the button now offers to stop the spin.
+    expect(buttonWith(root, en.drawStop).disabled).toBe(false);
+  });
+
+  it('commits a typed pool edit before switching to single-screen mode', () => {
+    const storage = memoryStorage();
+    const root = mountOperator({}, storageServices(storage));
+    const [, max] = poolInputs(root);
+    // The operator types a new highest number and clicks Single-screen mode right away: the
+    // focused input never fires `change`, so the switch commits the draft itself instead of
+    // discarding it (#125 review). 1-100 is 100 numbers: five equal columns of 20.
+    max.value = '100';
+    click(buttonWith(root, en.operatorSingleScreen));
+    expect(mountSingleView).toHaveBeenCalledOnce();
+    const handedOver = mountSingleView.mock.calls[0]?.[3] as GameState | undefined;
+    expect(handedOver?.pool).toMatchObject({ min: 1, max: 100 });
+    expect(createSettingsStore({ storage }).load()).toMatchObject({
+      status: 'loaded',
+      settings: { poolMin: 1, poolMax: 100, columnLabels: true },
+    });
+  });
+
+  it('holds the switch to single-screen mode on a rejected pool draft', () => {
+    const storage = memoryStorage();
+    const root = mountOperator({}, storageServices(storage));
+    const [min] = poolInputs(root);
+    const settingsSection = byClass(root, 'operator-settings');
+    expect(settingsSection?.hidden).toBe(true);
+    // The switch disposes the operator view, draft and notices and all, so a rejected draft holds
+    // the switch the way it holds the draw (#38 review) instead of letting the draft slip away
+    // past the guard; Settings reopens so the notice is not hidden with the old view (#125 review).
+    min.value = '0';
+    click(buttonWith(root, en.operatorSingleScreen));
+    expect(mountSingleView).not.toHaveBeenCalled();
+    expect(settingsSection?.hidden).toBe(false);
+    expect(byClass(root, 'operator-pool-error')?.hidden).toBe(false);
+    expect(byClass(root, 'operator-pool-error')?.textContent).toBe(en.settingsPoolInvalid);
     expect(createSettingsStore({ storage }).load()).toEqual({ status: 'empty' });
     expect(createGameStore({ storage, now: () => 0 }).load()).toEqual({ status: 'empty' });
   });
