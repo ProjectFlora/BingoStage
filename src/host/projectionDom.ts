@@ -184,6 +184,24 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
   let recapStepSeq = 0;
   let recapRafId: number | null = null;
   let recapLastTime: number | null = null;
+  /** The item whose number the live region last announced, so a number is announced once (#117). */
+  let recapAnnounced = -1;
+
+  /**
+   * Writes the announcement of the item at `index`: its number with its column, in the format of
+   * the draw announcements. The live region is the only announcement of the screen, so while the
+   * recap shows it carries the number in the read band, not the draw announcement (see `show`).
+   */
+  const announceRecapItem = (index: number) => {
+    const item = recapItems?.[index];
+    if (item === undefined) {
+      return;
+    }
+    announcement.textContent =
+      item.label === null
+        ? `${item.number}`
+        : `${messages.projectionColumnLabel(item.label)} ${item.number}`;
+  };
 
   /** Marks the item in the read band and hands the scroll offset to the stylesheet. */
   const applyRecap = () => {
@@ -195,11 +213,20 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
     recapListItems.forEach((li, index) => {
       if (index === active) {
         li.dataset.active = 'true';
+        // The item the number is read from, for a screen reader navigating the list.
+        li.setAttribute('aria-current', 'true');
       } else {
         delete li.dataset.active;
+        li.removeAttribute('aria-current');
       }
     });
     recapList.style.setProperty('--recap-position', `${recapPosition}`);
+    // Announce the number as it changes, and only then: a state sync for another reason, or a
+    // frame of the scroll loop, must not repeat the number that stays in the band.
+    if (active !== recapAnnounced) {
+      recapAnnounced = active;
+      announceRecapItem(active);
+    }
   };
 
   const recapFrame = (timestamp: number) => {
@@ -242,6 +269,7 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
     );
     recapList.replaceChildren(...recapListItems);
     recapPosition = 0;
+    recapAnnounced = -1;
   };
 
   // Long column labels can make the content larger than the column. Scale it down until it fits
@@ -281,8 +309,10 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
       number.hidden = screen.current === null;
       message.textContent = screen.message;
       message.hidden = screen.message === '';
-      // Rewriting the same text could make a screen reader announce it again.
-      if (announcement.textContent !== screen.announcement) {
+      // Rewriting the same text could make a screen reader announce it again. While the recap
+      // shows, the region carries the number in its read band instead (announced by the recap
+      // below); the screen's announcement returns when the recap ends.
+      if (screen.recap === null && announcement.textContent !== screen.announcement) {
         announcement.textContent = screen.announcement;
       }
       status.textContent = screen.status;
@@ -340,6 +370,7 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
         recapPosition = 0;
         recapPlaying = false;
         recapStepSeq = 0;
+        recapAnnounced = -1;
       } else {
         root.dataset.recap = 'true';
         recapSection.hidden = false;

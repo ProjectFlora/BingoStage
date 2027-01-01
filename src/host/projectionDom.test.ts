@@ -53,6 +53,10 @@ class FakeNode {
     this.attributes.set(name, value);
   }
 
+  removeAttribute(name: string) {
+    this.attributes.delete(name);
+  }
+
   append(...nodes: FakeNode[]) {
     for (const node of nodes) {
       node.parent = this;
@@ -402,6 +406,71 @@ describe('createProjectionDom', () => {
       dom.show(screen({ recap: { items: other, playing: true, speed: 1, step: null } }));
       expect(text(items()[0]!)).toContain('9');
       expect(activeIndex()).toBe(0);
+    });
+
+    it('marks the active item with aria-current, and only the active one', () => {
+      stubFrames();
+      const { root, dom } = setupDom();
+      const { items } = recapEls(root);
+      dom.show(screen({ recap: { items: three, playing: false, speed: 1, step: null } }));
+      expect(items()[0]!.attributes.get('aria-current')).toBe('true');
+      expect(items()[1]!.attributes.has('aria-current')).toBe(false);
+
+      // The mark follows the active item when a step moves it.
+      dom.show(
+        screen({
+          recap: { items: three, playing: false, speed: 1, step: { delta: 1, seq: 1 } },
+        }),
+      );
+      expect(items()[0]!.attributes.has('aria-current')).toBe(false);
+      expect(items()[1]!.attributes.get('aria-current')).toBe('true');
+    });
+
+    it('announces the number in the read band as it changes, and only then', () => {
+      stubFrames();
+      const { dom, liveRegions } = setupDom();
+      dom.show(screen({ recap: { items: three, playing: false, speed: 1, step: null } }));
+      expect(liveRegions[0]?.textContent).toBe('1');
+
+      // A state sync for another reason keeps the announced number: the draw announcement must
+      // not clobber it while the recap shows.
+      dom.show(
+        screen({
+          recap: { items: three, playing: false, speed: 1, step: null },
+          announcement: 'B 7',
+        }),
+      );
+      expect(liveRegions[0]?.textContent).toBe('1');
+
+      // Stepping while paused announces the number it lands on.
+      const stepped = screen({
+        recap: { items: three, playing: false, speed: 1, step: { delta: 1, seq: 1 } },
+      });
+      dom.show(stepped);
+      expect(liveRegions[0]?.textContent).toBe('2');
+
+      // Showing the same position again does not announce a second number.
+      dom.show(stepped);
+      expect(liveRegions[0]?.textContent).toBe('2');
+    });
+
+    it('announces a labeled number with its column', () => {
+      stubFrames();
+      const { dom, liveRegions } = setupDom();
+      dom.show(
+        screen({ recap: { items: [recapItem(42, 'N')], playing: false, speed: 1, step: null } }),
+      );
+      expect(liveRegions[0]?.textContent).toBe(`${en.projectionColumnLabel('N')} 42`);
+    });
+
+    it('restores the screen announcement when the recap ends', () => {
+      stubFrames();
+      const { dom, liveRegions } = setupDom();
+      dom.show(screen({ recap: { items: three, playing: false, speed: 1, step: null } }));
+      expect(liveRegions[0]?.textContent).toBe('1');
+
+      dom.show(screen({ announcement: 'B 7' }));
+      expect(liveRegions[0]?.textContent).toBe('B 7');
     });
   });
 });
