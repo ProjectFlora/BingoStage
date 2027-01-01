@@ -27,6 +27,7 @@ import flapUrl from '../../assets/sounds/flap.wav?url';
 import distantPopsUrl from '../../assets/sounds/distant-pops.wav?url';
 import whistleUrl from '../../assets/sounds/whistle.wav?url';
 import boomUrl from '../../assets/sounds/boom.wav?url';
+import reachUrl from '../../assets/sounds/reach.wav?url';
 
 /** Sound URLs by sound id. Only URLs of bundled assets belong here. */
 export type SoundRegistry = Readonly<Record<string, string>>;
@@ -51,6 +52,10 @@ export type SoundRegistry = Readonly<Record<string, string>>;
  * - `distant-pops`: the Fireworks effect's loop cue, distant firework pops over a night bed
  * - `whistle`: the Fireworks effect's stop cue, the large shell's launch whistle
  * - `boom`: the Fireworks effect's stop cue, the shell's burst
+ *
+ * A sound the owning window plays itself, not an effect cue:
+ * - `reach`: the light reach highlight's call (#120), played once when a reserved reach round
+ *   starts in highlight mode
  */
 export const BUNDLED_SOUNDS: SoundRegistry = Object.freeze({
   'drum-roll': drumRollUrl,
@@ -69,4 +74,5 @@ export const BUNDLED_SOUNDS: SoundRegistry = Object.freeze({
   'distant-pops': distantPopsUrl,
   whistle: whistleUrl,
   boom: boomUrl,
+  reach: reachUrl,
 });

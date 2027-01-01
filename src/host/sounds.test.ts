@@ -113,6 +113,7 @@ const FILE_NAMES = [
   'distant-pops.wav',
   'whistle.wav',
   'boom.wav',
+  'reach.wav',
 ] as const;
 
 /** The files the host repeats as a loop cue: their boundary cannot click. */
@@ -138,6 +139,7 @@ describe('BUNDLED_SOUNDS', () => {
       'heartbeat',
       'murmur',
       'pop',
+      'reach',
       'stop',
       'tick',
       'whistle',
