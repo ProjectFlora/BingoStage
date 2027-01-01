@@ -400,6 +400,8 @@ describe('updateSettings', () => {
     ['poolMin', 1.5],
     ['poolMax', 1.5],
     ['columnLabels', 'yes'],
+    ['boardTextSize', 'huge'],
+    ['boardTextSize', 2],
   ])('rejects %s = %j', (key, value) => {
     expect(() => updateSettings(createGameState(), { [key]: value } as never)).toThrow(RangeError);
   });
@@ -578,10 +580,19 @@ describe('parseGameSettings', () => {
     ['poolMin', 76],
     ['poolMax', 1.5],
     ['columnLabels', 'yes'],
+    ['boardTextSize', 'huge'],
+    ['boardTextSize', 2],
   ])('rejects %s = %j', (key, value) => {
     expect(() => parseGameSettings({ ...DEFAULT_SETTINGS, [key]: value } as never)).toThrow(
       RangeError,
     );
+  });
+
+  it('defaults a saved record without boardTextSize to the standard size (#118)', () => {
+    const legacy: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    delete legacy.boardTextSize;
+    expect(parseGameSettings(legacy)).toEqual(DEFAULT_SETTINGS);
+    expect(parseGameSettings({ ...legacy, boardTextSize: 'large' }).boardTextSize).toBe('large');
   });
 });
 

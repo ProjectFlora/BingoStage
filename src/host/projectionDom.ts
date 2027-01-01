@@ -91,6 +91,11 @@ export interface ProjectionDom {
   readonly effectContainer: HTMLElement;
   /** Writes one screen of the projection layout. */
   show(screen: ProjectionScreen): void;
+  /**
+   * Shows a notice below the layout, in every display mode, and announces it. It stays until the
+   * page goes away.
+   */
+  showNotice(text: string): void;
   /** Marks the root with the display mode, for the stylesheet and tests. */
   setDisplayMode(mode: DisplayMode): void;
   /** Detaches the layout's observers. Call when the view goes away. */
@@ -141,7 +146,10 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
   const boardGrid = element('div', 'projection-board-grid');
   const board = element('section', 'projection-board', boardHeading, boardGrid, boardPage);
   board.setAttribute('aria-labelledby', boardHeading.id);
-  root.replaceChildren(announcement, main, board);
+  // A strip of its own below the main column and the board, so that it covers neither (#130).
+  const notice = element('p', 'projection-notice');
+  notice.hidden = true;
+  root.replaceChildren(announcement, main, board, notice);
 
   // Long column labels can make the content larger than the column. Scale it down until it fits
   // (the stylesheet multiplies every size in the column by --fit) instead of clipping it.
@@ -227,6 +235,11 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
         board.dataset.paged = 'true';
       }
       fitMain();
+    },
+    showNotice(text: string) {
+      notice.textContent = text;
+      notice.hidden = false;
+      announcement.textContent = text;
     },
     setDisplayMode(mode: DisplayMode) {
       root.dataset.displayMode = mode;

@@ -156,6 +156,23 @@ describe('createProjectionDom', () => {
     }
   });
 
+  it('shows and announces a notice, which stays when the screen changes (#130)', () => {
+    const { root, dom, liveRegions } = setupDom();
+    const notice = [...root.walk()].find((node) => node.className === 'projection-notice')!;
+    dom.show(screen());
+    expect(notice.hidden).toBe(true);
+
+    dom.showNotice(en.projectionOperatorClosed);
+    expect(notice.hidden).toBe(false);
+    expect(notice.textContent).toBe(en.projectionOperatorClosed);
+    expect(liveRegions[0]?.textContent).toBe(en.projectionOperatorClosed);
+    // Outside the main column and the board, so that it shows in both display modes.
+    expect(notice.parent).toBe(root);
+
+    dom.show(screen());
+    expect(notice.hidden).toBe(false);
+  });
+
   describe('the page indicator (#64)', () => {
     const board = buildNumberBoard({ min: 1, max: 2_000, labels: null }, [], null);
 

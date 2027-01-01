@@ -142,6 +142,9 @@ also after you close and reopen the app.
 - **Volume** and **Mute**: set the sound level, or silence the app.
 - **Minimum spin time (seconds)**: how long an effect must spin before a stop
   takes effect. It paces the draws; a stop requested earlier waits.
+- **Board text size**: how large the numbers of the full-screen number board
+  appear. **Standard** shows the board as it is; **Large** shows fewer numbers
+  per page at a larger text, for a bigger screen or a longer viewing distance.
 - **Reset settings to defaults** asks for confirmation, then sets everything
   in this list back to its default. The numbers drawn so far are kept.
 
@@ -168,9 +171,17 @@ lets you reserve a special effect for the round right after:
   site, then try again: in the operator window, press **Open projection
   window** again; in single-screen mode, press **Back to two screens** again
   (the game stays in single-screen mode until the window opens).
-- **The projection window was closed, or says "Not connected".** Open it
-  again from the operator window. It restores the current display on its own;
-  the game state is never in the projection window.
+- **The projection window was closed, or the operator window says "Not
+  connected".** Open it again from the operator window. It restores the
+  current display on its own; the game state is never in the projection
+  window.
+- **The operator window was closed by accident.** The game is saved after
+  every draw. The projection window that is still open shows the last number
+  and, after a moment, "Not connected. Close this window and use the new
+  projection window."
+  1. Open the app again and press **Resume**. A new projection window opens
+  2. Close the old projection window, the one that shows the message
+  3. Move the new projection window onto the projector, and press **F** in it
 - **The projection window says "Open this window from the operator
   window."** It was opened directly (for example from a bookmark) instead of
   from the operator window. Close it and use the button.
@@ -248,6 +259,7 @@ or a dropdown; **Space** instead activates a focused button or checkbox.
 | **Milestone effect** | Settings | The effect milestone rounds play |
 | **Reach effect** | Settings | The effect a reserved reach round plays |
 | **Minimum spin time (seconds)** | Settings | How long an effect must spin before a stop takes effect |
+| **Board text size** | Settings | Standard, or fewer numbers per page at a larger text |
 | **Start new game** | Operator | Opens the confirmation dialog; its **Start new game** button clears the numbers and starts over |
 | **Cancel** | New-game and undo confirmation dialogs | Closes the dialog; the game is unchanged |
 | **Undo** | Operator | Opens a confirmation dialog; its **Undo the draw** button takes back the last draw |

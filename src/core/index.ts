@@ -31,6 +31,8 @@ export {
 } from './drawEngine';
 export {
   changePool,
+  BOARD_TEXT_SIZES,
+  type BoardTextSize,
   createGameState,
   type CreateGameStateOptions,
   DEFAULT_SETTINGS,

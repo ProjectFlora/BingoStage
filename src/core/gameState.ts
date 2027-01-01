@@ -36,6 +36,17 @@ export const MILESTONE_INTERVALS = Object.freeze([5, 10, 25] as const);
 /** A milestone interval, in rounds. */
 export type MilestoneInterval = (typeof MILESTONE_INTERVALS)[number];
 
+/**
+ * The named board text sizes the operator can choose from (#118): a size decides how many numbers
+ * a page of the full-screen board holds, so a larger size shows fewer numbers per page at a larger
+ * text. The grids behind the sizes live with the page model in the host; this module only stores
+ * the choice.
+ */
+export const BOARD_TEXT_SIZES = Object.freeze(['standard', 'large'] as const);
+
+/** A board text size, such as `'standard'`. */
+export type BoardTextSize = (typeof BOARD_TEXT_SIZES)[number];
+
 const DRAW_REASONS: readonly DrawReason[] = ['normal', 'milestone', 'reach'];
 const EFFECT_MODES: readonly EffectMode[] = ['fixed', 'random'];
 const DISPLAY_MODES: readonly DisplayMode[] = ['effect', 'board'];
@@ -66,6 +77,8 @@ export interface GameSettings {
   readonly poolMax: number;
   /** Whether a new game's pool shows the `B I N G O` column labels (#38). */
   readonly columnLabels: boolean;
+  /** The named text size of the full-screen number board (#118). */
+  readonly boardTextSize: BoardTextSize;
 }
 
 /** The default effect: the reference effect. */
@@ -86,6 +99,7 @@ export const DEFAULT_SETTINGS: GameSettings = Object.freeze({
   poolMin: BINGO_MIN_NUMBER,
   poolMax: BINGO_MAX_NUMBER,
   columnLabels: true,
+  boardTextSize: 'standard',
 });
 
 /** The pool of the game, in the form stored in the state. */
@@ -158,6 +172,10 @@ function checkSettings(value: unknown): GameSettings {
     throw new RangeError('settings must be an object');
   }
   const { effectMode, enabledEffects, milestoneInterval, minSpinMs, volume, muted } = value;
+  // A settings record saved before #118 has no boardTextSize: it loads as the default, so the
+  // additive field needs no schema bump.
+  const boardTextSize =
+    value.boardTextSize === undefined ? DEFAULT_SETTINGS.boardTextSize : value.boardTextSize;
   if (!oneOf(EFFECT_MODES, effectMode)) {
     throw new RangeError(`effectMode must be 'fixed' or 'random', got ${String(effectMode)}`);
   }
@@ -228,6 +246,11 @@ function checkSettings(value: unknown): GameSettings {
       `with column labels on, the pool size (${poolSize}) must be divisible by ${BINGO_COLUMN_LABELS.length}`,
     );
   }
+  if (!oneOf(BOARD_TEXT_SIZES, boardTextSize)) {
+    throw new RangeError(
+      `boardTextSize must be one of ${BOARD_TEXT_SIZES.join(', ')}, got ${String(boardTextSize)}`,
+    );
+  }
   return {
     effectMode,
     fixedEffect: checkEffectId('fixedEffect', value.fixedEffect),
@@ -241,6 +264,7 @@ function checkSettings(value: unknown): GameSettings {
     poolMin,
     poolMax,
     columnLabels,
+    boardTextSize,
   };
 }
 

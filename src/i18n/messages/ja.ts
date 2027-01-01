@@ -31,6 +31,8 @@ export const ja: Messages = {
   projectionWindowTitle: 'BingoStage – プロジェクション',
   projectionWaiting: '最初の抽選を待っています',
   projectionNoOperator: 'このウィンドウは操作画面から開いてください。',
+  projectionOperatorClosed:
+    '未接続です。このウィンドウを閉じて、新しいプロジェクション画面を使ってください。',
   projectionDisplayMode: { effect: '表示: 抽選演出', board: '表示: 番号ボード' },
   projectionStatus: (round, remaining) => `第${round}回 · 残り${remaining}個`,
   projectionRecentHeading: '直近の番号',
@@ -104,6 +106,8 @@ export const ja: Messages = {
   settingsVolume: '音量',
   settingsMute: 'ミュート',
   settingsMinSpin: '最短の回転時間（秒）',
+  settingsBoardTextSize: 'ボードの文字サイズ',
+  boardTextSize: { standard: '標準', large: '大' },
   settingsReset: '設定を初期値に戻す',
   settingsResetConfirm: 'すべての設定を初期値に戻しますか？抽選済みの番号は消去されません。',
   settingsResetConfirmYes: '初期値に戻す',

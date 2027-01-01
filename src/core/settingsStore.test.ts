@@ -52,6 +52,7 @@ const CUSTOM_SETTINGS: GameSettings = {
   poolMin: 10,
   poolMax: 59,
   columnLabels: false,
+  boardTextSize: 'large',
 };
 
 describe('createSettingsStore', () => {

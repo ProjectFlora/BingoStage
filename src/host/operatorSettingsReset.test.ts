@@ -210,6 +210,27 @@ describe('resetting and keeping the settings in the operator window (#95)', () =
     });
   });
 
+  it('resets the board text size to the standard one (#118)', () => {
+    // A game running at the large size, with the settings saved to match.
+    state = recordDraw(createGameState({ settings: { ...settings, boardTextSize: 'large' } }), {
+      number: 7,
+      label: 'B',
+      timestamp: 0,
+      effect: settings.fixedEffect,
+      reason: 'normal',
+    });
+    createGameStore({ storage, now: () => 0 }).save(state);
+    createSettingsStore({ storage }).save({ ...settings, boardTextSize: 'large' });
+    mount(storage);
+    openDialog(en.settingsReset).button(en.settingsResetConfirmYes).click();
+    // What a reload reads, and the running game: the defaults, back at the standard size.
+    expect(savedSettings()).toEqual({ status: 'loaded', settings: DEFAULT_SETTINGS });
+    expect(savedGame()).toMatchObject({
+      status: 'loaded',
+      state: { history: state.history, settings: DEFAULT_SETTINGS },
+    });
+  });
+
   it('replaces the saved game on "Start new game" and keeps the settings with it', () => {
     mount(storage);
     openDialog(en.newGame).button(en.newGameConfirmYes).click();

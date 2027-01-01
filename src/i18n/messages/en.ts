@@ -1,4 +1,4 @@
-import type { DisplayMode, DrawReason, EffectId, EffectMode } from '../../core';
+import type { BoardTextSize, DisplayMode, DrawReason, EffectId, EffectMode } from '../../core';
 
 /**
  * Every user-facing string in the UI. English is the reference dictionary: other locales are typed
@@ -22,6 +22,8 @@ export interface Messages {
   projectionWaiting: string;
   /** Shown in the projection window when it was not opened from the operator window. */
   projectionNoOperator: string;
+  /** Shown in the projection window, to the audience too, after the operator window was closed. */
+  projectionOperatorClosed: string;
   /** The projection window's indicator of the display mode the operator selected. */
   projectionDisplayMode: Record<DisplayMode, string>;
   /** The projection window's round and remaining count, such as "Round 23 · 52 left". */
@@ -165,6 +167,10 @@ export interface Messages {
   settingsMute: string;
   /** The label of the minimum spin time, in seconds. */
   settingsMinSpin: string;
+  /** The label of the board text size choice (#118). */
+  settingsBoardTextSize: string;
+  /** The named board text sizes (#118). */
+  boardTextSize: Record<BoardTextSize, string>;
   /** The button that resets every setting to its default. */
   settingsReset: string;
   /** The confirmation question before the settings are reset. */
@@ -226,6 +232,7 @@ export const en: Messages = {
   projectionWindowTitle: 'BingoStage – Projection',
   projectionWaiting: 'Waiting for the first draw',
   projectionNoOperator: 'Open this window from the operator window.',
+  projectionOperatorClosed: 'Not connected. Close this window and use the new projection window.',
   projectionDisplayMode: { effect: 'Display: Draw effect', board: 'Display: Number board' },
   projectionStatus: (round, remaining) => `Round ${round} · ${remaining} left`,
   projectionRecentHeading: 'Recent numbers',
@@ -300,6 +307,8 @@ export const en: Messages = {
   settingsVolume: 'Volume',
   settingsMute: 'Mute',
   settingsMinSpin: 'Minimum spin time (seconds)',
+  settingsBoardTextSize: 'Board text size',
+  boardTextSize: { standard: 'Standard', large: 'Large' },
   settingsReset: 'Reset settings to defaults',
   settingsResetConfirm: 'Reset every setting to its default? The numbers drawn so far are kept.',
   settingsResetConfirmYes: 'Reset settings',
