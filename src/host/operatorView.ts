@@ -20,6 +20,7 @@
  * (see `drawController.ts`).
  */
 import {
+  changePool,
   BOARD_TEXT_SIZES,
   type BoardTextSize,
   createGameState,
@@ -28,8 +29,11 @@ import {
   type EffectId,
   type GameSettings,
   type GameState,
+  MAX_POOL_ENDPOINT,
+  MAX_POOL_SIZE,
   MILESTONE_INTERVALS,
   type MilestoneInterval,
+  poolFromSettings,
   setDisplayMode,
   setReachReserved,
   undoLastDraw,
@@ -49,6 +53,7 @@ import {
   minSpinSeconds,
   nextEffectText,
   parseMinSpinSeconds,
+  parsePoolEdit,
 } from './operatorModel';
 import { countBoardPages, pageGridFor } from './numberBoard';
 import type { ProjectionWindowHandle } from './operatorLink';
@@ -389,6 +394,27 @@ export function mountOperatorView(
 
   // ---- Settings ----
   const settingsHeading = element('h2', '', messages.settingsHeading);
+  // The pool of the game (#38): the number range and the column labels, locked once a number
+  // has been drawn or a round runs, because the pool is then fixed for this game.
+  const poolMinInput = element('input');
+  poolMinInput.type = 'number';
+  poolMinInput.min = '1';
+  poolMinInput.step = '1';
+  poolMinInput.inputMode = 'numeric';
+  const poolMaxInput = element('input');
+  poolMaxInput.type = 'number';
+  poolMaxInput.min = '1';
+  poolMaxInput.step = '1';
+  poolMaxInput.inputMode = 'numeric';
+  const columnLabelsCheckbox = checkbox();
+  const poolLockedNote = element('p', 'notice operator-pool-locked', messages.settingsPoolLocked);
+  poolLockedNote.hidden = true;
+  const poolError = element('p', 'notice operator-pool-error');
+  poolError.setAttribute('role', 'alert');
+  poolError.hidden = true;
+  // The range still in effect while a rejected pool edit waits for its second endpoint (#38).
+  const poolEffective = element('p', 'notice operator-pool-effective');
+  poolEffective.hidden = true;
   const effectModeSelect = select(
     (['fixed', 'random'] as const).map((mode) => ({
       value: mode,
@@ -436,6 +462,12 @@ export function mountOperatorView(
   settings.hidden = true;
   settings.append(
     settingsHeading,
+    labeled(messages.settingsPoolMin, poolMinInput),
+    labeled(messages.settingsPoolMax, poolMaxInput),
+    labeled(messages.settingsColumnLabels, columnLabelsCheckbox, 'operator-field operator-check'),
+    poolLockedNote,
+    poolError,
+    poolEffective,
     labeled(messages.settingsEffectMode, effectModeSelect),
     labeled(messages.settingsFixedEffect, fixedEffectSelect),
     effectDescription,
@@ -536,15 +568,108 @@ export function mountOperatorView(
     },
   });
 
+  /** Whether the pool settings can change right now (#38): nothing drawn, and no round running. */
+  const poolEditable = (): boolean =>
+    gameState.history.length === 0 && controller.phase === 'waiting';
+
   const changeSettings = (changes: Partial<GameSettings>) => {
     try {
       const next = updateSettings(gameState, changes);
-      applySoundSettings(services.sound, next.settings);
-      saveSettings(services, next.settings);
-      commit(next, true);
+      // A pool edit changes the pool of the current game while it is editable (#38); once a
+      // number is drawn the pool is fixed, and the settings only carry to the next game.
+      const touchesPool = 'poolMin' in changes || 'poolMax' in changes || 'columnLabels' in changes;
+      const withPool =
+        touchesPool && poolEditable() ? changePool(next, poolFromSettings(next.settings)) : next;
+      applySoundSettings(services.sound, withPool.settings);
+      saveSettings(services, withPool.settings);
+      commit(withPool, true);
     } catch {
       // An invalid value (for example an unreadable number) is not applied; show the state again.
       refresh();
+    }
+  };
+
+  /**
+   * Whether the pool controls hold a draft edit that has not been applied yet (#38): a rejected
+   * edit keeps its draft values and applies automatically once both endpoints are valid, so the
+   * refresh leaves the inputs and the notices alone until then.
+   */
+  let poolDraftPending = false;
+
+  /**
+   * Applies a pool edit from the settings inputs, or shows why it was rejected (#38). Returns
+   * whether the inputs hold a range the game may draw from: a rejected draft keeps its values and
+   * its notice, and the draw stays held until the draft becomes valid or the settings are reset
+   * (#38 review).
+   */
+  const applyPoolEdit = (): boolean => {
+    if (!poolEditable()) {
+      return true;
+    }
+    const result = parsePoolEdit(
+      poolMinInput.value,
+      poolMaxInput.value,
+      columnLabelsCheckbox.checked,
+    );
+    if (!result.ok) {
+      // The draft stays on the inputs: a half-entered range applies automatically once both
+      // endpoints are valid, and the notice names the reason and the range in effect (#38).
+      poolDraftPending = true;
+      poolError.textContent =
+        result.reason === 'tooLarge'
+          ? messages.settingsPoolTooLarge(MAX_POOL_SIZE)
+          : result.reason === 'labels'
+            ? messages.settingsPoolLabels
+            : result.reason === 'endpointTooLarge'
+              ? messages.settingsPoolEndpointTooLarge(MAX_POOL_ENDPOINT)
+              : messages.settingsPoolInvalid;
+      poolError.hidden = false;
+      const pool = gameState.pool;
+      poolEffective.textContent = messages.settingsPoolEffective(`${pool.min}–${pool.max}`);
+      poolEffective.hidden = false;
+      return false;
+    }
+    poolDraftPending = false;
+    poolError.hidden = true;
+    poolEffective.hidden = true;
+    // An edit that changes nothing leaves the saved settings and the game as they are, so the
+    // draw can commit the inputs without a save on every press (#38 review). The inputs show the
+    // pool the game draws from, not the settings, and the two differ after a settings reset in a
+    // locked game that was then undone: comparing with the settings would take that difference
+    // for an edit and re-save the game's pool, losing the reset defaults for the next game
+    // (#125 review).
+    const pool = gameState.pool;
+    if (
+      result.poolMin !== pool.min ||
+      result.poolMax !== pool.max ||
+      result.columnLabels !== (pool.labels !== null)
+    ) {
+      changeSettings({
+        poolMin: result.poolMin,
+        poolMax: result.poolMax,
+        columnLabels: result.columnLabels,
+      });
+    }
+    return true;
+  };
+
+  /** Opens or closes the settings section, keeping the button's expanded state with it. */
+  const setSettingsOpen = (open: boolean) => {
+    settings.hidden = !open;
+    settingsButton.setAttribute('aria-expanded', String(open));
+  };
+
+  // A click on Draw keeps the focus on a focused pool input, so its `change` event never runs:
+  // the draw commits the inputs first, and a rejected draft holds the draw rather than drawing
+  // from a range the operator is replacing (#38 review).
+  const draw = () => {
+    if (applyPoolEdit()) {
+      controller.press();
+    } else if (settings.hidden) {
+      // The rejection notices live inside Settings, so a blocked draw would do nothing with no
+      // visible reason: reopen Settings, where the operator sees the notice and can fix the
+      // draft (#125 review).
+      setSettingsOpen(true);
     }
   };
 
@@ -621,6 +746,33 @@ export function mountOperatorView(
     if (document.activeElement !== minSpinInput) {
       minSpinInput.value = String(minSpinSeconds(s));
     }
+
+    // The pool settings (#38): the range and the labels checkbox, locked once a number has been
+    // drawn or a round runs, because the pool is fixed for this game then. While a rejected edit
+    // waits for its second endpoint, the draft stays on the inputs and the notices stay visible
+    // (#38): the edit applies automatically once both endpoints are valid.
+    const editable = poolEditable();
+    const keepDraft = poolDraftPending && editable;
+    if (!keepDraft) {
+      poolDraftPending = false;
+      poolError.hidden = true;
+      poolEffective.hidden = true;
+      // The controls show the pool the game draws from, not the settings: a settings reset in a
+      // locked game keeps this game's pool and carries the defaults to the next game, and the
+      // locked controls must not misreport the active range (#38 review).
+      const pool = gameState.pool;
+      if (document.activeElement !== poolMinInput) {
+        poolMinInput.value = String(pool.min);
+      }
+      if (document.activeElement !== poolMaxInput) {
+        poolMaxInput.value = String(pool.max);
+      }
+      columnLabelsCheckbox.checked = pool.labels !== null;
+    }
+    poolMinInput.disabled = !editable;
+    poolMaxInput.disabled = !editable;
+    columnLabelsCheckbox.disabled = !editable;
+    poolLockedNote.hidden = editable;
   };
 
   const refreshHistory = () => {
@@ -720,11 +872,8 @@ export function mountOperatorView(
   openButton.addEventListener('click', () => {
     openProjectionWindow(link, blocked);
   });
-  settingsButton.addEventListener('click', () => {
-    settings.hidden = !settings.hidden;
-    settingsButton.setAttribute('aria-expanded', String(!settings.hidden));
-  });
-  drawButton.addEventListener('click', () => controller.press());
+  settingsButton.addEventListener('click', () => setSettingsOpen(settings.hidden === true));
+  drawButton.addEventListener('click', draw);
 
   const setReach = (reserved: boolean) => commit(setReachReserved(gameState, reserved), true);
   // The row's own wiring, including which activations hand focus to the reserve button (reachRow.ts).
@@ -785,29 +934,61 @@ export function mountOperatorView(
     }
     changeSettings({ minSpinMs: ms });
   });
+  // The pool settings apply as one edit (#38): any of the three controls revalidates the whole
+  // range, and it applies automatically once both endpoints are valid. A rejection keeps the
+  // draft values and shows the reason with the range in effect (#38).
+  poolMinInput.addEventListener('change', applyPoolEdit);
+  poolMaxInput.addEventListener('change', applyPoolEdit);
+  columnLabelsCheckbox.addEventListener('change', applyPoolEdit);
   boardTextSizeSelect.addEventListener('change', () => {
     changeSettings({ boardTextSize: boardTextSizeSelect.value as BoardTextSize });
   });
 
   const resetSettings = () => {
     lastMilestoneInterval = DEFAULT_MILESTONE_INTERVAL;
+    // The reset replaces a pending pool draft with the defaults (#38).
+    poolDraftPending = false;
     changeSettings(DEFAULT_SETTINGS);
     // Closing the dialog can give the focus back to this input, which `refresh` then leaves alone.
     minSpinInput.value = String(minSpinSeconds(gameState.settings));
+    // Closing the dialog also gives the focus back to a focused pool input, which
+    // `refreshSettings` then leaves alone: refill both inputs from the pool the game draws from,
+    // so a draft such as a lowest number of 0 does not survive the reset and reject the next
+    // draw (#125 review).
+    const pool = gameState.pool;
+    poolMinInput.value = String(pool.min);
+    poolMaxInput.value = String(pool.max);
   };
   resetSettingsButton.addEventListener('click', () => resetSettingsDialog.showModal());
 
   const startNewGame = () => {
-    // A new game keeps the settings. Its save replaces the old game in place: clearing first would
+    // A new game keeps the settings, and with them the pool settings: it draws from the
+    // configured range (#38). Its save replaces the old game in place: clearing first would
     // lose the only copy of the settings if that save then fails (#95).
-    const next = createGameState({ settings: gameState.settings, pool: gameState.pool });
+    const next = createGameState({ settings: gameState.settings });
+    // A new game replaces the pool, so a pending pool draft is dropped with it, and the
+    // refresh hides its notices with it (#38 decision).
+    poolDraftPending = false;
     controller.reset();
     // The state sync alone cannot lift the board page pin here: a new game over an undrawn one
     // keeps the latest `null`, which the control reads as unchanged (#64 review). Lift it explicitly.
     boardPage.newGame();
     commit(next, true);
+    // Closing the dialog can give the focus back to a focused pool input, which
+    // `refreshSettings` then leaves alone: refill both inputs and the labels checkbox from the
+    // new game's pool, as the settings reset does (#38 decision).
+    const pool = next.pool;
+    poolMinInput.value = String(pool.min);
+    poolMaxInput.value = String(pool.max);
+    columnLabelsCheckbox.checked = pool.labels !== null;
   };
-  newGameButton.addEventListener('click', () => newGameDialog.showModal());
+  newGameButton.addEventListener('click', () => {
+    // The click keeps the focus on a focused pool input, so its `change` event never runs: a
+    // valid typed edit is committed here, like the draw does. A rejected draft does not block
+    // the dialog: the new game drops it once confirmed, and cancelling keeps it (#38 decision).
+    applyPoolEdit();
+    newGameDialog.showModal();
+  });
 
   const undoDraw = () => {
     if (!canUndo()) {
@@ -832,7 +1013,7 @@ export function mountOperatorView(
   // One handler set serves the keys of this window and the shortcut keys the projection window
   // forwards: the operator window stays the single source of truth and applies both the same way.
   const handleShortcut = createShortcutHandlers({
-    draw: () => controller.press(),
+    draw,
     reach: () => setReach(!gameState.reachReserved),
     display: () => toggleDisplayMode(),
     mute: () => changeSettings({ muted: !gameState.settings.muted }),
@@ -878,6 +1059,17 @@ export function mountOperatorView(
 
   singleButton.addEventListener('click', () => {
     if (controller.phase !== 'waiting') {
+      return;
+    }
+    // The click keeps the focus on a focused pool input, so its `change` event never runs: the
+    // switch commits the inputs first, like the draw does. The switch disposes this window with
+    // its notices and all, so a rejected draft holds the transition rather than discarding the
+    // edit or letting it slip past the draw guard, and Settings reopens so the notice is not
+    // hidden with the old view (#125 review).
+    if (!applyPoolEdit()) {
+      if (settings.hidden) {
+        setSettingsOpen(true);
+      }
       return;
     }
     controller.dispose();

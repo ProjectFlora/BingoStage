@@ -123,8 +123,26 @@ export interface Messages {
   reachReserved: string;
   /** The button that cancels the reach reservation. */
   reachCancel: string;
-  /** The heading of the effect settings. */
+  /** The heading of the settings. */
   settingsHeading: string;
+  /** The label of the lowest number of the pool (#38). */
+  settingsPoolMin: string;
+  /** The label of the highest number of the pool (#38). */
+  settingsPoolMax: string;
+  /** The checkbox that shows the `B I N G O` column labels (#38). */
+  settingsColumnLabels: string;
+  /** The note beside the locked pool settings: the range is fixed once a number is drawn (#38). */
+  settingsPoolLocked: string;
+  /** Shown when the pool inputs are not whole numbers, or the highest is not above the lowest (#38). */
+  settingsPoolInvalid: string;
+  /** Shown when the pool holds more than the engine's limit, with the limit (#38). */
+  settingsPoolTooLarge: (limit: number) => string;
+  /** Shown when a labeled pool does not split into equal columns (#38). */
+  settingsPoolLabels: string;
+  /** Shown when an endpoint is above the largest supported number (#38). */
+  settingsPoolEndpointTooLarge: (limit: number) => string;
+  /** Shown with a rejection reason: the range still in effect while the draft is not applied (#38). */
+  settingsPoolEffective: (range: string) => string;
   /** The label of the effect mode choice. */
   settingsEffectMode: string;
   /** The effect modes. */
@@ -265,7 +283,18 @@ export const en: Messages = {
   reachReserve: 'Reserve reach effect',
   reachReserved: 'Reach effect reserved for the next round',
   reachCancel: 'Cancel reach effect',
-  settingsHeading: 'Effect settings',
+  settingsHeading: 'Settings',
+  settingsPoolMin: 'Lowest number',
+  settingsPoolMax: 'Highest number',
+  settingsColumnLabels: 'Show B I N G O column labels',
+  settingsPoolLocked:
+    'The number range is fixed once a number has been drawn. Start a new game to change it.',
+  settingsPoolInvalid: 'Enter whole numbers of 1 or more, with the highest above the lowest.',
+  settingsPoolTooLarge: (limit) => `The pool can hold at most ${limit} numbers.`,
+  settingsPoolLabels: 'With column labels on, the numbers must split into five equal columns.',
+  settingsPoolEndpointTooLarge: (limit) =>
+    `The lowest and highest numbers must be at most ${limit}.`,
+  settingsPoolEffective: (range) => `The range in effect is ${range}.`,
   settingsEffectMode: 'Effect mode',
   effectMode: { fixed: 'Fixed', random: 'Random' },
   settingsFixedEffect: 'Effect',

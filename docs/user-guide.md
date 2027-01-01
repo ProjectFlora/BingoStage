@@ -3,8 +3,8 @@
 BingoStage is a bingo caller for parties and events. The organizer runs the
 game from a laptop (the **operator window**), and the audience watches each
 draw as an animation on the projector (the **projection window**). The game
-uses the numbers 1 through 75 and works fully offline once it has been opened
-online once.
+draws from a configurable number pool — 1 through 75 by default — and works
+fully offline once it has been opened online once.
 
 [日本語のユーザーガイドはこちら](user-guide.ja.md)
 
@@ -106,12 +106,22 @@ online once.
   see the confirmation: use **Back to two screens** first.
 - **M** toggles mute at any time.
 
-## Effect settings
+## Settings
 
 Open them with the **Settings** button in the operator window. The browser
 saves them, so you can prepare them before the event: a new game keeps them,
 also after you close and reopen the app.
 
+- **Lowest number** and **Highest number**: the range the game draws from,
+  1 through 75 by default. While no number has been drawn yet, a change
+  applies to the current game as well. Once a number has been drawn, the
+  range is fixed for that game: start a new game to play a different range.
+- **Show B I N G O column labels**: on, the board shows the numbers in five
+  columns under the letters B, I, N, G, and O; off, it shows a plain grid,
+  which suits raffles and lucky draws where the column letters mean nothing.
+  The numbers must split into five equal columns: 1 through 100, for example,
+  gives every column 20 numbers. A range too large for one readable board is
+  shown as pages you step through with the board's page buttons.
 - **Effect mode**: **Fixed** always plays the effect you pick; **Random**
   picks an effect each round from the ones you check, and with two or more
   checked it never plays the same effect in two rounds in a row. These rules
@@ -238,7 +248,9 @@ or a dropdown; **Space** instead activates a focused button or checkbox.
 | Draw status, next effect | Operator | Shows Waiting / Spinning / Revealing and the next round's effect |
 | Projection preview | Operator | A small live mirror of the projection window |
 | **Single-screen mode** | Operator | Switches this window to the one-window layout |
-| **Settings** | Operator | Shows or hides the effect settings |
+| **Settings** | Operator | Shows or hides the settings |
+| **Lowest number** / **Highest number** | Settings | The range the game draws from |
+| **Show B I N G O column labels** | Settings | Shows the board in columns under the letters B, I, N, G, and O |
 | **Effect mode** (Fixed / Random) | Settings | Always the chosen effect, or a random pick each round |
 | **Effect** | Settings | The fixed effect, with its description |
 | **Effects to pick at random** | Settings | Checkboxes for random mode |
