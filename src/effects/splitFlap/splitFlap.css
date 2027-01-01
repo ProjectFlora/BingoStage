@@ -30,6 +30,13 @@
   border: 0.6cqmin solid var(--muted, #a9b0bc);
   border-radius: 2cqmin;
   background: var(--panel, #161a23);
+  --splitflap-tile-width: min(
+    20cqmin,
+    calc(
+      (92cqi - (var(--splitflap-tile-count, 3) - 1) * 2cqmin - 7.2cqmin) /
+        var(--splitflap-tile-count, 3)
+    )
+  );
 }
 
 /*
@@ -53,22 +60,6 @@
  * badge from the label instead of clipping it here (see `labelGlyphFitsTile` and `labelFitsTile`
  * in splitFlapEffect.ts).
  */
-.split-flap-frame {
-  position: relative;
-  display: flex;
-  gap: 2cqmin;
-  padding: 3cqmin;
-  border: 0.6cqmin solid var(--muted, #a9b0bc);
-  border-radius: 2cqmin;
-  background: var(--panel, #161a23);
-  --splitflap-tile-width: min(
-    20cqmin,
-    calc(
-      (92cqi - (var(--splitflap-tile-count, 3) - 1) * 2cqmin - 7.2cqmin) /
-        var(--splitflap-tile-count, 3)
-    )
-  );
-}
 .split-flap-tile {
   position: relative;
   display: flex;
