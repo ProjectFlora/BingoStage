@@ -26,6 +26,9 @@ export type DrawReason = 'normal' | 'milestone' | 'reach';
 /** How the normal effect is chosen: always the same one, or at random from the enabled ones. */
 export type EffectMode = 'fixed' | 'random';
 
+/** How a reserved reach round plays: with the reach effect, or with a light highlight (#120). */
+export type ReachMode = 'effect' | 'highlight';
+
 /** What the projection window shows: the draw effect or the number board. */
 export type DisplayMode = 'effect' | 'board';
 
@@ -37,6 +40,7 @@ export type MilestoneInterval = (typeof MILESTONE_INTERVALS)[number];
 
 const DRAW_REASONS: readonly DrawReason[] = ['normal', 'milestone', 'reach'];
 const EFFECT_MODES: readonly EffectMode[] = ['fixed', 'random'];
+const REACH_MODES: readonly ReachMode[] = ['effect', 'highlight'];
 const DISPLAY_MODES: readonly DisplayMode[] = ['effect', 'board'];
 
 /** The settings in effect for the game. */
@@ -49,7 +53,9 @@ export interface GameSettings {
   /** Use the milestone effect every this many rounds, or `null` for no milestones. */
   readonly milestoneInterval: MilestoneInterval | null;
   readonly milestoneEffect: EffectId;
-  /** The effect used for a round with the reach reservation. */
+  /** How a reserved reach round plays (#120). */
+  readonly reachMode: ReachMode;
+  /** The effect used for a round with the reach reservation, in `'effect'` mode. */
   readonly reachEffect: EffectId;
   /** The minimum time an effect spins before it may stop, in milliseconds. */
   readonly minSpinMs: number;
@@ -68,6 +74,7 @@ export const DEFAULT_SETTINGS: GameSettings = Object.freeze({
   milestoneInterval: null,
   // Kusudama is the default milestone effect by the maintainer's decision (#81, from #24 / PR #79).
   milestoneEffect: 'kusudama',
+  reachMode: 'effect',
   reachEffect: DEFAULT_EFFECT,
   minSpinMs: 2000,
   volume: 1,
@@ -168,12 +175,21 @@ function checkSettings(value: unknown): GameSettings {
   if (typeof muted !== 'boolean') {
     throw new RangeError(`muted must be a boolean, got ${String(muted)}`);
   }
+  // An additive field: settings saved before reachMode existed read as the default, so an older
+  // stored object stays valid. A present value must be a reach mode.
+  const reachMode = value.reachMode === undefined ? 'effect' : value.reachMode;
+  if (!oneOf(REACH_MODES, reachMode)) {
+    throw new RangeError(
+      `reachMode must be 'effect' or 'highlight', got ${String(reachMode)}`,
+    );
+  }
   return {
     effectMode,
     fixedEffect: checkEffectId('fixedEffect', value.fixedEffect),
     enabledEffects: enabled,
     milestoneInterval,
     milestoneEffect: checkEffectId('milestoneEffect', value.milestoneEffect),
+    reachMode,
     reachEffect: checkEffectId('reachEffect', value.reachEffect),
     minSpinMs,
     volume,
