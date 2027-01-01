@@ -444,7 +444,8 @@ describe('parseGameSettings', () => {
   });
 
   it('defaults a saved record without boardTextSize to the standard size (#118)', () => {
-    const { boardTextSize: _omitted, ...legacy } = DEFAULT_SETTINGS;
+    const legacy: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    delete legacy.boardTextSize;
     expect(parseGameSettings(legacy)).toEqual(DEFAULT_SETTINGS);
     expect(parseGameSettings({ ...legacy, boardTextSize: 'large' }).boardTextSize).toBe('large');
   });

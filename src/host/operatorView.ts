@@ -20,6 +20,8 @@
  * (see `drawController.ts`).
  */
 import {
+  BOARD_TEXT_SIZES,
+  type BoardTextSize,
   createGameState,
   DEFAULT_SETTINGS,
   type DisplayMode,
@@ -423,6 +425,10 @@ export function mountOperatorView(
   minSpinInput.min = '0';
   minSpinInput.step = '0.5';
   minSpinInput.inputMode = 'decimal';
+  // The named board text size (#118): a larger size shows fewer numbers per page at a larger text.
+  const boardTextSizeSelect = select(
+    BOARD_TEXT_SIZES.map((size) => ({ value: size, text: messages.boardTextSize[size] })),
+  );
   const resetSettingsButton = button(messages.settingsReset);
   const settingsActions = element('div', 'operator-settings-actions');
   settingsActions.append(resetSettingsButton);
@@ -443,6 +449,7 @@ export function mountOperatorView(
     labeled(messages.settingsVolume, volumeInput),
     labeled(messages.settingsMute, muteCheckbox, 'operator-field operator-check'),
     labeled(messages.settingsMinSpin, minSpinInput),
+    labeled(messages.settingsBoardTextSize, boardTextSizeSelect),
     settingsActions,
   );
 
@@ -612,6 +619,7 @@ export function mountOperatorView(
     fillEffectSelect(reachEffectSelect, choices, s.reachEffect);
     volumeInput.value = String(s.volume);
     muteCheckbox.checked = s.muted;
+    boardTextSizeSelect.value = s.boardTextSize;
     if (document.activeElement !== minSpinInput) {
       minSpinInput.value = String(minSpinSeconds(s));
     }
@@ -656,10 +664,13 @@ export function mountOperatorView(
 
     displayButton.textContent =
       gameState.displayMode === 'board' ? messages.showEffect : messages.showBoard;
-    // The page buttons show only for a paged pool in the board display mode (#64).
+    // The page buttons show only for a paged pool in the board display mode (#64), at the current
+    // board text size (#118).
+    const boardTextSize = gameState.settings.boardTextSize;
     const pagedBoard =
       gameState.displayMode === 'board' &&
-      countBoardPages(gameState.pool, pageGridFor(gameState.pool)) > 1;
+      countBoardPages(gameState.pool, pageGridFor(gameState.pool, boardTextSize), boardTextSize) >
+        1;
     prevPageButton.hidden = !pagedBoard;
     nextPageButton.hidden = !pagedBoard;
     newGameButton.disabled = phase !== 'waiting';
@@ -775,6 +786,9 @@ export function mountOperatorView(
       return;
     }
     changeSettings({ minSpinMs: ms });
+  });
+  boardTextSizeSelect.addEventListener('change', () => {
+    changeSettings({ boardTextSize: boardTextSizeSelect.value as BoardTextSize });
   });
 
   const resetSettings = () => {

@@ -155,6 +155,8 @@ class FakeElement {
   /** The preview frame's window: `null` stands for a frame that never loaded. */
   readonly contentWindow: null = null;
   type = '';
+  /** The value of an input or select, as the real element has it. */
+  value = '';
   disabled = false;
   /** The open state of a `<dialog>`, as the real element has it; other tags keep it `false`. */
   open = false;
@@ -315,6 +317,23 @@ describe('board page ownership (#64)', () => {
     }
     return found;
   };
+  /** The select inside the settings label with the given text (#118). */
+  const boardTextSizeSelect = (root: FakeElement): FakeElement => {
+    for (const label of [...root.walk()].filter((node) => node.tag === 'label')) {
+      const labeled = [...label.walk()].some(
+        (node) => node.tag === 'span' && node.textContent === en.settingsBoardTextSize,
+      );
+      if (!labeled) {
+        continue;
+      }
+      const found = [...label.walk()].find((node) => node.tag === 'select');
+      if (found === undefined) {
+        throw new Error('the board text size label holds no select');
+      }
+      return found;
+    }
+    throw new Error(`no "${en.settingsBoardTextSize}" setting`);
+  };
   const click = (el: FakeElement): void => {
     for (const listener of el.listeners.get('click') ?? []) {
       (listener as () => void)();
@@ -424,6 +443,50 @@ describe('board page ownership (#64)', () => {
     const singlePage = mountOperator({ state: createGameState() });
     expect(buttonWith(singlePage, en.boardPrevPage).hidden).toBe(true);
     expect(buttonWith(singlePage, en.boardNextPage).hidden).toBe(true);
+  });
+
+  /** A board-mode game of a 1-150 pool at the given text size (#118). */
+  const sizeGame = (size: 'standard' | 'large'): GameState =>
+    setDisplayMode(
+      createGameState({
+        pool: { min: 1, max: 150 },
+        settings: { minSpinMs: 0, boardTextSize: size },
+      }),
+      'board',
+    );
+
+  it('shows the page buttons when the text size pages the pool (#118)', () => {
+    // 1-150 fits one 10×15 page at the standard size, but not a 10×10 page.
+    const standard = mountOperator({ state: sizeGame('standard') });
+    expect(buttonWith(standard, en.boardPrevPage).hidden).toBe(true);
+    expect(buttonWith(standard, en.boardNextPage).hidden).toBe(true);
+
+    const large = mountOperator({ state: sizeGame('large') });
+    expect(buttonWith(large, en.boardPrevPage).hidden).toBe(false);
+    expect(buttonWith(large, en.boardNextPage).hidden).toBe(false);
+  });
+
+  it('changes the board text size at once and syncs it (#118)', () => {
+    const h = mountWithLink(createGameState());
+    const select = boardTextSizeSelect(h.root);
+    // The select offers the named sizes and starts at the standard one.
+    expect(select.children.map((option) => option.textContent)).toEqual([
+      en.boardTextSize.standard,
+      en.boardTextSize.large,
+    ]);
+    expect(select.value).toBe('standard');
+    h.clear();
+
+    select.value = 'large';
+    for (const listener of select.listeners.get('change') ?? []) {
+      (listener as () => void)();
+    }
+    // The setting lands in the synced state right away.
+    const synced = h.sent.filter((message) => message.type === 'state-sync').at(-1);
+    const settings = (synced?.payload?.state as GameState | undefined)?.settings;
+    expect(settings?.boardTextSize).toBe('large');
+    // The refreshed select keeps the new value.
+    expect(select.value).toBe('large');
   });
 
   it('sends the stepped page on a click, clamped at both ends', () => {
