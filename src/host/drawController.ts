@@ -34,7 +34,7 @@ import {
   remainingNumbers,
   selectEffect,
 } from '../core';
-import type { EffectSounds } from '../effects';
+import type { EffectSounds, EffectPoolInfo } from '../effects';
 import type { EffectSoundPlayer } from './effectRunner';
 import type { EffectStartPayload, ToProjectionMessage } from './protocol';
 import { type CancelSounds, NOTHING_SCHEDULED, scheduleSounds } from './soundSchedule';
@@ -74,8 +74,11 @@ export interface DrawControllerDeps {
   readonly setTimeout: (callback: () => void, ms: number) => unknown;
   readonly clearTimeout: (id: unknown) => void;
   readonly sounds: EffectSoundPlayer;
-  /** The sound cues of an effect, or none for an effect that is not registered. */
-  readonly soundsFor: (effect: EffectId) => EffectSounds;
+  /**
+   * The sound cues of an effect, or none for an effect that is not registered. The pool info lets
+   * an effect compute cues that depend on the pool (Slot's clacks follow its reel count).
+   */
+  readonly soundsFor: (effect: EffectId, pool: EffectPoolInfo) => EffectSounds;
   /** Sends a message to the projection side. Returns `false` if it could not be sent. */
   readonly send: (message: ToProjectionMessage) => boolean;
   /**
@@ -236,6 +239,9 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
     minSpinMs = next.settings.minSpinMs;
     // The numbers still in the pool, for effects that show it: this state does not record the draw
     // yet, so the drawn number is still in the pool until the stop lands it.
+    // The pool's largest number, for effects that size their digits from it: fixed for the whole
+    // game, so their reel or tile count never hints at the drawn number.
+    const poolMax = state.pool.max;
     effect = {
       round: record.round,
       number: record.number,
@@ -243,8 +249,9 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
       effect: record.effect,
       reason: record.reason,
       remaining: remainingNumbers(state),
+      poolMax,
     };
-    sounds = deps.soundsFor(record.effect);
+    sounds = deps.soundsFor(record.effect, { poolMax });
     stopSoundsStarted = false;
     if (sounds.loop !== undefined) {
       stopLoop = deps.sounds.loop(sounds.loop);

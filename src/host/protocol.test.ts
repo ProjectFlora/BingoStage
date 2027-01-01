@@ -64,6 +64,36 @@ describe('parseMessage to the projection window', () => {
     });
   });
 
+  it('accepts effect-start with the pool max', () => {
+    const payload = {
+      round: 2,
+      number: 487,
+      label: null,
+      effect: 'slot',
+      reason: 'normal',
+      poolMax: 999,
+    };
+    expect(parseMessage(envelope('effect-start', payload), 'to-projection')).toEqual({
+      ok: true,
+      message: { type: 'effect-start', payload },
+    });
+  });
+
+  it('accepts effect-start with a negative pool max: a pool of negative numbers has one, and the effects fall back on it', () => {
+    const payload = {
+      round: 2,
+      number: -7,
+      label: null,
+      effect: 'slot',
+      reason: 'normal',
+      poolMax: -1,
+    };
+    expect(parseMessage(envelope('effect-start', payload), 'to-projection')).toEqual({
+      ok: true,
+      message: { type: 'effect-start', payload },
+    });
+  });
+
   it('accepts effect-start with its attempt', () => {
     const payload = {
       round: 2,
@@ -186,6 +216,28 @@ describe('parseMessage to the projection window', () => {
         effect: 'shuffle',
         reason: 'normal',
         remaining: [1, 2.5],
+      }),
+    ],
+    [
+      'effect-start with a fractional poolMax',
+      envelope('effect-start', {
+        round: 1,
+        number: 1,
+        label: null,
+        effect: 'slot',
+        reason: 'normal',
+        poolMax: 99.5,
+      }),
+    ],
+    [
+      'effect-start with a string poolMax',
+      envelope('effect-start', {
+        round: 1,
+        number: 1,
+        label: null,
+        effect: 'slot',
+        reason: 'normal',
+        poolMax: '999',
       }),
     ],
     ['effect-stop-request with a string round', envelope('effect-stop-request', { round: '1' })],

@@ -21,14 +21,42 @@
   display: none;
 }
 
-/* Two reel windows, one digit tall each. */
+/*
+ * Three reels or more: the reels keep the whole row and the label badge joins a row below them
+ * (the effect adds this class when it builds three or more reels). The stacked pair is at most
+ * 30cqmin of reels plus the 4cqmin gap plus the badge's line, well inside the container's height.
+ */
+.slot--stacked {
+  flex-direction: column;
+}
+
+/* The reel windows, one digit tall each. */
 .slot-reels {
   display: flex;
   gap: 2cqmin;
 }
 
+/*
+ * The reel count comes from the pool (see --slot-reel-count in slotEffect.ts): the width shrinks
+ * from the standard 24cqmin so four reels still fit a square container, and the standard two
+ * reels keep the original size. The calc reserves the reel's 0.5cqmin borders on each side (the
+ * app has no border-box reset, so `width` is the content width) and the 2cqmin gaps inside the
+ * 96cqi budget the root clips to. A digit at 24cqmin is at most about 15cqmin wide, inside the
+ * shrunk width at any count the effect builds.
+ *
+ * The budget covers the reels alone: from three reels up the effect adds `slot--stacked` and the
+ * label badge moves to a row of its own below the reels, so the badge and the gap beside it never
+ * eat into the reels' width (a four-reel labeled landing in a square slot overflowed the stage
+ * while the badge shared the row). Two reels keep the original side-by-side look, which fits.
+ */
 .slot-reel {
-  width: 24cqmin;
+  width: min(
+    24cqmin,
+    calc(
+      (96cqi - var(--slot-reel-count, 2) * 1cqmin - (var(--slot-reel-count, 2) - 1) * 2cqmin) /
+        var(--slot-reel-count, 2)
+    )
+  );
   height: 30cqmin;
   overflow: hidden;
   border: 0.5cqmin solid var(--muted, #a9b0bc);
@@ -53,14 +81,14 @@
 }
 
 /*
- * Landing: decelerate from the frozen scroll position into the digit's cell. Both reels start
- * decelerating together when the stop arrives; the ones reel's deceleration runs longer (the
- * effect sets the duration per strip), so it stops after the tens reel. The easing is
- * cubic-bezier(x1, 1, 1, 1) with x1 set per strip by the effect: the family's initial slope is
- * 1 / x1 times the average speed (travel / duration), which the effect sets to exactly the
- * suspense spin speed (one cell per SLOT_TICK_MS = 25 cells/s), so pressing Stop never speeds a
- * reel up. Its speed then decreases monotonically to rest, and the progress never passes 1: no
- * overshoot, the window rests exactly on its digit.
+ * Landing: decelerate from the frozen scroll position into the digit's cell. All reels start
+ * decelerating together when the stop arrives; each one's deceleration runs until its landing
+ * time (the effect sets the duration per strip), and the ones reel's runs longest, so it stops
+ * after the others. The easing is cubic-bezier(x1, 1, 1, 1) with x1 set per strip by the effect:
+ * the family's initial slope is 1 / x1 times the average speed (travel / duration), which the
+ * effect sets to exactly the suspense spin speed (one cell per SLOT_TICK_MS = 25 cells/s), so
+ * pressing Stop never speeds a reel up. Its speed then decreases monotonically to rest, and the
+ * progress never passes 1: no overshoot, the window rests exactly on its digit.
  */
 .slot-strip--landing {
   transition: transform var(--slot-reel-ms, 1000ms) cubic-bezier(var(--slot-ease-x1, 0.5), 1, 1, 1);
@@ -83,7 +111,7 @@
   overflow-wrap: anywhere;
 }
 
-/* The badge pops in after both reels have stopped; the effect adds the class on stop. */
+/* The badge pops in after all reels have stopped; the effect adds the class on stop. */
 .slot-label--pop {
   animation: slot-badge-pop var(--slot-badge-ms, 250ms) cubic-bezier(0.2, 0.8, 0.3, 1.4)
     var(--slot-reveal-delay-ms, 900ms) both;
@@ -123,8 +151,9 @@
 }
 
 /*
- * The plain display: numbers above 99 and reduced motion. Sized from the digit count like the
- * Simple effect's number, so a 5-digit number in a square slot still fits.
+ * The plain display: numbers the reels cannot show (more digits than the pool's reel count) and
+ * reduced motion. Sized from the digit count like the Simple effect's number, so a 5-digit number
+ * in a square slot still fits.
  */
 .slot--plain .slot-number {
   position: static;

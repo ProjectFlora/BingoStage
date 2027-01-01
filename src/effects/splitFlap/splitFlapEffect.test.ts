@@ -2,15 +2,20 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { en } from '../../i18n/messages/en';
-import type { EffectInstance, EffectResult } from '../types';
+import { resolveEffectSounds, type EffectInstance, type EffectResult } from '../types';
 import {
   createSplitFlapEffect,
+  labelFitsTile,
+  lastTileSettleMs,
   settleFlipTimesMs,
+  settleMs,
   splitFlapEffect,
+  splitFlapTileCount,
   SPLITFLAP_FLIP_MS,
   SPLITFLAP_GLOW_MS,
   SPLITFLAP_LABEL_CYCLE,
   SPLITFLAP_LAST_TILE_SETTLE_MS,
+  SPLITFLAP_MAX_DIGITS,
   SPLITFLAP_SETTLE_FIRST_MS,
   SPLITFLAP_SETTLE_FLIPS,
   SPLITFLAP_SETTLE_GROWTH,
@@ -21,6 +26,7 @@ import {
   tileFirstSettleMs,
   tileSettleMs,
   tileSuspensePeriodMs,
+  type SplitFlapEffectDeps,
 } from './splitFlapEffect';
 
 /** Just the parts of an element the effect uses, so the tests need no DOM. */
@@ -36,6 +42,8 @@ class FakeElement {
     transform: '',
     setProperty: (name: string, value: string) => this.styles.set(name, value),
   };
+  /** The layout rect the effect measures glyphs against; the test sets it to fake a layout. */
+  rect = { left: 0, top: 0, width: 0, height: 0 };
 
   constructor(
     readonly ownerDocument: FakeDocument,
@@ -55,6 +63,10 @@ class FakeElement {
 
   setAttribute(name: string, value: string): void {
     this.attributes.set(name, value);
+  }
+
+  getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
+    return this.rect;
   }
 
   find(className: string): FakeElement {
@@ -113,13 +125,18 @@ function fakeTimers() {
 /** Lets promise callbacks run. */
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-function setup(reducedMotion = false) {
+function setup(
+  reducedMotion = false,
+  poolMax?: number,
+  extraDeps: Partial<SplitFlapEffectDeps> = {},
+) {
   const timers = fakeTimers();
   const container = new FakeDocument().createElement('div');
-  const effect = createSplitFlapEffect(timers.deps).create({
+  const effect = createSplitFlapEffect({ ...timers.deps, ...extraDeps }).create({
     container: container as unknown as HTMLElement,
     messages: en,
     reducedMotion,
+    ...(poolMax === undefined ? {} : { poolMax }),
   });
   return { timers, container, effect };
 }
@@ -150,7 +167,7 @@ describe('splitFlapEffect', () => {
   it('is the DOM effect with id "split-flap", timed flap clacks, and a reveal chime, and no loop', () => {
     expect(splitFlapEffect.id).toBe('split-flap');
     expect(splitFlapEffect.rendering).toBe('dom');
-    expect(splitFlapEffect.sounds).toEqual({
+    expect(resolveEffectSounds(splitFlapEffect.sounds, {})).toEqual({
       stop: settleFlipTimesMs().map((atMs) => ({ sound: 'flap', atMs })),
       reveal: 'chime',
     });
@@ -209,6 +226,318 @@ describe('splitFlapEffect', () => {
     expect(times[SPLITFLAP_SETTLE_FLIPS]).toBe(
       SPLITFLAP_TILE_STAGGER_MS + SPLITFLAP_SETTLE_FIRST_MS,
     );
+  });
+
+  describe('pool-sized tiles', () => {
+    it('counts the tiles from the pool max: the label tile plus one per digit, capped', () => {
+      expect(splitFlapTileCount(undefined)).toBe(3);
+      expect(splitFlapTileCount(75)).toBe(3);
+      expect(splitFlapTileCount(999)).toBe(4);
+      expect(splitFlapTileCount(9999)).toBe(1 + SPLITFLAP_MAX_DIGITS);
+      // The engine allows pools up to 10,000 numbers; beyond four digits the tiles cap.
+      expect(splitFlapTileCount(99_999)).toBe(1 + SPLITFLAP_MAX_DIGITS);
+      expect(splitFlapTileCount(-1)).toBe(3);
+    });
+
+    it('tells which single glyphs fit a tile: narrow labels yes, full-width glyphs no', () => {
+      // The B I N G O column labels and the other narrow scripts keep the tiles...
+      for (const label of ['B', 'I', 'N', 'G', 'O', '7', 'a', 'Z', 'Б', 'ｱ']) {
+        expect(labelFitsTile(label)).toBe(true);
+      }
+      // ...while a glyph a full em wide at the tile font is wider than any tile at any count.
+      for (const label of ['漢', 'い', 'Ｂ', '한', '\u{1F600}', '\u{20000}']) {
+        expect(labelFitsTile(label)).toBe(false);
+      }
+    });
+
+    it('keeps the standard timings and stretches the schedule with more tiles', () => {
+      // The standard display keeps its original settle and glow timings...
+      expect(SPLITFLAP_LAST_TILE_SETTLE_MS).toBe(lastTileSettleMs(3));
+      expect(SPLITFLAP_SETTLE_MS).toBe(settleMs(3));
+      expect(settleFlipTimesMs()).toEqual(settleFlipTimesMs(3));
+      // ...and every extra tile adds its own staggered flips, the ones tile settling last.
+      expect(settleFlipTimesMs(4)).toHaveLength(4 * SPLITFLAP_SETTLE_FLIPS);
+      expect(lastTileSettleMs(4)).toBeGreaterThan(lastTileSettleMs(3));
+      expect(settleMs(4)).toBe(Math.round(lastTileSettleMs(4)) + SPLITFLAP_GLOW_MS);
+    });
+
+    it('gives the clacks the tile count of the pool', () => {
+      expect(resolveEffectSounds(splitFlapEffect.sounds, { poolMax: 999 }).stop).toEqual(
+        settleFlipTimesMs(4).map((atMs) => ({ sound: 'flap', atMs })),
+      );
+    });
+
+    it('builds one digit tile per pool digit, most significant first', () => {
+      const { container, effect } = setup(false, 999);
+      effect.start();
+      expect(container.find('split-flap').styles.get('--splitflap-tile-count')).toBe('4');
+      const tiles = container.findAll('split-flap-tile');
+      expect(tiles.map((tile) => tile.className)).toEqual([
+        'split-flap-tile split-flap-tile--label',
+        'split-flap-tile split-flap-tile--hundreds',
+        'split-flap-tile split-flap-tile--tens',
+        'split-flap-tile split-flap-tile--ones',
+      ]);
+    });
+
+    it('caps the digit tiles at four digits, however large the pool', () => {
+      const { container, effect } = setup(false, 99_999);
+      effect.start();
+      expect(container.findAll('split-flap-tile')).toHaveLength(1 + SPLITFLAP_MAX_DIGITS);
+    });
+
+    it('starts each digit tile a few glyphs ahead of the one before it', () => {
+      const { container, effect } = setup(false, 999);
+      effect.start();
+      expect(glyphOf(container, 'split-flap-tile--hundreds')).toBe('0');
+      expect(glyphOf(container, 'split-flap-tile--tens')).toBe('7');
+      expect(glyphOf(container, 'split-flap-tile--ones')).toBe('4');
+    });
+
+    it('settles the extra tiles left to right and lands 42 on blank, four, and two', async () => {
+      const { timers, container, effect } = setup(false, 999);
+      effect.start();
+      const state = stop(effect, { number: 42, label: null, reason: 'normal' });
+      // The last landing flip is the ones tile's, the last of the four tiles'.
+      const lastLanding = settleFlipTimesMs(4)[4 * SPLITFLAP_SETTLE_FLIPS - 1] ?? 0;
+      timers.advance(lastLanding);
+      // 42 on four tiles reads " 42": the hundreds place stays blank, like a real board.
+      expect(glyphOf(container, 'split-flap-tile--hundreds')).toBe('');
+      expect(glyphOf(container, 'split-flap-tile--tens')).toBe('4');
+      expect(glyphOf(container, 'split-flap-tile--ones')).toBe('2');
+      timers.advance(lastTileSettleMs(4) - lastLanding);
+      expect(container.find('split-flap').className).toContain('split-flap--glowing');
+      timers.advance(settleMs(4) - lastTileSettleMs(4));
+      await flush();
+      expect(state.settled).toBe(true);
+      expect(container.find('split-flap').className).toContain('split-flap--settled');
+      expect(container.find('split-flap-mirror').textContent).toBe('42');
+    });
+
+    it('keeps every place above the number blank', async () => {
+      const { timers, container, effect } = setup(false, 9999);
+      effect.start();
+      stop(effect, { number: 7, label: 'B', reason: 'normal' });
+      const lastLanding = settleFlipTimesMs(5)[5 * SPLITFLAP_SETTLE_FLIPS - 1] ?? 0;
+      timers.advance(lastLanding);
+      expect(glyphOf(container, 'split-flap-tile--thousands')).toBe('');
+      expect(glyphOf(container, 'split-flap-tile--hundreds')).toBe('');
+      expect(glyphOf(container, 'split-flap-tile--tens')).toBe('');
+      expect(glyphOf(container, 'split-flap-tile--ones')).toBe('7');
+    });
+
+    it('shows the plain display for a number the tiles cannot hold', async () => {
+      const { timers, container, effect } = setup(false, 999);
+      effect.start();
+      const state = stop(effect, { number: 1000, label: null, reason: 'normal' });
+      await flush();
+      expect(state.settled).toBe(true);
+      expect(timers.pending).toBe(0);
+      expect(container.find('split-flap-frame').hidden).toBe(true);
+      expect(container.find('split-flap-plain').hidden).toBe(false);
+      expect(container.find('split-flap-plain-number').textContent).toBe('1000');
+    });
+
+    it('shows a full-width label on the plain display instead of clipping it in a tile', async () => {
+      const { timers, container, effect } = setup(false, 9999);
+      effect.start();
+      // A single CJK glyph is a full em wide at the tile font: wider than the narrowed tiles of
+      // a four-digit pool, so the plain display shows it instead of a clipped tile.
+      const state = stop(effect, { number: 4821, label: '漢', reason: 'normal' });
+      await flush();
+      expect(state.settled).toBe(true);
+      expect(timers.pending).toBe(0);
+      expect(container.find('split-flap-frame').hidden).toBe(true);
+      expect(container.find('split-flap-plain').hidden).toBe(false);
+      expect(container.find('split-flap-plain-label').textContent).toBe('漢');
+      expect(container.find('split-flap-plain-label').hidden).toBe(false);
+      expect(container.find('split-flap-plain-number').textContent).toBe('4821');
+      expect(container.find('split-flap-mirror').textContent).toBe('漢 4821');
+    });
+
+    it('routes a glyph the font draws wider than the tile to the plain display, measured at the tile', async () => {
+      const { timers, container, effect } = setup(false, 9999);
+      effect.start();
+      // The five tiles of a four-digit pool narrow to 76.8px each in a 500×500 square stage, and
+      // a bold system font draws `W` about 97px wide at the shrunk tile font — wider than the
+      // 0.83em the CSS font sizing assumes, so the static width table lets it through. Measured
+      // against the tile it cannot fit: the plain display shows it instead of a clipped tile.
+      const labelTile = container.find('split-flap-tile--label');
+      labelTile.rect = { left: 0, top: 0, width: 76.8, height: 140 };
+      labelTile.find('split-flap-glyph').rect = { left: 0, top: 0, width: 97.08, height: 92 };
+      const state = stop(effect, { number: 4821, label: 'W', reason: 'normal' });
+      await flush();
+      expect(state.settled).toBe(true);
+      expect(timers.pending).toBe(0);
+      expect(container.find('split-flap-frame').hidden).toBe(true);
+      expect(container.find('split-flap-plain').hidden).toBe(false);
+      expect(container.find('split-flap-plain-label').textContent).toBe('W');
+      expect(container.find('split-flap-plain-number').textContent).toBe('4821');
+      expect(container.find('split-flap-mirror').textContent).toBe('W 4821');
+    });
+
+    it('keeps the tiles for a glyph the measurement says fits the tile', () => {
+      const { timers, container, effect } = setup(false, 9999);
+      effect.start();
+      // The same `W` in a font that draws it narrower than the tile keeps the tiles' look: the
+      // measurement, not the static table, decides.
+      const labelTile = container.find('split-flap-tile--label');
+      labelTile.rect = { left: 0, top: 0, width: 76.8, height: 140 };
+      labelTile.find('split-flap-glyph').rect = { left: 0, top: 0, width: 60, height: 92 };
+      stop(effect, { number: 4821, label: 'W', reason: 'normal' });
+      // The label tile is the first to land: at its landing flip the tile shows the label.
+      timers.advance(settleFlipTimesMs(5)[SPLITFLAP_SETTLE_FLIPS - 1] ?? 0);
+      expect(glyphOf(container, 'split-flap-tile--label')).toBe('W');
+      expect(container.find('split-flap-frame').hidden).toBe(false);
+    });
+
+    it('rechecks a label the no-layout fallback let through when the tile becomes measurable again', async () => {
+      // Board mode hides the projection's main column, so a stop there has no layout to measure
+      // against: the static table decides, and it lets `W` through. When the operator switches
+      // back to effect mode the tile becomes measurable, and a bold face drawing `W` wider than
+      // the tile must land on the plain display instead of a clipped tile.
+      let onResize: (() => void) | null = null;
+      const triggerLabelResize = (): void => onResize?.();
+      const { timers, container, effect } = setup(false, 9999, {
+        watchLabelTile: (_tile, callback) => {
+          onResize = callback;
+          return () => {
+            onResize = null;
+          };
+        },
+      });
+      effect.start();
+      // Every rect is zero width: the stop decides with the table, which keeps `W` on the tiles.
+      const state = stop(effect, { number: 4821, label: 'W', reason: 'normal' });
+      timers.advance(settleMs(5));
+      await flush();
+      expect(state.settled).toBe(true);
+      expect(glyphOf(container, 'split-flap-tile--label')).toBe('W');
+      expect(container.find('split-flap-frame').hidden).toBe(false);
+      // Back to effect mode: the five tiles narrow to 77.66px each, and the bold face draws `W`
+      // about 98px wide — wider than the tile, so the recheck moves it to the plain display.
+      const labelTile = container.find('split-flap-tile--label');
+      labelTile.rect = { left: 0, top: 0, width: 77.66, height: 140 };
+      labelTile.find('split-flap-glyph').rect = { left: 0, top: 0, width: 98.16, height: 92 };
+      triggerLabelResize();
+      expect(container.find('split-flap-frame').hidden).toBe(true);
+      expect(container.find('split-flap-plain').hidden).toBe(false);
+      expect(container.find('split-flap-plain-label').textContent).toBe('W');
+      expect(container.find('split-flap-plain-number').textContent).toBe('4821');
+    });
+
+    it('keeps the tiles when the recheck measures the label as fitting', async () => {
+      // The same board-mode stop, but a font that draws the glyph narrower than the tile: the
+      // recheck keeps the tiles' look instead of forcing the plain display.
+      let onResize: (() => void) | null = null;
+      const triggerLabelResize = (): void => onResize?.();
+      const { timers, container, effect } = setup(false, 9999, {
+        watchLabelTile: (_tile, callback) => {
+          onResize = callback;
+          return () => {
+            onResize = null;
+          };
+        },
+      });
+      effect.start();
+      const state = stop(effect, { number: 4821, label: 'W', reason: 'normal' });
+      timers.advance(settleMs(5));
+      await flush();
+      expect(state.settled).toBe(true);
+      const labelTile = container.find('split-flap-tile--label');
+      labelTile.rect = { left: 0, top: 0, width: 77.66, height: 140 };
+      labelTile.find('split-flap-glyph').rect = { left: 0, top: 0, width: 60, height: 92 };
+      triggerLabelResize();
+      expect(container.find('split-flap-frame').hidden).toBe(false);
+      expect(container.find('split-flap-plain').hidden).toBe(true);
+    });
+
+    it('stops watching the label tile once the result has moved to the plain display', async () => {
+      // After the recheck switches to the plain display the watch is torn down: a further size
+      // change must not re-measure or flip the presentation again.
+      let onResize: (() => void) | null = null;
+      let watching = false;
+      const triggerLabelResize = (): void => onResize?.();
+      const { timers, container, effect } = setup(false, 9999, {
+        watchLabelTile: (_tile, callback) => {
+          watching = true;
+          onResize = callback;
+          return () => {
+            watching = false;
+            onResize = null;
+          };
+        },
+      });
+      effect.start();
+      expect(watching).toBe(true);
+      const state = stop(effect, { number: 4821, label: 'W', reason: 'normal' });
+      timers.advance(settleMs(5));
+      await flush();
+      expect(state.settled).toBe(true);
+      const labelTile = container.find('split-flap-tile--label');
+      labelTile.rect = { left: 0, top: 0, width: 77.66, height: 140 };
+      labelTile.find('split-flap-glyph').rect = { left: 0, top: 0, width: 98.16, height: 92 };
+      triggerLabelResize();
+      expect(container.find('split-flap-plain').hidden).toBe(false);
+      expect(watching).toBe(false);
+      expect(onResize).toBeNull();
+    });
+
+    it('finishes the stop at once when a no-layout stop is re-shown before it settles', async () => {
+      // A board-mode stop re-shown while the tiles are still settling: the recheck moves the
+      // too-wide label to the plain display, and the stop finishes at once like a result shown
+      // at once does — the landing timers are canceled, so no clacks sound after the result is
+      // visible, the mirror announces the result instead of waiting for the settle timer, and
+      // the pending stop resolves so the draw leaves its revealing phase.
+      let onResize: (() => void) | null = null;
+      const triggerLabelResize = (): void => onResize?.();
+      const { timers, container, effect } = setup(false, 9999, {
+        watchLabelTile: (_tile, callback) => {
+          onResize = callback;
+          return () => {
+            onResize = null;
+          };
+        },
+      });
+      effect.start();
+      // The stop decides with the static table, which keeps `W` on the tiles, and is still
+      // settling partway through: the promise is pending and the landing timers run.
+      const state = stop(effect, { number: 4821, label: 'W', reason: 'normal' });
+      timers.advance(settleFlipTimesMs(5)[SPLITFLAP_SETTLE_FLIPS - 1] ?? 0);
+      expect(state.settled).toBe(false);
+      expect(timers.pending).toBeGreaterThan(0);
+      // Back to effect mode mid-settle: the bold face draws `W` wider than the tile.
+      const labelTile = container.find('split-flap-tile--label');
+      labelTile.rect = { left: 0, top: 0, width: 77.66, height: 140 };
+      labelTile.find('split-flap-glyph').rect = { left: 0, top: 0, width: 98.16, height: 92 };
+      triggerLabelResize();
+      expect(container.find('split-flap-frame').hidden).toBe(true);
+      expect(container.find('split-flap-plain').hidden).toBe(false);
+      expect(container.find('split-flap-plain-label').textContent).toBe('W');
+      expect(container.find('split-flap-plain-number').textContent).toBe('4821');
+      // The result is announced at once, not with the settle timer, and the landing timers are
+      // canceled: advancing past the settle time fires nothing and changes nothing.
+      expect(container.find('split-flap-mirror').textContent).toBe('W 4821');
+      expect(timers.pending).toBe(0);
+      timers.advance(settleMs(5));
+      expect(timers.pending).toBe(0);
+      // The pending stop resolved at the recheck, so the draw is settled once the microtasks
+      // run, and the display rests on the settled state.
+      await flush();
+      expect(state.settled).toBe(true);
+      expect(container.find('split-flap').className).toContain('split-flap--settled');
+      expect(container.find('split-flap-mirror').textContent).toBe('W 4821');
+    });
+
+    it('builds empty tiles per pool digit under reduced motion', () => {
+      const { container, effect } = setup(true, 999);
+      effect.start();
+      const tiles = container.findAll('split-flap-tile');
+      expect(tiles).toHaveLength(4);
+      for (const tile of tiles) {
+        expect(tile.find('split-flap-glyph').textContent).toBe('');
+      }
+    });
   });
 
   it('does not speed the label tile up when Stop lands right after a label flip', () => {

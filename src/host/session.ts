@@ -11,7 +11,7 @@ import {
   type GameStore,
   type SettingsStore,
 } from '../core';
-import { findEffect } from '../effects';
+import { findEffect, resolveEffectSounds } from '../effects';
 import type { Locale } from '../i18n';
 import { createDrawController, type DrawController } from './drawController';
 import type { ToProjectionMessage } from './protocol';
@@ -127,6 +127,6 @@ export function createSessionDrawController(
     setTimeout: (callback, ms) => window.setTimeout(callback, ms),
     clearTimeout: (id) => window.clearTimeout(id as number),
     sounds: services.sound,
-    soundsFor: (effect) => findEffect(effect)?.sounds ?? {},
+    soundsFor: (effect, pool) => resolveEffectSounds(findEffect(effect)?.sounds ?? {}, pool),
   });
 }

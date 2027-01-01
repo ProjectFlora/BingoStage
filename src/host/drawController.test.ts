@@ -14,6 +14,7 @@ interface Harness {
   readonly controller: ReturnType<typeof createDrawController>;
   readonly sent: ToProjectionMessage[];
   readonly cues: string[];
+  readonly soundsForCalls: { effect: string; poolMax: number | undefined }[];
   state(): GameState;
   advance(ms: number): void;
   /** Moves the wall clock by `deltaMs` (negative for a correction back) without moving the monotonic clock (#96). */
@@ -45,6 +46,7 @@ function harness(
   let sendResult = true;
   const sent: ToProjectionMessage[] = [];
   const cues: string[] = [];
+  const soundsForCalls: { effect: string; poolMax: number | undefined }[] = [];
   const sounds = options.sounds ?? { loop: 'roll', stop: 'hit', reveal: 'chime' };
 
   const deps: DrawControllerDeps = {
@@ -70,7 +72,10 @@ function harness(
         return () => cues.push(`end:${id}`);
       },
     },
-    soundsFor: () => sounds,
+    soundsFor: (effect, pool) => {
+      soundsForCalls.push({ effect, poolMax: pool.poolMax });
+      return sounds;
+    },
     send: (message) => {
       sent.push(message);
       options.onSend?.(message);
@@ -83,6 +88,7 @@ function harness(
     controller,
     sent,
     cues,
+    soundsForCalls,
     state: () => state,
     advance(ms) {
       time += ms;
@@ -132,10 +138,20 @@ describe('createDrawController', () => {
           effect: 'simple',
           reason: 'normal',
           remaining: [1, 2, 3],
+          poolMax: 3,
         },
       },
     ]);
     expect(h.cues).toEqual(['loop:roll']);
+  });
+
+  it('gives the sound cues the pool the draw was made from', () => {
+    const h = harness({
+      settings: { minSpinMs: 0 },
+      state: createGameState({ pool: { min: 1, max: 999 } }),
+    });
+    h.controller.press();
+    expect(h.soundsForCalls).toEqual([{ effect: 'simple', poolMax: 999 }]);
   });
 
   it('sends the numbers still in the pool with the effect start', () => {

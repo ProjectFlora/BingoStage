@@ -59,6 +59,14 @@ describe('createEffectStage', () => {
     expect(create?.method === 'create' && create.context.remaining).toEqual([4, 9, 47]);
   });
 
+  it('passes the pool max of the draw to the effect', () => {
+    const double = createTestDoubleEffect();
+    const t = setup([double.definition]);
+    t.stage.play({ ...DRAW, poolMax: 999 });
+    const create = double.calls[0];
+    expect(create?.method === 'create' && create.context.poolMax).toBe(999);
+  });
+
   it('passes reduced motion to the effect', () => {
     const double = createTestDoubleEffect();
     const t = setup([double.definition], { reducedMotion: true });

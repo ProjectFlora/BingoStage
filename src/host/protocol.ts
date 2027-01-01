@@ -89,6 +89,16 @@ export interface EffectStartPayload {
    */
   readonly remaining?: readonly number[];
   /**
+   * The largest number of the pool the draw was made from. Fixed for the whole game and never
+   * derived from the drawn number: effects that size themselves from the pool (Slot, Split-flap)
+   * build their digit count from it before the stop, so their reel or tile count cannot hint at
+   * the drawn number. Optional, and an effect without it falls back to the standard two-digit
+   * display (see `EffectContext.poolMax`). Any safe integer is accepted, like the drawn number
+   * and the remaining pool numbers: a pool of negative numbers has a negative maximum, and the
+   * effects treat that as no usable value and fall back the same way (see `digitCountOf`).
+   */
+  readonly poolMax?: number;
+  /**
    * Which `effect-start` of the operator link this is, counted from 1. The link sets it on
    * sending, and the projection window repeats it in its reports. The round alone does not
    * identify a draw: an undone draw's round, or a round of a new game, is used again. Optional,
@@ -202,7 +212,7 @@ function parseToProjection(
       }
     }
     case 'effect-start': {
-      const { round, number, label, effect, reason, remaining } = payload;
+      const { round, number, label, effect, reason, remaining, poolMax } = payload;
       if (!isRound(round)) {
         return reject('effect-start: round must be a positive integer');
       }
@@ -225,6 +235,12 @@ function parseToProjection(
       ) {
         return reject('effect-start: remaining must be an array of integers');
       }
+      if (
+        poolMax !== undefined &&
+        (typeof poolMax !== 'number' || !Number.isSafeInteger(poolMax))
+      ) {
+        return reject('effect-start: poolMax must be an integer');
+      }
       const attempt = parseAttempt(type, payload);
       if (!attempt.ok) {
         return attempt;
@@ -240,6 +256,7 @@ function parseToProjection(
             effect,
             reason: reason as DrawReason,
             ...(remaining === undefined ? {} : { remaining: remaining as readonly number[] }),
+            ...(poolMax === undefined ? {} : { poolMax: poolMax as number }),
             ...attempt.message,
           },
         },
