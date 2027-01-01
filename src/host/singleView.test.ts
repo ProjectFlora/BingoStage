@@ -378,7 +378,7 @@ describe('mountSingleView board page buttons (#64)', () => {
   /** A page control pinned one page past the first, as the operator window hands one over. */
   const pinnedControl = (): BoardPageControl => {
     const control = createBoardPageControl();
-    control.sync(bigBoard.pool, null);
+    control.sync(bigBoard.pool, null, 'standard');
     control.step(1);
     return control;
   };

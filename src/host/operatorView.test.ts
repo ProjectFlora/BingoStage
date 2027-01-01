@@ -499,7 +499,7 @@ describe('board page ownership (#64)', () => {
   /** A page control pinned one page past the first, as the single-screen mode hands one over. */
   const pinnedControl = (): BoardPageControl => {
     const control = createBoardPageControl();
-    control.sync(bigGame().pool, null);
+    control.sync(bigGame().pool, null, 'standard');
     control.step(1);
     return control;
   };

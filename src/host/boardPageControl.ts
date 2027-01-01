@@ -16,15 +16,17 @@
  * The control holds no DOM and sends nothing: the operator window sends the effective index to its
  * links, and the single-screen mode renders it into its renderer.
  */
-import type { StoredPool } from '../core';
+import type { BoardTextSize, StoredPool } from '../core';
 import { countBoardPages, latestBoardPage, needsBoardPaging, pageGridFor } from './numberBoard';
 
 export interface BoardPageControl {
   /**
    * Tracks the settled state: `latest` is the latest settled number (`null` before the first
-   * draw). The pin is lifted when it changes; it survives while it stays.
+   * draw). The pin is lifted when it changes; it survives while it stays. The `size` is the board
+   * text size the pages are computed at (#118): a settings change keeps the pin, clamped to the
+   * new page range.
    */
-  sync(pool: StoredPool, latest: number | null): void;
+  sync(pool: StoredPool, latest: number | null, size: BoardTextSize): void;
   /**
    * Lifts the pin for a new game: the game is replaced, so any pinned page goes and the board
    * follows the new game's settled state — nothing drawn yet, page 0. `sync` cannot lift the pin
@@ -46,23 +48,27 @@ export interface BoardPageControl {
 
 export function createBoardPageControl(): BoardPageControl {
   let pool: StoredPool | null = null;
+  let size: BoardTextSize = 'standard';
   let latest: number | null = null;
   let count = 1;
   let latestPage = 0;
   let pin: number | null = null;
 
   const clamp = (page: number) => Math.min(Math.max(page, 0), count - 1);
+  /** Whether the synced pool is paged at the synced text size (#118). */
+  const paged = () => pool !== null && needsBoardPaging(pool, pageGridFor(pool, size), size);
 
   return {
-    sync(nextPool, nextLatest) {
+    sync(nextPool, nextLatest, nextSize) {
       pool = nextPool;
+      size = nextSize;
       if (nextLatest !== latest) {
         pin = null;
       }
       latest = nextLatest;
-      const grid = pageGridFor(nextPool);
-      count = countBoardPages(nextPool, grid);
-      latestPage = latestBoardPage(nextPool, grid, nextLatest);
+      const grid = pageGridFor(nextPool, nextSize);
+      count = countBoardPages(nextPool, grid, nextSize);
+      latestPage = latestBoardPage(nextPool, grid, nextLatest, nextSize);
     },
     newGame() {
       pin = null;
@@ -72,13 +78,13 @@ export function createBoardPageControl(): BoardPageControl {
       latestPage = 0;
     },
     page() {
-      if (pool === null || !needsBoardPaging(pool)) {
+      if (!paged()) {
         return null;
       }
       return clamp(pin ?? latestPage);
     },
     step(delta) {
-      if (pool === null || !needsBoardPaging(pool)) {
+      if (!paged()) {
         return null;
       }
       pin = clamp((pin ?? latestPage) + delta);

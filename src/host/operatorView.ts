@@ -297,7 +297,11 @@ export function mountOperatorView(
     if (controller.phase !== 'waiting') {
       return;
     }
-    boardPage.sync(gameState.pool, gameState.history.at(-1)?.number ?? null);
+    boardPage.sync(
+      gameState.pool,
+      gameState.history.at(-1)?.number ?? null,
+      gameState.settings.boardTextSize,
+    );
   };
   const sendBoardPage = (target: OperatorLink) => {
     const page = boardPage.page();

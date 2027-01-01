@@ -96,7 +96,11 @@ export function mountSingleView(
     if (controller.phase !== 'waiting') {
       return;
     }
-    boardPage.sync(gameState.pool, gameState.history.at(-1)?.number ?? null);
+    boardPage.sync(
+      gameState.pool,
+      gameState.history.at(-1)?.number ?? null,
+      gameState.settings.boardTextSize,
+    );
   };
   /** Renders the effective page into the renderer, when the pool is paged. */
   const renderBoardPage = () => {
