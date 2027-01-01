@@ -153,7 +153,11 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
   const boardGrid = element('div', 'projection-board-grid');
   const board = element('section', 'projection-board', boardHeading, boardGrid, boardPage);
   board.setAttribute('aria-labelledby', boardHeading.id);
-  // A strip of its own below the main column and the board, so that it covers neither (#130).
+  // A strip of its own below the main column, the board, and the recap, so that it covers none of
+  // them (#130). It comes after the recap in the grid: when both show, the recap takes the
+  // flexible row and the notice the strip below it. With the notice first, it would take the
+  // flexible row and push the recap — whose children are all absolutely positioned, so its row
+  // would collapse — into an implicit zero-height row that hides the numbers.
   const notice = element('p', 'projection-notice');
   notice.hidden = true;
   // The scrolling recap (#117): a full-screen list of the drawn numbers, scrolled through a read
@@ -167,7 +171,7 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
   const recapSection = element('section', 'projection-recap', recapHeading, recapBand, recapList);
   recapSection.setAttribute('aria-labelledby', recapHeading.id);
   recapSection.hidden = true;
-  root.replaceChildren(announcement, main, board, notice, recapSection);
+  root.replaceChildren(announcement, main, board, recapSection, notice);
 
   // The recap's scroll state (#117). `recapPosition` is the scroll offset in item rows; the item at
   // `floor(recapPosition)` is the one in the read band. The view owns this: the operator window sends

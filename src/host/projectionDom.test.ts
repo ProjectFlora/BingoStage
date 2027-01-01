@@ -222,6 +222,22 @@ describe('createProjectionDom', () => {
     expect(notice.hidden).toBe(false);
   });
 
+  it('places the recap before the notice, so both keep their grid rows when they show together', () => {
+    stubFrames();
+    const { root, dom } = setupDom();
+    const three = [recapItem(1), recapItem(2), recapItem(3)];
+    dom.show(screen({ recap: { items: three, playing: false, speed: 1, step: null } }));
+    dom.showNotice(en.projectionOperatorClosed);
+
+    // The notice takes a grid row of its own below the recap: with the notice first it would take
+    // the flexible row and push the recap into an implicit zero-height row that hides the numbers.
+    const order = root.children.map((child) => child.className);
+    const recapIndex = order.indexOf('projection-recap');
+    const noticeIndex = order.indexOf('projection-notice');
+    expect(recapIndex).toBeGreaterThanOrEqual(0);
+    expect(noticeIndex).toBeGreaterThan(recapIndex);
+  });
+
   describe('the page indicator (#64)', () => {
     const board = buildNumberBoard({ min: 1, max: 2_000, labels: null }, [], null);
 
