@@ -382,7 +382,16 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
           recapItems = recap.items;
           buildRecapList(recap.items);
         }
+        // A paused recap holds its position: when playback resumes, the scroll clock restarts with
+        // the next frame, so the time spent paused is not counted as scrolling time. While the
+        // window is hidden or minimized `requestAnimationFrame` is suspended, and without this
+        // reset the first frame after restoring the window would apply the whole elapsed
+        // interval at once, skipping numbers (#117 review).
+        const wasPlaying = recapPlaying;
         recapPlaying = recap.playing;
+        if (!wasPlaying && recapPlaying) {
+          recapLastTime = null;
+        }
         recapSpeed = recap.speed;
         const step = recap.step;
         if (step !== null && step.seq > recapStepSeq) {

@@ -341,6 +341,27 @@ describe('createProjectionDom', () => {
       expect(activeIndex()).toBe(0);
     });
 
+    it('does not count paused time when playback resumes after suspended frames', () => {
+      const frames = stubFrames();
+      const { root, dom } = setupDom();
+      const { activeIndex } = recapEls(root);
+      const ten = Array.from({ length: 10 }, (_, index) => recapItem(index + 1));
+      dom.show(screen({ recap: { items: ten, playing: false, speed: 1, step: null } }));
+      frames.tick(16); // The loop keeps ticking while paused; the first frame sets the clock.
+
+      // The window is hidden or minimized: `requestAnimationFrame` is suspended, so no frames
+      // fire. The operator resumes the recap while it is still hidden.
+      dom.show(screen({ recap: { items: ten, playing: true, speed: 1, step: null } }));
+
+      // The first frame after the window returns carries the whole elapsed interval. The paused
+      // time is not scrolling time: the position stays where it was held.
+      frames.tick(10_000);
+      expect(activeIndex()).toBe(0);
+      // The scroll then continues from the held position: 2 s at speed 1 = one row.
+      frames.tick(2000);
+      expect(activeIndex()).toBe(1);
+    });
+
     it('scales the scroll by the speed multiplier', () => {
       const frames = stubFrames();
       const { root, dom } = setupDom();
