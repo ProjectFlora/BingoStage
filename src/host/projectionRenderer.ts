@@ -185,8 +185,14 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
   let recap: { order: RecapOrder; playing: boolean; speed: number } | null = null;
   // A recap start that arrived while the stage still held an effect (#117 review): the operator
   // window ends a round by itself when the settle is late (#105), so it can offer the recap while
-  // this window still holds the timed-out effect. The request waits for the effect to clear.
-  let pendingRecap: { order: RecapOrder; speed: number } | null = null;
+  // this window still holds the timed-out effect. The request waits for the effect to clear, and
+  // keeps the playback changes (pause, resume, speed, step) that arrive while it waits (#117 review).
+  let pendingRecap: {
+    order: RecapOrder;
+    playing: boolean;
+    speed: number;
+    step: { readonly delta: number; readonly seq: number } | null;
+  } | null = null;
   // The latest step command and a counter that tells the view each one apart (#117).
   let recapStep: { readonly delta: number; readonly seq: number } | null = null;
   let recapStepSeq = 0;
@@ -206,17 +212,18 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
   /**
    * Starts the held recap request once the stage no longer holds an effect (#117 review): the
    * operator window ended its round by itself while this window's effect was still landing, and
-   * the operator asked for the recap in that window.
+   * the operator asked for the recap in that window. Playback changes that arrived while the
+   * request waited (pause, resume, speed, step) apply to it as it starts (#117 review).
    */
   const applyPendingRecap = () => {
     if (pendingRecap === null) {
       return;
     }
-    const { order, speed } = pendingRecap;
+    const { order, playing, speed, step } = pendingRecap;
     pendingRecap = null;
     if (active === null && (state?.history.length ?? 0) > 0) {
-      recap = { order, playing: true, speed };
-      recapStep = null;
+      recap = { order, playing, speed };
+      recapStep = step;
       // Restart from the first number, even when the list is the same as before.
       recapItemsKey = null;
     }
@@ -359,12 +366,17 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
             if (mounted !== null && !inHistory(mounted.round)) {
               clearStage();
             }
-            // A replaced game drops a held recap request: it was made for the draws it no longer
-            // has.
-            pendingRecap = null;
-            // A new game empties the history: the recap has nothing left to show (#117).
-            if (recap !== null && state.history.length === 0) {
-              endRecap();
+            if (state.history.length === 0) {
+              // A new game empties the history: the recap has nothing left to show (#117), and a
+              // held request was made for the draws it no longer has.
+              pendingRecap = null;
+              if (recap !== null) {
+                endRecap();
+              }
+            } else if (pendingRecap !== null) {
+              // An undo shrank the history, but draws remain: the held request survives it, and
+              // starts now that the undone draw's effect has been cleared (#117 review).
+              applyPendingRecap();
             }
           }
           break;
@@ -443,7 +455,7 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
               } else {
                 // The stage still holds an effect whose settle is late (#105): keep the request
                 // and start the recap once the effect clears.
-                pendingRecap = { order, speed };
+                pendingRecap = { order, playing: true, speed, step: null };
               }
             }
           } else if (action === 'stop') {
@@ -457,6 +469,18 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
               recap.speed = message.payload.speed ?? recap.speed;
             } else if (action === 'step' && !recap.playing) {
               recapStep = { delta: message.payload.delta ?? 0, seq: ++recapStepSeq };
+            }
+          } else if (pendingRecap !== null) {
+            // Playback changes that arrive while the start waits for the stage to clear are kept
+            // on the request and apply when it starts (#117 review).
+            if (action === 'pause') {
+              pendingRecap.playing = false;
+            } else if (action === 'resume') {
+              pendingRecap.playing = true;
+            } else if (action === 'speed') {
+              pendingRecap.speed = message.payload.speed ?? pendingRecap.speed;
+            } else if (action === 'step' && !pendingRecap.playing) {
+              pendingRecap.step = { delta: message.payload.delta ?? 0, seq: ++recapStepSeq };
             }
           }
           break;

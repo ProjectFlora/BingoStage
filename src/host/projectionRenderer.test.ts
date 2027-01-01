@@ -965,5 +965,109 @@ describe('createProjectionRenderer', () => {
       await flush();
       expect(t.last().recap).toBeNull();
     });
+
+    it('applies pause and speed changes to a held recap when it starts', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      // The operator pauses and slows the recap while the effect is still landing (#117 review).
+      t.renderer.render(recapCmd({ action: 'pause' }));
+      t.renderer.render(recapCmd({ action: 'speed', speed: 3 }));
+      expect(t.last().recap).toBeNull();
+
+      fake.land();
+      await flush();
+      const recap = t.last().recap;
+      expect(recap?.playing).toBe(false);
+      expect(recap?.speed).toBe(3);
+    });
+
+    it('starts a held recap playing again after a pause and resume', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      t.renderer.render(recapCmd({ action: 'pause' }));
+      t.renderer.render(recapCmd({ action: 'resume' }));
+
+      fake.land();
+      await flush();
+      expect(t.last().recap?.playing).toBe(true);
+    });
+
+    it('applies a step made while the held recap is paused, and starts paused', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      // A step while the held recap plays is ignored, as with a running recap; while paused it
+      // waits on the request (#117 review).
+      t.renderer.render(recapCmd({ action: 'step', delta: 1 }));
+      t.renderer.render(recapCmd({ action: 'pause' }));
+      t.renderer.render(recapCmd({ action: 'step', delta: -1 }));
+      expect(t.last().recap).toBeNull();
+
+      fake.land();
+      await flush();
+      const recap = t.last().recap;
+      expect(recap?.playing).toBe(false);
+      expect(recap?.step).toEqual({ delta: -1, seq: 1 });
+    });
+
+    it('keeps a held recap across an undo that leaves draws, and starts it', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      expect(t.last().recap).toBeNull();
+
+      // Undoing the timed-out draw shrinks the history while the effect is still landing (#117
+      // review): the held request survives it and starts on the shortened list.
+      t.renderer.render(
+        sync(
+          gameWith([
+            [42, 'N'],
+            [7, 'B'],
+          ]),
+        ),
+      );
+      const recap = t.last().recap;
+      expect(recap?.items).toEqual([
+        { number: 42, label: 'N' },
+        { number: 7, label: 'B' },
+      ]);
+      expect(recap?.playing).toBe(true);
+      expect(recap?.speed).toBe(1);
+
+      fake.land();
+      await flush();
+      expect(t.last().recap?.items).toEqual(recap?.items);
+    });
+
+    it('drops a held recap when an undo empties the history', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(gameWith([[42, 'N']])));
+      t.renderer.render(effectStart(2, 7, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 2 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      expect(t.last().recap).toBeNull();
+
+      // The undo empties the history: the recap has nothing left to show.
+      t.renderer.render(sync(createGameState()));
+      expect(t.last().recap).toBeNull();
+      fake.land();
+      await flush();
+      expect(t.last().recap).toBeNull();
+    });
   });
 });
