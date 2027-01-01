@@ -35,6 +35,7 @@ function view(queue: (() => void)[], getState: () => GameState, now: () => numbe
   };
   const window: ProjectionWindowHandle = handle;
   const opener = {
+    closed: false,
     postMessage: (data: unknown) => {
       queue.push(() => operatorListener?.({ data, origin: ORIGIN, source: window }));
     },
@@ -74,6 +75,9 @@ function view(queue: (() => void)[], getState: () => GameState, now: () => numbe
       },
       logger: { warn: vi.fn() },
       onMessage: (message) => renderer.render(message),
+      onOperatorClosed: () => undefined,
+      setInterval: () => 1,
+      clearInterval: () => undefined,
       now,
     });
   };

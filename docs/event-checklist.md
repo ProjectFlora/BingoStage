@@ -77,7 +77,10 @@ this checklist verifies.
 
 - [ ] Accidental close: close the operator window in the middle of a game,
   reopen the app, and check that it resumes at the last draw. The game is
-  saved after every draw
+  saved after every draw. The old projection window stays open and says "Not
+  connected", and **Resume** opens a new one: close the old window, move the
+  new one onto the projector, press **F**, and check that the next draw
+  shows there
 - [ ] Projection window reload: reload it during a draw and check that it
   reconnects and shows the current display again on its own
 - [ ] Projection window close: close it during a draw and check that the

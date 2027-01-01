@@ -53,6 +53,10 @@ export function mountProjectionView(
     },
     logger: console,
     onMessage: (message) => renderer.render(message),
+    // #130: a resumed game opens a projection window of its own, so say that this one is stale.
+    onOperatorClosed: () => dom.showNotice(messages.projectionOperatorClosed),
+    setInterval: (callback, ms) => window.setInterval(callback, ms),
+    clearInterval: (id) => window.clearInterval(id as number),
   });
 
   // #105: Chrome throttles the timers of a hidden page, so its effects settle late. Report the

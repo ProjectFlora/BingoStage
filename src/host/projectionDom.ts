@@ -98,6 +98,11 @@ export interface ProjectionDom {
   readonly effectContainer: HTMLElement;
   /** Writes one screen of the projection layout. */
   show(screen: ProjectionScreen): void;
+  /**
+   * Shows a notice below the layout, in every display mode, and announces it. It stays until the
+   * page goes away.
+   */
+  showNotice(text: string): void;
   /** Marks the root with the display mode, for the stylesheet and tests. */
   setDisplayMode(mode: DisplayMode): void;
   /** Detaches the layout's observers. Call when the view goes away. */
@@ -148,6 +153,9 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
   const boardGrid = element('div', 'projection-board-grid');
   const board = element('section', 'projection-board', boardHeading, boardGrid, boardPage);
   board.setAttribute('aria-labelledby', boardHeading.id);
+  // A strip of its own below the main column and the board, so that it covers neither (#130).
+  const notice = element('p', 'projection-notice');
+  notice.hidden = true;
   // The scrolling recap (#117): a full-screen list of the drawn numbers, scrolled through a read
   // band at the center. Shown over the rest of the screen while it runs; a draw start ends it.
   const recapHeading = element('h2', 'visually-hidden');
@@ -159,7 +167,7 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
   const recapSection = element('section', 'projection-recap', recapHeading, recapBand, recapList);
   recapSection.setAttribute('aria-labelledby', recapHeading.id);
   recapSection.hidden = true;
-  root.replaceChildren(announcement, main, board, recapSection);
+  root.replaceChildren(announcement, main, board, notice, recapSection);
 
   // The recap's scroll state (#117). `recapPosition` is the scroll offset in item rows; the item at
   // `floor(recapPosition)` is the one in the read band. The view owns this: the operator window sends
@@ -350,6 +358,11 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
         applyRecap();
       }
       fitMain();
+    },
+    showNotice(text: string) {
+      notice.textContent = text;
+      notice.hidden = false;
+      announcement.textContent = text;
     },
     setDisplayMode(mode: DisplayMode) {
       root.dataset.displayMode = mode;

@@ -174,9 +174,17 @@ lets you reserve a special effect for the round right after:
   site, then try again: in the operator window, press **Open projection
   window** again; in single-screen mode, press **Back to two screens** again
   (the game stays in single-screen mode until the window opens).
-- **The projection window was closed, or says "Not connected".** Open it
-  again from the operator window. It restores the current display on its own;
-  the game state is never in the projection window.
+- **The projection window was closed, or the operator window says "Not
+  connected".** Open it again from the operator window. It restores the
+  current display on its own; the game state is never in the projection
+  window.
+- **The operator window was closed by accident.** The game is saved after
+  every draw. The projection window that is still open shows the last number
+  and, after a moment, "Not connected. Close this window and use the new
+  projection window."
+  1. Open the app again and press **Resume**. A new projection window opens
+  2. Close the old projection window, the one that shows the message
+  3. Move the new projection window onto the projector, and press **F** in it
 - **The projection window says "Open this window from the operator
   window."** It was opened directly (for example from a bookmark) instead of
   from the operator window. Close it and use the button.
