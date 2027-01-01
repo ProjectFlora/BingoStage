@@ -978,6 +978,12 @@ export function mountOperatorView(
     if (controller.phase !== 'waiting') {
       return;
     }
+    // The projection window survives the switch and keeps showing what it was sent: end a running
+    // recap before the links go, so it does not scroll on behind the single-screen toolbar, whose
+    // Start recap button would then show a recap that is not running here.
+    if (recapActive) {
+      endRecap();
+    }
     controller.dispose();
     link.dispose();
     previewLink.dispose();

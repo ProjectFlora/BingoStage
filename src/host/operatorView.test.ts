@@ -685,6 +685,17 @@ describe('the scrolling recap (#117)', () => {
     expect(buttonWith(h.root, en.recapStart).textContent).toBe(en.recapStart);
   });
 
+  it('ends the running recap when switching to the single-screen mode', () => {
+    const h = mountWithLink(game([7, 42]));
+    h.clear();
+    click(buttonWith(h.root, en.recapStart));
+    h.clear();
+    click(buttonWith(h.root, en.operatorSingleScreen));
+    // The projection window survives the switch: it must not keep scrolling a recap that the
+    // single-screen toolbar does not run, so the handoff ends it before the links go.
+    expect(recapCommands(h)).toEqual([{ action: 'stop' }]);
+  });
+
   it('ends the recap and disables Start on a new game', () => {
     const h = mountWithLink(game([7, 42]));
     h.clear();
