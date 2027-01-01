@@ -10,6 +10,7 @@ import {
   type EffectId,
   type GameSettings,
   type GameState,
+  MAX_POOL_ENDPOINT,
   MAX_POOL_SIZE,
   previewNextEffect,
 } from '../core';
@@ -106,8 +107,9 @@ export function parseMinSpinSeconds(value: string): number | null {
 /**
  * The pool edit of the settings (#38): the new pool fields, or the reason the edit was rejected.
  * The reasons pick the message the screen shows: `invalid` for inputs that are not whole numbers
- * of 1 or more with the highest above the lowest, `tooLarge` for a pool above the engine's limit,
- * and `labels` for a labeled pool that does not split into equal columns.
+ * of 1 or more with the highest above the lowest, `endpointTooLarge` for an endpoint above
+ * `MAX_POOL_ENDPOINT`, `tooLarge` for a pool above the engine's limit, and `labels` for a labeled
+ * pool that does not split into equal columns.
  */
 export type PoolEditResult =
   | {
@@ -116,7 +118,10 @@ export type PoolEditResult =
       readonly poolMax: number;
       readonly columnLabels: boolean;
     }
-  | { readonly ok: false; readonly reason: 'invalid' | 'tooLarge' | 'labels' };
+  | {
+      readonly ok: false;
+      readonly reason: 'invalid' | 'endpointTooLarge' | 'tooLarge' | 'labels';
+    };
 
 /** Reads a pool input as a whole number of 1 or more, or `null` when it is not one. */
 function parseWholeNumber(value: string): number | null {
@@ -133,9 +138,9 @@ function parseWholeNumber(value: string): number | null {
 
 /**
  * Reads the lowest/highest number inputs and the labels checkbox as a pool edit (#38). The edit
- * must describe a valid {@link PoolConfig} the engine accepts: whole numbers from 1, the highest
- * above the lowest, at most `MAX_POOL_SIZE` numbers, and — with the labels on — a size that
- * splits into equal columns.
+ * must describe a valid {@link PoolConfig} the engine accepts: whole numbers from 1, endpoints at
+ * most `MAX_POOL_ENDPOINT` so the board stays legible, the highest above the lowest, at most
+ * `MAX_POOL_SIZE` numbers, and — with the labels on — a size that splits into equal columns.
  */
 export function parsePoolEdit(
   minText: string,
@@ -146,6 +151,11 @@ export function parsePoolEdit(
   const max = parseWholeNumber(maxText);
   if (min === null || max === null || max <= min) {
     return { ok: false, reason: 'invalid' };
+  }
+  // The endpoint cap comes before the size: an endpoint beyond the board paging's legibility
+  // limit is the fault to name, even when the size would fault first (#38 review).
+  if (min > MAX_POOL_ENDPOINT || max > MAX_POOL_ENDPOINT) {
+    return { ok: false, reason: 'endpointTooLarge' };
   }
   const size = max - min + 1;
   if (size > MAX_POOL_SIZE) {

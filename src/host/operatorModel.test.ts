@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createGameState, MAX_POOL_SIZE, recordDraw, setReachReserved } from '../core';
+import {
+  createGameState,
+  MAX_POOL_ENDPOINT,
+  MAX_POOL_SIZE,
+  recordDraw,
+  setReachReserved,
+} from '../core';
 import { en } from '../i18n/messages/en';
 import { ja } from '../i18n/messages/ja';
 import {
@@ -187,6 +193,39 @@ describe('parsePoolEdit (#38)', () => {
     expect(parsePoolEdit('1', String(MAX_POOL_SIZE + 1), false)).toEqual({
       ok: false,
       reason: 'tooLarge',
+    });
+  });
+
+  it('rejects endpoints above the largest supported number', () => {
+    // Nine digits is the board paging's legibility limit, whatever the pool size (#38 review).
+    expect(parsePoolEdit('1', String(MAX_POOL_ENDPOINT + 1), false)).toEqual({
+      ok: false,
+      reason: 'endpointTooLarge',
+    });
+    // The endpoint faults even for a small pool far above the cap, and before the labels.
+    expect(parsePoolEdit('1000000000000000', '1000000000000074', false)).toEqual({
+      ok: false,
+      reason: 'endpointTooLarge',
+    });
+    expect(parsePoolEdit('1', String(MAX_POOL_ENDPOINT + 1), true)).toEqual({
+      ok: false,
+      reason: 'endpointTooLarge',
+    });
+  });
+
+  it('accepts endpoints at the largest supported number', () => {
+    expect(parsePoolEdit(String(MAX_POOL_ENDPOINT - 9), String(MAX_POOL_ENDPOINT), false)).toEqual({
+      ok: true,
+      poolMin: MAX_POOL_ENDPOINT - 9,
+      poolMax: MAX_POOL_ENDPOINT,
+      columnLabels: false,
+    });
+    // With the labels on, the size at the cap must still split into equal columns.
+    expect(parsePoolEdit(String(MAX_POOL_ENDPOINT - 4), String(MAX_POOL_ENDPOINT), true)).toEqual({
+      ok: true,
+      poolMin: MAX_POOL_ENDPOINT - 4,
+      poolMax: MAX_POOL_ENDPOINT,
+      columnLabels: true,
     });
   });
 
