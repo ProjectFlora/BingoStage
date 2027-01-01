@@ -97,7 +97,11 @@ export function mountSingleView(
     if (controller.phase !== 'waiting') {
       return;
     }
-    boardPage.sync(gameState.pool, gameState.history.at(-1)?.number ?? null);
+    boardPage.sync(
+      gameState.pool,
+      gameState.history.at(-1)?.number ?? null,
+      gameState.settings.boardTextSize,
+    );
   };
   /** Renders the effective page into the renderer, when the pool is paged. */
   const renderBoardPage = () => {
@@ -372,11 +376,13 @@ export function mountSingleView(
     recapNextButton.disabled = !recapPaused;
   };
 
-  /** Shows the page buttons only for a paged pool in the board display mode (#64). */
+  /** Shows the page buttons only for a paged pool in the board display mode (#64), at the
+   * current board text size (#118). */
   const updatePageButtons = () => {
+    const size = gameState.settings.boardTextSize;
     const paged =
       gameState.displayMode === 'board' &&
-      countBoardPages(gameState.pool, pageGridFor(gameState.pool)) > 1;
+      countBoardPages(gameState.pool, pageGridFor(gameState.pool, size), size) > 1;
     prevPageButton.hidden = !paged;
     nextPageButton.hidden = !paged;
   };

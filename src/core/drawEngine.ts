@@ -4,7 +4,7 @@
  * Effects only animate the number the engine returns (see AGENTS.md).
  */
 
-import { BINGO_MAX_NUMBER, BINGO_MIN_NUMBER } from './constants';
+import { BINGO_COLUMN_LABELS, BINGO_MAX_NUMBER, BINGO_MIN_NUMBER } from './constants';
 import { randomIntBelow, type RandomSource } from './random';
 
 /** The numbers that can be drawn, and how they are labeled. */
@@ -25,7 +25,7 @@ export interface PoolConfig {
 export const DEFAULT_POOL_CONFIG: PoolConfig = Object.freeze({
   min: BINGO_MIN_NUMBER,
   max: BINGO_MAX_NUMBER,
-  labels: Object.freeze(['B', 'I', 'N', 'G', 'O']),
+  labels: BINGO_COLUMN_LABELS,
 });
 
 /**

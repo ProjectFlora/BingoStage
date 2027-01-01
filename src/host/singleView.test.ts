@@ -375,6 +375,28 @@ describe('mountSingleView board page buttons (#64)', () => {
     expect(button(singlePage.root, en.boardNextPage).hidden).toBe(true);
   });
 
+  it('shows the buttons when the board text size pages the pool (#118)', () => {
+    // 1-150 fits one 10×15 page at the standard size, but not a 10×10 page.
+    const sizeBoard = (size: 'standard' | 'large'): GameState =>
+      setDisplayMode(
+        createGameState({
+          pool: { min: 1, max: 150 },
+          settings: { minSpinMs: 0, boardTextSize: size },
+        }),
+        'board',
+      );
+    const standard = setup(sizeBoard('standard'));
+    expect(button(standard.root, en.boardPrevPage).hidden).toBe(true);
+    expect(button(standard.root, en.boardNextPage).hidden).toBe(true);
+
+    const large = setup(sizeBoard('large'));
+    expect(button(large.root, en.boardPrevPage).hidden).toBe(false);
+    expect(button(large.root, en.boardNextPage).hidden).toBe(false);
+    // The large size pages 1-150 into two pages, and the indicator counts them.
+    button(large.root, en.boardNextPage).dispatch('click', {});
+    expect(indicator(large.root)?.textContent).toBe(en.boardPageIndicator(2, 2));
+  });
+
   it('steps the shown page with the buttons, clamped at both ends', () => {
     const { root } = setup(bigBoard);
     expect(indicator(root)?.textContent).toBe(en.boardPageIndicator(1, 14));
@@ -391,7 +413,7 @@ describe('mountSingleView board page buttons (#64)', () => {
   /** A page control pinned one page past the first, as the operator window hands one over. */
   const pinnedControl = (): BoardPageControl => {
     const control = createBoardPageControl();
-    control.sync(bigBoard.pool, null);
+    control.sync(bigBoard.pool, null, 'standard');
     control.step(1);
     return control;
   };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  changePool,
   createGameState,
   DEFAULT_SETTINGS,
   type DrawInput,
@@ -7,6 +8,7 @@ import {
   type GameState,
   parseGameState,
   parseGameSettings,
+  poolFromSettings,
   recordDraw,
   remainingCount,
   remainingNumbers,
@@ -15,6 +17,7 @@ import {
   undoLastDraw,
   updateSettings,
 } from './gameState';
+import { MAX_POOL_ENDPOINT } from './constants';
 
 function deepFreeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null) {
@@ -84,6 +87,26 @@ describe('createGameState', () => {
       max: 90,
       labels: null,
     });
+  });
+
+  it('derives the pool from the settings when none is given (#38)', () => {
+    expect(
+      createGameState({ settings: { poolMin: 100, poolMax: 199, columnLabels: false } }).pool,
+    ).toEqual({ min: 100, max: 199, labels: null });
+    expect(createGameState({ settings: { poolMin: 1, poolMax: 20 } }).pool).toEqual({
+      min: 1,
+      max: 20,
+      labels: ['B', 'I', 'N', 'G', 'O'],
+    });
+  });
+
+  it('lets an explicit pool win over the settings (#38)', () => {
+    expect(
+      createGameState({
+        settings: { poolMin: 100, poolMax: 199 },
+        pool: { min: 10, max: 14, labels: ['A'] },
+      }).pool,
+    ).toEqual({ min: 10, max: 14, labels: ['A'] });
   });
 
   it('copies the pool labels, so later changes to the input do not leak in', () => {
@@ -371,6 +394,14 @@ describe('updateSettings', () => {
     ['volume', 1.1],
     ['volume', Number.NaN],
     ['muted', 'yes'],
+    ['poolMin', 76],
+    ['poolMin', 75],
+    ['poolMin', 0],
+    ['poolMin', 1.5],
+    ['poolMax', 1.5],
+    ['columnLabels', 'yes'],
+    ['boardTextSize', 'huge'],
+    ['boardTextSize', 2],
   ])('rejects %s = %j', (key, value) => {
     expect(() => updateSettings(createGameState(), { [key]: value } as never)).toThrow(RangeError);
   });
@@ -391,6 +422,119 @@ describe('updateSettings', () => {
     expect(
       updateSettings(next, { milestoneInterval: null, volume: 1 }).settings.milestoneInterval,
     ).toBeNull();
+  });
+});
+
+describe('pool settings (#38)', () => {
+  it('poolFromSettings builds the configured pool', () => {
+    expect(poolFromSettings(DEFAULT_SETTINGS)).toEqual({
+      min: 1,
+      max: 75,
+      labels: ['B', 'I', 'N', 'G', 'O'],
+    });
+    expect(poolFromSettings({ poolMin: 10, poolMax: 59, columnLabels: false })).toEqual({
+      min: 10,
+      max: 59,
+      labels: null,
+    });
+  });
+
+  it('parseGameSettings fills the pool defaults for settings saved before them', () => {
+    const legacy: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    delete legacy.poolMin;
+    delete legacy.poolMax;
+    delete legacy.columnLabels;
+    expect(parseGameSettings(legacy)).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('rejects a pool above the engine limit, labels aside', () => {
+    // 10,001 numbers exceed MAX_POOL_SIZE; the labels are off so the size is the only fault.
+    expect(() =>
+      parseGameSettings({ ...DEFAULT_SETTINGS, poolMin: 1, poolMax: 10_001, columnLabels: false }),
+    ).toThrow(RangeError);
+  });
+
+  it('rejects a labeled pool that does not split into equal columns', () => {
+    expect(() => parseGameSettings({ ...DEFAULT_SETTINGS, poolMax: 77 })).toThrow(RangeError);
+    expect(() =>
+      parseGameSettings({ ...DEFAULT_SETTINGS, poolMin: 1, poolMax: 77, columnLabels: true }),
+    ).toThrow(RangeError);
+    // The same size without labels is valid.
+    expect(
+      parseGameSettings({ ...DEFAULT_SETTINGS, poolMax: 77, columnLabels: false }).poolMax,
+    ).toBe(77);
+  });
+
+  it('rejects stored endpoints the operator inputs reject', () => {
+    // Below 1, and equal endpoints (#38 review): the settings apply the same endpoint rules as
+    // the inputs, while the explicit PoolConfig API keeps its wider domain.
+    expect(() =>
+      parseGameSettings({ ...DEFAULT_SETTINGS, poolMin: 0, poolMax: 5, columnLabels: false }),
+    ).toThrow(RangeError);
+    expect(() =>
+      parseGameSettings({ ...DEFAULT_SETTINGS, poolMin: 5, poolMax: 5, columnLabels: false }),
+    ).toThrow(RangeError);
+  });
+
+  it('rejects stored endpoints beyond the largest supported number', () => {
+    // Nine digits is the board paging's limit; both endpoints stay within it (#38 review).
+    expect(() =>
+      parseGameSettings({
+        ...DEFAULT_SETTINGS,
+        poolMin: 999_999_995,
+        poolMax: 1_000_000_000,
+        columnLabels: false,
+      }),
+    ).toThrow(RangeError);
+    // A small pool far above the cap fails on the endpoint, not on the size.
+    expect(() =>
+      parseGameSettings({
+        ...DEFAULT_SETTINGS,
+        poolMin: 1_000_000_000_000_000,
+        poolMax: 1_000_000_000_000_074,
+        columnLabels: false,
+      }),
+    ).toThrow(RangeError);
+    // The cap itself is within the rules.
+    expect(
+      parseGameSettings({
+        ...DEFAULT_SETTINGS,
+        poolMin: 999_999_990,
+        poolMax: MAX_POOL_ENDPOINT,
+        columnLabels: false,
+      }).poolMax,
+    ).toBe(MAX_POOL_ENDPOINT);
+  });
+});
+
+describe('changePool', () => {
+  it('replaces the pool of a game that has drawn nothing', () => {
+    const state = pure(createGameState(), (s) => changePool(s, { min: 100, max: 199 }));
+    expect(state.pool).toEqual({ min: 100, max: 199, labels: null });
+    expect(state.history).toEqual([]);
+  });
+
+  it('keeps the settings and the rest of the state', () => {
+    const reserved = setReachReserved(createGameState({ settings: { volume: 0.5 } }), true);
+    const next = changePool(reserved, { min: 1, max: 20 });
+    expect(next.settings).toBe(reserved.settings);
+    expect(next.reachReserved).toBe(true);
+    expect(next.displayMode).toBe(reserved.displayMode);
+  });
+
+  it('rejects a game with draws', () => {
+    const drawn = recordDraw(createGameState(), draw(7, 'B'));
+    expect(() => changePool(drawn, { min: 1, max: 90 })).toThrow(RangeError);
+  });
+
+  it('rejects an invalid pool', () => {
+    expect(() => changePool(createGameState(), { min: 10, max: 1 })).toThrow(RangeError);
+    expect(() => changePool(createGameState(), { min: 1, max: 10, labels: [] })).toThrow(
+      RangeError,
+    );
+    expect(() =>
+      changePool(createGameState(), { min: 1, max: 2, labels: ['A', 'B', 'C'] }),
+    ).toThrow(RangeError);
   });
 });
 
@@ -433,10 +577,22 @@ describe('parseGameSettings', () => {
     ['volume', -0.1],
     ['volume', 1.1],
     ['muted', 'yes'],
+    ['poolMin', 76],
+    ['poolMax', 1.5],
+    ['columnLabels', 'yes'],
+    ['boardTextSize', 'huge'],
+    ['boardTextSize', 2],
   ])('rejects %s = %j', (key, value) => {
     expect(() => parseGameSettings({ ...DEFAULT_SETTINGS, [key]: value } as never)).toThrow(
       RangeError,
     );
+  });
+
+  it('defaults a saved record without boardTextSize to the standard size (#118)', () => {
+    const legacy: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    delete legacy.boardTextSize;
+    expect(parseGameSettings(legacy)).toEqual(DEFAULT_SETTINGS);
+    expect(parseGameSettings({ ...legacy, boardTextSize: 'large' }).boardTextSize).toBe('large');
   });
 });
 
