@@ -1021,6 +1021,62 @@ describe('createProjectionRenderer', () => {
       expect(recap?.step).toEqual({ delta: -1, seq: 1 });
     });
 
+    it('keeps every step made while the held recap waits and applies them in order', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      t.renderer.render(recapCmd({ action: 'pause' }));
+      // The operator steps forward twice while the effect is still landing: both steps are kept,
+      // not only the last one (#117 review).
+      t.renderer.render(recapCmd({ action: 'step', delta: 1 }));
+      t.renderer.render(recapCmd({ action: 'step', delta: 1 }));
+      expect(t.last().recap).toBeNull();
+
+      fake.land();
+      await flush();
+      expect(t.last().recap?.playing).toBe(false);
+      // Each step reaches the view as its own screen with its own sequence number, in the order
+      // they arrived, so the view moves the centered number once per step with its own clamping
+      // (#117 review). The final screen repeats the last step, which the view applies only once.
+      expect(
+        t.screens.filter((screen) => screen.recap !== null).map((screen) => screen.recap?.step),
+      ).toEqual([
+        { delta: 1, seq: 1 },
+        { delta: 1, seq: 2 },
+        { delta: 1, seq: 2 },
+      ]);
+      expect(t.last().recap?.step).toEqual({ delta: 1, seq: 2 });
+    });
+
+    it('keeps the steps of a held recap in their arrival order, whatever their deltas', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      t.renderer.render(recapCmd({ action: 'pause' }));
+      // Forward, back, forward while the recap waits: none is collapsed into the last delta
+      // (#117 review).
+      t.renderer.render(recapCmd({ action: 'step', delta: 1 }));
+      t.renderer.render(recapCmd({ action: 'step', delta: -1 }));
+      t.renderer.render(recapCmd({ action: 'step', delta: 1 }));
+
+      fake.land();
+      await flush();
+      expect(
+        t.screens.filter((screen) => screen.recap !== null).map((screen) => screen.recap?.step),
+      ).toEqual([
+        { delta: 1, seq: 1 },
+        { delta: -1, seq: 2 },
+        { delta: 1, seq: 3 },
+        { delta: 1, seq: 3 },
+      ]);
+    });
+
     it('keeps a held recap across an undo that leaves draws, and starts it', async () => {
       const fake = createFakeStage();
       const t = setup(en, fake.stage);

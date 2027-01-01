@@ -186,12 +186,14 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
   // A recap start that arrived while the stage still held an effect (#117 review): the operator
   // window ends a round by itself when the settle is late (#105), so it can offer the recap while
   // this window still holds the timed-out effect. The request waits for the effect to clear, and
-  // keeps the playback changes (pause, resume, speed, step) that arrive while it waits (#117 review).
+  // keeps the playback changes (pause, resume, speed) that arrive while it waits (#117 review), and
+  // a queue of the steps that arrive while it is paused (#117 review): every step is kept, not
+  // only the last, and they apply in order as the recap starts.
   let pendingRecap: {
     order: RecapOrder;
     playing: boolean;
     speed: number;
-    step: { readonly delta: number; readonly seq: number } | null;
+    steps: { readonly delta: number; readonly seq: number }[];
   } | null = null;
   // The latest step command and a counter that tells the view each one apart (#117).
   let recapStep: { readonly delta: number; readonly seq: number } | null = null;
@@ -213,19 +215,25 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
    * Starts the held recap request once the stage no longer holds an effect (#117 review): the
    * operator window ended its round by itself while this window's effect was still landing, and
    * the operator asked for the recap in that window. Playback changes that arrived while the
-   * request waited (pause, resume, speed, step) apply to it as it starts (#117 review).
+   * request waited (pause, resume, speed) apply to it as it starts, and every step that arrived
+   * while it was paused applies in order, one screen at a time, so the view moves the centered
+   * number for each one with its own clamping (#117 review).
    */
   const applyPendingRecap = () => {
     if (pendingRecap === null) {
       return;
     }
-    const { order, playing, speed, step } = pendingRecap;
+    const { order, playing, speed, steps } = pendingRecap;
     pendingRecap = null;
     if (active === null && (state?.history.length ?? 0) > 0) {
       recap = { order, playing, speed };
-      recapStep = step;
+      recapStep = null;
       // Restart from the first number, even when the list is the same as before.
       recapItemsKey = null;
+      for (const step of steps) {
+        recapStep = step;
+        update();
+      }
     }
   };
 
@@ -455,7 +463,7 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
               } else {
                 // The stage still holds an effect whose settle is late (#105): keep the request
                 // and start the recap once the effect clears.
-                pendingRecap = { order, playing: true, speed, step: null };
+                pendingRecap = { order, playing: true, speed, steps: [] };
               }
             }
           } else if (action === 'stop') {
@@ -472,7 +480,8 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
             }
           } else if (pendingRecap !== null) {
             // Playback changes that arrive while the start waits for the stage to clear are kept
-            // on the request and apply when it starts (#117 review).
+            // on the request and apply when it starts (#117 review). Every step while it is paused
+            // joins the queue and keeps its own sequence number, so none is lost (#117 review).
             if (action === 'pause') {
               pendingRecap.playing = false;
             } else if (action === 'resume') {
@@ -480,7 +489,7 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
             } else if (action === 'speed') {
               pendingRecap.speed = message.payload.speed ?? pendingRecap.speed;
             } else if (action === 'step' && !pendingRecap.playing) {
-              pendingRecap.step = { delta: message.payload.delta ?? 0, seq: ++recapStepSeq };
+              pendingRecap.steps.push({ delta: message.payload.delta ?? 0, seq: ++recapStepSeq });
             }
           }
           break;
