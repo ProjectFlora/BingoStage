@@ -262,6 +262,16 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
     }
   };
 
+  // While the window is hidden or minimized `requestAnimationFrame` is suspended, so the first
+  // frame after it returns would carry the whole hidden interval away at once, skipping numbers.
+  // Resetting the clock on the visibility change holds the position while the window is away,
+  // whether the recap was playing when it left or not (#117 review). The reset in `show` covers
+  // the same ground for the pause-to-resume transition.
+  const onVisibilityChange = () => {
+    recapLastTime = null;
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
   /** Builds the recap list and restarts it at the first number. */
   const buildRecapList = (items: readonly RecapItem[]) => {
     recapListItems = items.map((item) => {
@@ -417,6 +427,7 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
     },
     dispose() {
       observer.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       stopRecapLoop();
     },
   };

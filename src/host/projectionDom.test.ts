@@ -86,9 +86,22 @@ class FakeNode {
 }
 
 function setupDom() {
+  const documentListeners = new Map<string, Array<() => void>>();
   vi.stubGlobal('document', {
     createElement: (tag: string) => new FakeNode(tag),
     createTextNode: (text: string) => Object.assign(new FakeNode('#text'), { textContent: text }),
+    addEventListener: (type: string, listener: () => void) => {
+      const listeners = documentListeners.get(type) ?? [];
+      listeners.push(listener);
+      documentListeners.set(type, listeners);
+    },
+    removeEventListener: (type: string, listener: () => void) => {
+      const listeners = documentListeners.get(type) ?? [];
+      documentListeners.set(
+        type,
+        listeners.filter((registered) => registered !== listener),
+      );
+    },
   });
   vi.stubGlobal(
     'ResizeObserver',
@@ -100,7 +113,18 @@ function setupDom() {
   const root = new FakeNode('div');
   const dom = createProjectionDom(root as unknown as HTMLElement, en);
   const liveRegions = [...root.walk()].filter((node) => node.attributes.has('aria-live'));
-  return { root, dom, liveRegions };
+  return {
+    root,
+    dom,
+    liveRegions,
+    /** Fires the document's listeners for `type`, as the browser would. */
+    dispatch: (type: string) => {
+      for (const listener of documentListeners.get(type) ?? []) {
+        listener();
+      }
+    },
+    listenerCount: (type: string) => (documentListeners.get(type) ?? []).length,
+  };
 }
 
 function screen(overrides: Partial<ProjectionScreen> = {}): ProjectionScreen {
@@ -360,6 +384,38 @@ describe('createProjectionDom', () => {
       // The scroll then continues from the held position: 2 s at speed 1 = one row.
       frames.tick(2000);
       expect(activeIndex()).toBe(1);
+    });
+
+    it('holds the position when the window returns while the recap is playing', () => {
+      const frames = stubFrames();
+      const { root, dom, dispatch } = setupDom();
+      const { activeIndex } = recapEls(root);
+      const ten = Array.from({ length: 10 }, (_, index) => recapItem(index + 1));
+      dom.show(screen({ recap: { items: ten, playing: true, speed: 1, step: null } }));
+      frames.tick(16); // The first frame sets the clock.
+      frames.tick(2000); // 2 s at speed 1 = one row.
+      expect(activeIndex()).toBe(1);
+
+      // The window is hidden or minimized while the recap keeps playing: `requestAnimationFrame`
+      // is suspended, so no frames fire and the clock holds its last value.
+      dispatch('visibilitychange');
+
+      // The first frame after the window returns would carry the whole hidden interval at once
+      // (5 rows at speed 1 in 10 s), skipping numbers. The clock reset holds the position.
+      frames.tick(10_000);
+      expect(activeIndex()).toBe(1);
+
+      // The scroll then continues from the held position: 2 s at speed 1 = one row.
+      frames.tick(2000);
+      expect(activeIndex()).toBe(2);
+    });
+
+    it('removes the visibility listener on dispose', () => {
+      stubFrames();
+      const { dom, listenerCount } = setupDom();
+      expect(listenerCount('visibilitychange')).toBe(1);
+      dom.dispose();
+      expect(listenerCount('visibilitychange')).toBe(0);
     });
 
     it('scales the scroll by the speed multiplier', () => {
