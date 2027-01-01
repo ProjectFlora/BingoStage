@@ -407,6 +407,12 @@ export function mountOperatorView(
     })),
   );
   const milestoneEffectSelect = select([]);
+  const reachModeSelect = select(
+    (['effect', 'highlight'] as const).map((mode) => ({
+      value: mode,
+      text: messages.reachMode[mode],
+    })),
+  );
   const reachEffectSelect = select([]);
   const volumeInput = element('input');
   volumeInput.type = 'range';
@@ -435,6 +441,7 @@ export function mountOperatorView(
     labeled(messages.settingsMilestone, milestoneCheckbox, 'operator-field operator-check'),
     labeled(messages.settingsMilestoneInterval, milestoneIntervalSelect),
     labeled(messages.settingsMilestoneEffect, milestoneEffectSelect),
+    labeled(messages.settingsReachMode, reachModeSelect),
     labeled(messages.settingsReachEffect, reachEffectSelect),
     labeled(messages.settingsVolume, volumeInput),
     labeled(messages.settingsMute, muteCheckbox, 'operator-field operator-check'),
@@ -605,7 +612,10 @@ export function mountOperatorView(
     milestoneIntervalSelect.disabled = s.milestoneInterval === null;
     fillEffectSelect(milestoneEffectSelect, choices, s.milestoneEffect);
     milestoneEffectSelect.disabled = s.milestoneInterval === null;
+    reachModeSelect.value = s.reachMode;
     fillEffectSelect(reachEffectSelect, choices, s.reachEffect);
+    // The reach effect only plays in effect mode (#120).
+    reachEffectSelect.disabled = s.reachMode !== 'effect';
     volumeInput.value = String(s.volume);
     muteCheckbox.checked = s.muted;
     if (document.activeElement !== minSpinInput) {
@@ -648,6 +658,11 @@ export function mountOperatorView(
     nextEffect.textContent = nextEffectText(messages, gameState);
     nextEffect.hidden = !controller.canDraw;
 
+    // The note names what is reserved: highlight mode reserves a highlight, not an effect (#120).
+    reachNote.textContent =
+      gameState.settings.reachMode === 'highlight'
+        ? messages.reachReservedHighlight
+        : messages.reachReserved;
     refreshReachRow();
 
     displayButton.textContent =
@@ -754,6 +769,9 @@ export function mountOperatorView(
   });
   milestoneEffectSelect.addEventListener('change', () => {
     changeSettings({ milestoneEffect: milestoneEffectSelect.value });
+  });
+  reachModeSelect.addEventListener('change', () => {
+    changeSettings({ reachMode: reachModeSelect.value as GameSettings['reachMode'] });
   });
   reachEffectSelect.addEventListener('change', () => {
     changeSettings({ reachEffect: reachEffectSelect.value });

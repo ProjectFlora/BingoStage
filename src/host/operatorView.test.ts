@@ -155,6 +155,8 @@ class FakeElement {
   /** The preview frame's window: `null` stands for a frame that never loaded. */
   readonly contentWindow: null = null;
   type = '';
+  /** The current value of an input or select, as the view writes and reads it. */
+  value = '';
   disabled = false;
   /** The open state of a `<dialog>`, as the real element has it; other tags keep it `false`. */
   open = false;
@@ -564,5 +566,91 @@ describe('bindProjectionHidden', () => {
     projection.closed = true;
     tick();
     expect(notice.hidden).toBe(true);
+  });
+});
+
+describe('the reach mode setting (#120)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** The settings select that holds the reach mode options, found by its "Light highlight" option. */
+  const reachModeSelect = (root: FakeElement): FakeElement => {
+    const found = [...root.walk()].find(
+      (node) =>
+        node.tag === 'select' &&
+        node.children.some((option) => option.textContent === en.reachMode.highlight),
+    );
+    if (found === undefined) {
+      throw new Error('no reach mode select');
+    }
+    return found;
+  };
+
+  /**
+   * The reach effect select: the settings order puts it right after the reach mode select, so it
+   * is the next select in the walk below the reach mode one.
+   */
+  const reachEffectSelect = (root: FakeElement): FakeElement => {
+    const nodes = [...root.walk()];
+    const mode = nodes.indexOf(reachModeSelect(root));
+    const found = nodes.slice(mode + 1).find((node) => node.tag === 'select');
+    if (found === undefined) {
+      throw new Error('no reach effect select after the reach mode one');
+    }
+    return found;
+  };
+
+  const reachNote = (root: FakeElement): FakeElement => {
+    const found = [...root.walk()].find((node) => node.className === 'operator-reach-note');
+    if (found === undefined) {
+      throw new Error('no reach note');
+    }
+    return found;
+  };
+
+  const fire = (el: FakeElement, type: string): void => {
+    for (const listener of el.listeners.get(type) ?? []) {
+      (listener as () => void)();
+    }
+  };
+
+  it('offers both reach modes and starts from the reach effect', () => {
+    const root = mountOperator();
+    const mode = reachModeSelect(root);
+    expect(mode.children.map((option) => option.textContent)).toEqual([
+      en.reachMode.effect,
+      en.reachMode.highlight,
+    ]);
+    expect(mode.value).toBe('effect');
+    expect(reachEffectSelect(root).disabled).toBe(false);
+  });
+
+  it('switches to the light highlight and disables the reach effect select', () => {
+    const root = mountOperator();
+    const mode = reachModeSelect(root);
+    mode.value = 'highlight';
+    fire(mode, 'change');
+    expect(reachModeSelect(root).value).toBe('highlight');
+    expect(reachEffectSelect(root).disabled).toBe(true);
+  });
+
+  it('names what is reserved after the reach mode', () => {
+    const root = mountOperator();
+    const note = reachNote(root);
+    const reserve = [...root.walk()].find(
+      (node) => node.tag === 'button' && node.textContent === en.reachReserve,
+    );
+    if (reserve === undefined) {
+      throw new Error('no reserve button');
+    }
+    fire(reserve, 'click');
+    expect(note.textContent).toBe(en.reachReserved);
+
+    // The reservation survives the mode switch, and the note names the highlight then.
+    const mode = reachModeSelect(root);
+    mode.value = 'highlight';
+    fire(mode, 'change');
+    expect(note.textContent).toBe(en.reachReservedHighlight);
   });
 });

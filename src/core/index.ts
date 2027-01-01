@@ -41,6 +41,7 @@ export {
   type MilestoneInterval,
   parseGameSettings,
   parseGameState,
+  type ReachMode,
   recordDraw,
   remainingCount,
   remainingNumbers,
