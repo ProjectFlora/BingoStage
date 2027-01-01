@@ -719,7 +719,7 @@ describe('pool settings in the operator window (#38)', () => {
     });
   });
 
-  it('shows a rejection message, reverts the inputs, and saves nothing', () => {
+  it('shows a rejection message, keeps the draft, and saves nothing', () => {
     const storage = memoryStorage();
     const root = mountOperator({}, storageServices(storage));
     const [min, max] = poolInputs(root);
@@ -728,9 +728,12 @@ describe('pool settings in the operator window (#38)', () => {
     const error = byClass(root, 'operator-pool-error');
     expect(error?.hidden).toBe(false);
     expect(error?.textContent).toBe(en.settingsPoolInvalid);
-    // The inputs go back to the settings in effect.
-    expect(min.value).toBe('1');
+    // The draft stays on the inputs, with the range in effect beside it (#38 review).
+    expect(min.value).toBe('0');
     expect(max.value).toBe('75');
+    const effective = byClass(root, 'operator-pool-effective');
+    expect(effective?.hidden).toBe(false);
+    expect(effective?.textContent).toBe(en.settingsPoolEffective('1–75'));
     expect(createSettingsStore({ storage }).load()).toEqual({ status: 'empty' });
     expect(createGameStore({ storage, now: () => 0 }).load()).toEqual({ status: 'empty' });
   });
@@ -742,8 +745,122 @@ describe('pool settings in the operator window (#38)', () => {
     max.value = '77';
     fire(max, 'change');
     expect(byClass(root, 'operator-pool-error')?.textContent).toBe(en.settingsPoolLabels);
-    expect(max.value).toBe('75');
+    // The draft stays on the input until the edit applies (#38 review).
+    expect(max.value).toBe('77');
     expect(createGameStore({ storage, now: () => 0 }).load()).toEqual({ status: 'empty' });
+  });
+
+  it('applies a sequential range edit with labels, lowest number first', () => {
+    const storage = memoryStorage();
+    // The default settings: 1–75 with the column labels on.
+    const root = mountOperator({}, storageServices(storage));
+    const [min, max] = poolInputs(root);
+    min.value = '10';
+    fire(min, 'change');
+    // 10–75 holds 66 numbers, which do not split into five columns: the edit is rejected...
+    expect(byClass(root, 'operator-pool-error')?.textContent).toBe(en.settingsPoolLabels);
+    // ...but the draft stays, with the range in effect beside it.
+    expect(min.value).toBe('10');
+    expect(max.value).toBe('75');
+    expect(byClass(root, 'operator-pool-effective')?.textContent).toBe(
+      en.settingsPoolEffective('1–75'),
+    );
+    expect(createSettingsStore({ storage }).load()).toEqual({ status: 'empty' });
+    max.value = '109';
+    fire(max, 'change');
+    // 10–109 is 100 numbers: five equal columns of 20, so the draft applies at once.
+    expect(createSettingsStore({ storage }).load()).toMatchObject({
+      status: 'loaded',
+      settings: { poolMin: 10, poolMax: 109, columnLabels: true },
+    });
+    expect(createGameStore({ storage, now: () => 0 }).load()).toMatchObject({
+      status: 'loaded',
+      state: { pool: { min: 10, max: 109, labels: ['B', 'I', 'N', 'G', 'O'] } },
+    });
+    expect(byClass(root, 'operator-pool-error')?.hidden).toBe(true);
+    expect(byClass(root, 'operator-pool-effective')?.hidden).toBe(true);
+    expect(min.value).toBe('10');
+    expect(max.value).toBe('109');
+  });
+
+  it('applies a sequential range edit with labels, highest number first', () => {
+    const storage = memoryStorage();
+    const root = mountOperator({}, storageServices(storage));
+    const [min, max] = poolInputs(root);
+    max.value = '109';
+    fire(max, 'change');
+    // 1–109 holds 109 numbers, which do not split into five columns: rejected, draft kept.
+    expect(byClass(root, 'operator-pool-error')?.textContent).toBe(en.settingsPoolLabels);
+    expect(min.value).toBe('1');
+    expect(max.value).toBe('109');
+    min.value = '10';
+    fire(min, 'change');
+    expect(createSettingsStore({ storage }).load()).toMatchObject({
+      status: 'loaded',
+      settings: { poolMin: 10, poolMax: 109, columnLabels: true },
+    });
+    expect(byClass(root, 'operator-pool-error')?.hidden).toBe(true);
+    expect(byClass(root, 'operator-pool-effective')?.hidden).toBe(true);
+    expect(min.value).toBe('10');
+    expect(max.value).toBe('109');
+  });
+
+  it('applies a sequential range edit without labels, lowest number first', () => {
+    const storage = memoryStorage();
+    const root = mountOperator({}, storageServices(storage));
+    const labels = labelsCheckbox(root);
+    labels.checked = false;
+    fire(labels, 'change');
+    const [min, max] = poolInputs(root);
+    min.value = '101';
+    fire(min, 'change');
+    // 101–75 is not a range yet: rejected, and the draft stays.
+    expect(byClass(root, 'operator-pool-error')?.textContent).toBe(en.settingsPoolInvalid);
+    expect(min.value).toBe('101');
+    expect(max.value).toBe('75');
+    max.value = '200';
+    fire(max, 'change');
+    expect(createSettingsStore({ storage }).load()).toMatchObject({
+      status: 'loaded',
+      settings: { poolMin: 101, poolMax: 200, columnLabels: false },
+    });
+    expect(createGameStore({ storage, now: () => 0 }).load()).toMatchObject({
+      status: 'loaded',
+      state: { pool: { min: 101, max: 200, labels: null } },
+    });
+    expect(byClass(root, 'operator-pool-error')?.hidden).toBe(true);
+    expect(min.value).toBe('101');
+    expect(max.value).toBe('200');
+  });
+
+  it('applies a sequential range edit without labels, highest number first', () => {
+    const storage = memoryStorage();
+    const root = mountOperator({}, storageServices(storage));
+    const labels = labelsCheckbox(root);
+    labels.checked = false;
+    fire(labels, 'change');
+    const [min, max] = poolInputs(root);
+    max.value = '200';
+    fire(max, 'change');
+    // 1–200 is a valid range on its own, so it applies at once; the edit continues.
+    expect(createSettingsStore({ storage }).load()).toMatchObject({
+      status: 'loaded',
+      settings: { poolMin: 1, poolMax: 200, columnLabels: false },
+    });
+    min.value = '101';
+    fire(min, 'change');
+    expect(createSettingsStore({ storage }).load()).toMatchObject({
+      status: 'loaded',
+      settings: { poolMin: 101, poolMax: 200, columnLabels: false },
+    });
+    expect(createGameStore({ storage, now: () => 0 }).load()).toMatchObject({
+      status: 'loaded',
+      state: { pool: { min: 101, max: 200, labels: null } },
+    });
+    expect(byClass(root, 'operator-pool-error')?.hidden).toBe(true);
+    expect(byClass(root, 'operator-pool-effective')?.hidden).toBe(true);
+    expect(min.value).toBe('101');
+    expect(max.value).toBe('200');
   });
 
   it('locks the pool controls once a number has been drawn', () => {

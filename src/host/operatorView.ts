@@ -27,6 +27,7 @@ import {
   type EffectId,
   type GameSettings,
   type GameState,
+  MAX_POOL_ENDPOINT,
   MAX_POOL_SIZE,
   MILESTONE_INTERVALS,
   type MilestoneInterval,
@@ -407,6 +408,9 @@ export function mountOperatorView(
   const poolError = element('p', 'notice operator-pool-error');
   poolError.setAttribute('role', 'alert');
   poolError.hidden = true;
+  // The range still in effect while a rejected pool edit waits for its second endpoint (#38).
+  const poolEffective = element('p', 'notice operator-pool-effective');
+  poolEffective.hidden = true;
   const effectModeSelect = select(
     (['fixed', 'random'] as const).map((mode) => ({
       value: mode,
@@ -455,6 +459,7 @@ export function mountOperatorView(
     labeled(messages.settingsColumnLabels, columnLabelsCheckbox, 'operator-field operator-check'),
     poolLockedNote,
     poolError,
+    poolEffective,
     labeled(messages.settingsEffectMode, effectModeSelect),
     labeled(messages.settingsFixedEffect, fixedEffectSelect),
     effectDescription,
@@ -575,6 +580,13 @@ export function mountOperatorView(
     }
   };
 
+  /**
+   * Whether the pool controls hold a draft edit that has not been applied yet (#38): a rejected
+   * edit keeps its draft values and applies automatically once both endpoints are valid, so the
+   * refresh leaves the inputs and the notices alone until then.
+   */
+  let poolDraftPending = false;
+
   /** Applies a pool edit from the settings inputs, or shows why it was rejected (#38). */
   const applyPoolEdit = () => {
     if (!poolEditable()) {
@@ -586,18 +598,26 @@ export function mountOperatorView(
       columnLabelsCheckbox.checked,
     );
     if (!result.ok) {
+      // The draft stays on the inputs: a half-entered range applies automatically once both
+      // endpoints are valid, and the notice names the reason and the range in effect (#38).
+      poolDraftPending = true;
       poolError.textContent =
         result.reason === 'tooLarge'
           ? messages.settingsPoolTooLarge(MAX_POOL_SIZE)
           : result.reason === 'labels'
             ? messages.settingsPoolLabels
-            : messages.settingsPoolInvalid;
+            : result.reason === 'endpointTooLarge'
+              ? messages.settingsPoolEndpointTooLarge(MAX_POOL_ENDPOINT)
+              : messages.settingsPoolInvalid;
       poolError.hidden = false;
-      // The inputs go back to the settings in effect.
-      refreshSettings();
+      const s = gameState.settings;
+      poolEffective.textContent = messages.settingsPoolEffective(`${s.poolMin}–${s.poolMax}`);
+      poolEffective.hidden = false;
       return;
     }
+    poolDraftPending = false;
     poolError.hidden = true;
+    poolEffective.hidden = true;
     changeSettings({
       poolMin: result.poolMin,
       poolMax: result.poolMax,
@@ -679,22 +699,27 @@ export function mountOperatorView(
     }
 
     // The pool settings (#38): the range and the labels checkbox, locked once a number has been
-    // drawn or a round runs, because the pool is fixed for this game then.
-    if (document.activeElement !== poolMinInput) {
-      poolMinInput.value = String(s.poolMin);
-    }
-    if (document.activeElement !== poolMaxInput) {
-      poolMaxInput.value = String(s.poolMax);
-    }
-    columnLabelsCheckbox.checked = s.columnLabels;
+    // drawn or a round runs, because the pool is fixed for this game then. While a rejected edit
+    // waits for its second endpoint, the draft stays on the inputs and the notices stay visible
+    // (#38): the edit applies automatically once both endpoints are valid.
     const editable = poolEditable();
+    const keepDraft = poolDraftPending && editable;
+    if (!keepDraft) {
+      poolDraftPending = false;
+      poolError.hidden = true;
+      poolEffective.hidden = true;
+      if (document.activeElement !== poolMinInput) {
+        poolMinInput.value = String(s.poolMin);
+      }
+      if (document.activeElement !== poolMaxInput) {
+        poolMaxInput.value = String(s.poolMax);
+      }
+      columnLabelsCheckbox.checked = s.columnLabels;
+    }
     poolMinInput.disabled = !editable;
     poolMaxInput.disabled = !editable;
     columnLabelsCheckbox.disabled = !editable;
     poolLockedNote.hidden = editable;
-    if (!editable) {
-      poolError.hidden = true;
-    }
   };
 
   const refreshHistory = () => {
@@ -857,13 +882,16 @@ export function mountOperatorView(
     changeSettings({ minSpinMs: ms });
   });
   // The pool settings apply as one edit (#38): any of the three controls revalidates the whole
-  // range, so a half-entered range never reaches the settings.
+  // range, and it applies automatically once both endpoints are valid. A rejection keeps the
+  // draft values and shows the reason with the range in effect (#38).
   poolMinInput.addEventListener('change', applyPoolEdit);
   poolMaxInput.addEventListener('change', applyPoolEdit);
   columnLabelsCheckbox.addEventListener('change', applyPoolEdit);
 
   const resetSettings = () => {
     lastMilestoneInterval = DEFAULT_MILESTONE_INTERVAL;
+    // The reset replaces a pending pool draft with the defaults (#38).
+    poolDraftPending = false;
     changeSettings(DEFAULT_SETTINGS);
     // Closing the dialog can give the focus back to this input, which `refresh` then leaves alone.
     minSpinInput.value = String(minSpinSeconds(gameState.settings));
