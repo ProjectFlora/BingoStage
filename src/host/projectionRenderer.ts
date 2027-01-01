@@ -188,11 +188,15 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
       const drawnNumbers = draws.map((draw) => draw.number);
       const latestNumber = last?.number ?? null;
       if (displayMode === 'board') {
+        // The pages follow the board text size the operator window set (#118): the state carries
+        // the settings, so a size change re-pages the board on the next sync.
+        const size = state.settings.boardTextSize;
         const pages = buildBoardPages(
           state.pool,
           drawnNumbers,
           latestNumber,
-          pageGridFor(state.pool),
+          pageGridFor(state.pool, size),
+          size,
         );
         if (pages.pages.length > 1) {
           const index = Math.min(
