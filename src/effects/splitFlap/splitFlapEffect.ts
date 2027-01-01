@@ -11,9 +11,9 @@
  *   show, or labels of more than one character, or a single glyph wider than a tile (measured
  *   against the tile at the stop; the static width table catches full-width and CJK glyphs where
  *   there is no layout — see {@link labelFitsTile} — and a stop made with no layout is rechecked
- *   when the tile becomes measurable again, so a board-mode or hidden-window stop cannot end in a
- *   clipped tile), land on the plain display at once instead of a wrong, partial, or clipped
- *   result
+ *   when the tile becomes measurable again, finishing at once if the effect is re-shown before
+ *   the settle ends, so a board-mode or hidden-window stop cannot end in a clipped tile), land
+ *   on the plain display at once instead of a wrong, partial, or clipped result
  * - Suspense: one injected tick timer (like the Slot's) advances each tile's glyph, so the
  *   loop runs indefinitely and the effect always knows what every tile shows. The digit tiles
  *   cycle 0–9, each starting a few glyphs ahead of the one before it, and the label tile cycles
@@ -243,8 +243,9 @@ export interface SplitFlapEffectDeps {
    * returns a function that stops the watch. A stop in board mode (the projection hides the main
    * column) or in a hidden window has no layout to measure the label against; when the tile
    * becomes measurable again, the effect rechecks the settled label and routes it to the plain
-   * display if the glyph overflows the tile. The default wraps `ResizeObserver`, where the
-   * environment has one.
+   * display if the glyph overflows the tile — finishing the stop at once, like a result shown at
+   * once, when the recheck lands while the settle is still running. The default wraps
+   * `ResizeObserver`, where the environment has one.
    */
   readonly watchLabelTile?: (tile: HTMLElement, onResize: () => void) => () => void;
 }
@@ -473,30 +474,50 @@ export function createSplitFlapEffect(deps: SplitFlapEffectDeps = DEFAULT_DEPS):
         return glyphWidth <= tileRect.width;
       };
 
-      // The label the tiles currently show, once a result has landed on them. A stop with no
+      // The result the tiles currently show, once a result has landed on them. A stop with no
       // layout (board mode hides the main column, and so does a hidden window) decides with the
       // static width table, which cannot catch every glyph a font draws wide — `W` in many bold
       // faces. When the tile becomes measurable again, the watch below re-measures the settled
       // label against the tile and routes it to the plain display if the glyph overflows, so a
       // re-shown result is never clipped.
-      let settledLabel: string | null = null;
+      let settledResult: EffectResult | null = null;
       let stopWatchingLabelTile: (() => void) | null = null;
 
       const recheckSettledLabel = (): void => {
-        const label = settledLabel;
-        if (label === null) {
+        const result = settledResult;
+        if (result === null || result.label === null) {
           return;
         }
+        const label = result.label;
         if (labelGlyphFitsTile(label)) {
           return;
         }
         // The glyph does not fit after all: the plain display shows label and number together,
         // exactly as a stop with layout available would have decided at the stop.
-        settledLabel = null;
+        settledResult = null;
         stopWatchingLabelTile?.();
         stopWatchingLabelTile = null;
         frame.hidden = true;
         plain.hidden = false;
+        // The recheck can run while the stop is still settling — a board-mode stop, re-shown
+        // before the last tile lands. The result is fully shown now, so finish the stop at
+        // once, as a result shown at once does: cancel the landing timers, whose flips would
+        // animate the hidden frame and whose timed clacks the host drops only when the stop
+        // promise settles; announce the result instead of leaving the mirror empty until the
+        // settle timer; and settle, resolving the pending stop so the draw leaves its
+        // revealing phase. After the settle has run (`finish` is null) the stop is over:
+        // nothing is left to cancel, and the mirror already carries this result.
+        if (finish !== null) {
+          for (const timer of settleTimers) {
+            deps.clearTimeout(timer);
+          }
+          settleTimers.length = 0;
+          if (settleTimer !== null) {
+            deps.clearTimeout(settleTimer);
+          }
+          announce(result);
+          settle();
+        }
       };
 
       return {
@@ -550,9 +571,9 @@ export function createSplitFlapEffect(deps: SplitFlapEffectDeps = DEFAULT_DEPS):
           }
 
           const targets = targetGlyphs(result);
-          // The tiles now carry this label: remember it so the layout watch can re-measure the
-          // fit if the stop had no layout to measure against (see recheckSettledLabel).
-          settledLabel = result.label;
+          // The tiles now carry this result: remember it so the layout watch can re-measure the
+          // label's fit if the stop had no layout to measure against (see recheckSettledLabel).
+          settledResult = result;
           if (reducedMotion) {
             // No flips and no glow: the tiles show the result at once, still.
             tiles.forEach((tile, index) => {
@@ -610,7 +631,7 @@ export function createSplitFlapEffect(deps: SplitFlapEffectDeps = DEFAULT_DEPS):
           stopTicking();
           stopWatchingLabelTile?.();
           stopWatchingLabelTile = null;
-          settledLabel = null;
+          settledResult = null;
           for (const timer of settleTimers) {
             deps.clearTimeout(timer);
           }

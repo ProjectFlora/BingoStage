@@ -483,6 +483,52 @@ describe('splitFlapEffect', () => {
       expect(onResize).toBeNull();
     });
 
+    it('finishes the stop at once when a no-layout stop is re-shown before it settles', async () => {
+      // A board-mode stop re-shown while the tiles are still settling: the recheck moves the
+      // too-wide label to the plain display, and the stop finishes at once like a result shown
+      // at once does — the landing timers are canceled, so no clacks sound after the result is
+      // visible, the mirror announces the result instead of waiting for the settle timer, and
+      // the pending stop resolves so the draw leaves its revealing phase.
+      let onResize: (() => void) | null = null;
+      const triggerLabelResize = (): void => onResize?.();
+      const { timers, container, effect } = setup(false, 9999, {
+        watchLabelTile: (_tile, callback) => {
+          onResize = callback;
+          return () => {
+            onResize = null;
+          };
+        },
+      });
+      effect.start();
+      // The stop decides with the static table, which keeps `W` on the tiles, and is still
+      // settling partway through: the promise is pending and the landing timers run.
+      const state = stop(effect, { number: 4821, label: 'W', reason: 'normal' });
+      timers.advance(settleFlipTimesMs(5)[SPLITFLAP_SETTLE_FLIPS - 1] ?? 0);
+      expect(state.settled).toBe(false);
+      expect(timers.pending).toBeGreaterThan(0);
+      // Back to effect mode mid-settle: the bold face draws `W` wider than the tile.
+      const labelTile = container.find('split-flap-tile--label');
+      labelTile.rect = { left: 0, top: 0, width: 77.66, height: 140 };
+      labelTile.find('split-flap-glyph').rect = { left: 0, top: 0, width: 98.16, height: 92 };
+      triggerLabelResize();
+      expect(container.find('split-flap-frame').hidden).toBe(true);
+      expect(container.find('split-flap-plain').hidden).toBe(false);
+      expect(container.find('split-flap-plain-label').textContent).toBe('W');
+      expect(container.find('split-flap-plain-number').textContent).toBe('4821');
+      // The result is announced at once, not with the settle timer, and the landing timers are
+      // canceled: advancing past the settle time fires nothing and changes nothing.
+      expect(container.find('split-flap-mirror').textContent).toBe('W 4821');
+      expect(timers.pending).toBe(0);
+      timers.advance(settleMs(5));
+      expect(timers.pending).toBe(0);
+      // The pending stop resolved at the recheck, so the draw is settled once the microtasks
+      // run, and the display rests on the settled state.
+      await flush();
+      expect(state.settled).toBe(true);
+      expect(container.find('split-flap').className).toContain('split-flap--settled');
+      expect(container.find('split-flap-mirror').textContent).toBe('W 4821');
+    });
+
     it('builds empty tiles per pool digit under reduced motion', () => {
       const { container, effect } = setup(true, 999);
       effect.start();
