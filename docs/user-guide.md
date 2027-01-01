@@ -132,6 +132,9 @@ also after you close and reopen the app.
 - **Volume** and **Mute**: set the sound level, or silence the app.
 - **Minimum spin time (seconds)**: how long an effect must spin before a stop
   takes effect. It paces the draws; a stop requested earlier waits.
+- **Board text size**: how large the numbers of the full-screen number board
+  appear. **Standard** shows the board as it is; **Large** shows fewer numbers
+  per page at a larger text, for a bigger screen or a longer viewing distance.
 - **Reset settings to defaults** asks for confirmation, then sets everything
   in this list back to its default. The numbers drawn so far are kept.
 
@@ -244,6 +247,7 @@ or a dropdown; **Space** instead activates a focused button or checkbox.
 | **Milestone effect** | Settings | The effect milestone rounds play |
 | **Reach effect** | Settings | The effect a reserved reach round plays |
 | **Minimum spin time (seconds)** | Settings | How long an effect must spin before a stop takes effect |
+| **Board text size** | Settings | Standard, or fewer numbers per page at a larger text |
 | **Start new game** | Operator | Opens the confirmation dialog; its **Start new game** button clears the numbers and starts over |
 | **Cancel** | New-game and undo confirmation dialogs | Closes the dialog; the game is unchanged |
 | **Undo** | Operator | Opens a confirmation dialog; its **Undo the draw** button takes back the last draw |

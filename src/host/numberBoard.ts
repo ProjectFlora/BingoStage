@@ -2,7 +2,7 @@
  * The number board: every number of the pool and whether it has been drawn. A plain view model
  * that the projection view writes to the DOM, so it is tested without a DOM.
  */
-import { labelForNumber, type StoredPool } from '../core';
+import { type BoardTextSize, labelForNumber, type StoredPool } from '../core';
 
 /** How the board shows a number. The three states differ in lightness, not hue alone. */
 export type BoardCellState = 'not-drawn' | 'drawn' | 'latest';
@@ -132,7 +132,9 @@ export function boardGridSize(board: NumberBoard): { compact: GridSize; full: Gr
 /*
  * The page model (#64): a pool too large for one legible full-screen board is shown as pages of
  * fixed grids, every page at the legibility target. The page size is a parameter of the model, so a
- * text-size setting (a separate issue, related to #38) can pass its own grid.
+ * text-size setting (#118) can pass its own grid: every function here takes the board text size
+ * alongside the grid, and the size maps to the grid through {@link pageGridFor} and to the labeled
+ * page limits through {@link labelsPerPage} and {@link labeledPageCells}.
  */
 
 /**
@@ -142,20 +144,33 @@ export function boardGridSize(board: NumberBoard): { compact: GridSize; full: Gr
  * pool, single-page ones included (a 1–150 pool is one 10×15 page). Beyond 9 digits the width term
  * falls below the target; the grid stays fixed rather than chase the formula, since 10+ digit
  * values exceed any realistic bingo pool.
+ *
+ * The text size (#118) keeps the digit-count columns and trades page height for text: the large
+ * size holds 10 rows per page instead of 15, so a page shows two thirds of the numbers at a larger
+ * text. Columns stay because #64 fixes them for digit width, and the font of a typical two-digit
+ * pool is height-bound: fewer columns would cut capacity without enlarging the text.
  */
-export function pageGridFor(pool: StoredPool): GridSize {
+export function pageGridFor(pool: StoredPool, size: BoardTextSize = 'standard'): GridSize {
   const digits = String(pool.max).length;
-  if (digits <= 5) {
-    return { columns: 10, rows: 15 };
-  }
-  if (digits === 6) {
-    return { columns: 8, rows: 15 };
-  }
-  return { columns: 6, rows: 15 };
+  const columns = digits <= 5 ? 10 : digits === 6 ? 8 : 6;
+  const rows = size === 'large' ? LARGE_PAGE_ROWS : STANDARD_PAGE_ROWS;
+  return { columns, rows };
 }
+
+/** The rows of a full-screen page without labels, per text size (#118). */
+const STANDARD_PAGE_ROWS = 15;
+const LARGE_PAGE_ROWS = 10;
 
 /** The labels a page of a labeled pool shows, one row per label with its label in front. */
 const LABELED_LABELS_PER_PAGE = 15;
+
+/** The labels a large-size page of a labeled pool shows (#118): two thirds of the standard. */
+const LARGE_LABELED_LABELS_PER_PAGE = 10;
+
+/** The labels per page of a labeled pool, for a text size (#118). */
+function labelsPerPage(size: BoardTextSize): number {
+  return size === 'large' ? LARGE_LABELED_LABELS_PER_PAGE : LABELED_LABELS_PER_PAGE;
+}
 
 /**
  * The cells of one label a page of a paged labeled pool holds, by the digit count of the pool's
@@ -163,61 +178,72 @@ const LABELED_LABELS_PER_PAGE = 15;
  * the approval of #64 fixes these limits so every page's width term stays at the legibility target
  * (15 cells would render 4 digits at ≈18.9 px and 5 digits at ≈15.7 px); below 4 digits the plan's
  * rule holds: the page grid minus the label column.
+ *
+ * The large text size (#118) keeps two thirds of each standard limit, floor-divided: 9/11/7/5
+ * become 6/7/4/3, so a page holds fewer numbers per label at a larger text.
  */
-function labeledPageCells(pool: StoredPool): number {
+function labeledPageCells(pool: StoredPool, size: BoardTextSize = 'standard'): number {
   const digits = String(pool.max).length;
-  if (digits >= 7) {
-    return 5;
-  }
-  if (digits === 6) {
-    return 7;
-  }
-  if (digits === 4) {
-    return 11;
-  }
-  return 9;
+  const standard = digits >= 7 ? 5 : digits === 6 ? 7 : digits === 4 ? 11 : 9;
+  return size === 'large' ? Math.floor((standard * 2) / 3) : standard;
 }
 
 /**
  * The cells of one label that keep a labeled pool on a single page, rendered exactly as the whole
  * board today (grid (cells+1)×labels). Pools of 3 or fewer digits allow the full 15; from 4 digits
  * the approval of #64 applies the page limits above, so a 5×15 pool of 4-digit numbers pages
- * instead of rendering at ≈18.9 px.
+ * instead of rendering at ≈18.9 px. The large size (#118) drops the 3-digit allowance to 10 and
+ * applies the large page limits from 4 digits.
  */
-function labeledSinglePageCells(pool: StoredPool): number {
-  return String(pool.max).length <= 3 ? LABELED_LABELS_PER_PAGE : labeledPageCells(pool);
+function labeledSinglePageCells(pool: StoredPool, size: BoardTextSize = 'standard'): number {
+  if (String(pool.max).length > 3) {
+    return labeledPageCells(pool, size);
+  }
+  return size === 'large' ? LARGE_SINGLE_PAGE_CELLS : LABELED_LABELS_PER_PAGE;
 }
 
+/** The single-page cell allowance of a labeled pool of 3 or fewer digits at the large size (#118). */
+const LARGE_SINGLE_PAGE_CELLS = 10;
+
 /**
- * Whether the full-screen board shows the pool as pages: a labeled pool of more than 15 labels or
- * more than its single-page cell limit per label, a pool without labels of more numbers than the
- * page grid holds. A pool that fits one page keeps today's rendering.
+ * Whether the full-screen board shows the pool as pages: a labeled pool of more than its
+ * labels-per-page limit or more than its single-page cell limit per label, a pool without labels of
+ * more numbers than the page grid holds. A pool that fits one page keeps today's rendering.
  *
  * @param grid The page grid a pool without labels is measured against; the digit-count grid of
- *   {@link pageGridFor} by default, so the decision follows the same grid the pages are built on.
- *   A labeled pool's pages follow its digit count and ignore the grid.
+ *   {@link pageGridFor} for the size by default, so the decision follows the same grid the pages
+ *   are built on. A labeled pool's pages follow its digit count and the size, and ignore the grid.
+ *   Pass the grid {@link pageGridFor} returns for the size, or the two disagree.
  */
-export function needsBoardPaging(pool: StoredPool, grid: GridSize = pageGridFor(pool)): boolean {
+export function needsBoardPaging(
+  pool: StoredPool,
+  grid: GridSize = pageGridFor(pool),
+  size: BoardTextSize = 'standard',
+): boolean {
   if (pool.labels === null) {
     return pool.max - pool.min + 1 > grid.columns * grid.rows;
   }
   const perLabel = (pool.max - pool.min + 1) / pool.labels.length;
-  return pool.labels.length > LABELED_LABELS_PER_PAGE || perLabel > labeledSinglePageCells(pool);
+  return pool.labels.length > labelsPerPage(size) || perLabel > labeledSinglePageCells(pool, size);
 }
 
 /** The number of full-screen pages of the pool, computed arithmetically, for button visibility. */
-export function countBoardPages(pool: StoredPool, grid: GridSize): number {
+export function countBoardPages(
+  pool: StoredPool,
+  grid: GridSize,
+  size: BoardTextSize = 'standard',
+): number {
   if (pool.labels === null) {
     const capacity = grid.columns * grid.rows;
     return Math.max(1, Math.ceil((pool.max - pool.min + 1) / capacity));
   }
-  if (!needsBoardPaging(pool)) {
+  if (!needsBoardPaging(pool, grid, size)) {
     return 1;
   }
   const perLabel = (pool.max - pool.min + 1) / pool.labels.length;
   return (
-    Math.ceil(pool.labels.length / LABELED_LABELS_PER_PAGE) *
-    Math.ceil(perLabel / labeledPageCells(pool))
+    Math.ceil(pool.labels.length / labelsPerPage(size)) *
+    Math.ceil(perLabel / labeledPageCells(pool, size))
   );
 }
 
@@ -226,10 +252,16 @@ export function countBoardPages(pool: StoredPool, grid: GridSize): number {
  * {@link buildBoardPages}: the label blocks and cell chunks of a labeled pool, the capacity of the
  * page grid for a pool without labels. Page 0 before the first draw, and of a pool that fits one
  * page. The `grid` parameter sizes a pool without labels' pages; a labeled pool's pages follow its
- * digit count (see {@link labeledPageCells}).
+ * digit count and the text size (see {@link labeledPageCells}). Pass the grid {@link pageGridFor}
+ * returns for the size, or the two disagree.
  */
-export function latestBoardPage(pool: StoredPool, grid: GridSize, latest: number | null): number {
-  const pageCount = countBoardPages(pool, grid);
+export function latestBoardPage(
+  pool: StoredPool,
+  grid: GridSize,
+  latest: number | null,
+  size: BoardTextSize = 'standard',
+): number {
+  const pageCount = countBoardPages(pool, grid, size);
   if (latest === null || pageCount === 1) {
     return 0;
   }
@@ -245,10 +277,10 @@ export function latestBoardPage(pool: StoredPool, grid: GridSize, latest: number
   // The column index comes from the number's offset, the same split labelForNumber makes. An
   // indexOf(label) lookup would select the first of repeated labels, hiding the latest number.
   const labelIndex = Math.floor((latest - pool.min) / perLabel);
-  const cells = labeledPageCells(pool);
+  const cells = labeledPageCells(pool, size);
   const chunks = Math.ceil(perLabel / cells);
   return clamp(
-    Math.floor(labelIndex / LABELED_LABELS_PER_PAGE) * chunks +
+    Math.floor(labelIndex / labelsPerPage(size)) * chunks +
       Math.floor((latest - pool.min - labelIndex * perLabel) / cells),
   );
 }
@@ -278,16 +310,18 @@ export interface BoardPages {
  *
  * @param grid The page grid of a pool without labels: it decides whether the pool pages and sizes
  *   every page, so {@link countBoardPages} and {@link latestBoardPage} agree with these pages for
- *   the same grid. {@link pageGridFor} supplies it for now. A labeled pool's pages follow its digit
- *   count and ignore it.
+ *   the same grid. {@link pageGridFor} supplies it for a text size. A labeled pool's pages follow
+ *   its digit count and the text size and ignore it; pass the grid {@link pageGridFor} returns for
+ *   the size, or the two disagree.
  */
 export function buildBoardPages(
   pool: StoredPool,
   drawn: Iterable<number>,
   latest: number | null,
   grid: GridSize,
+  size: BoardTextSize = 'standard',
 ): BoardPages {
-  if (!needsBoardPaging(pool, grid)) {
+  if (!needsBoardPaging(pool, grid, size)) {
     const board = buildNumberBoard(pool, drawn, latest);
     if (pool.labels !== null) {
       // A labeled pool that fits one page renders exactly as the whole board today.
@@ -333,18 +367,16 @@ export function buildBoardPages(
         grid: { columns: grid.columns, rows },
       });
     }
-    return { pages, latestPage: latestBoardPage(pool, grid, latest) };
+    return { pages, latestPage: latestBoardPage(pool, grid, latest, size) };
   }
 
   const labels = pool.labels;
   const perLabel = (pool.max - pool.min + 1) / labels.length;
-  const cells = labeledPageCells(pool);
+  const cells = labeledPageCells(pool, size);
+  const perPage = labelsPerPage(size);
   const chunks = Math.ceil(perLabel / cells);
   for (let block = 0; ; block++) {
-    const blockLabels = labels.slice(
-      block * LABELED_LABELS_PER_PAGE,
-      (block + 1) * LABELED_LABELS_PER_PAGE,
-    );
+    const blockLabels = labels.slice(block * perPage, (block + 1) * perPage);
     if (blockLabels.length === 0) {
       break;
     }
@@ -355,7 +387,7 @@ export function buildBoardPages(
         board: {
           labeled: true,
           columns: blockLabels.map((label, i) => {
-            const start = pool.min + (block * LABELED_LABELS_PER_PAGE + i) * perLabel + from;
+            const start = pool.min + (block * perPage + i) * perLabel + from;
             return { label, cells: Array.from({ length: width }, (_, j) => cell(start + j)) };
           }),
         },
@@ -364,5 +396,5 @@ export function buildBoardPages(
       });
     }
   }
-  return { pages, latestPage: latestBoardPage(pool, grid, latest) };
+  return { pages, latestPage: latestBoardPage(pool, grid, latest, size) };
 }

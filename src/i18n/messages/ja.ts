@@ -96,6 +96,8 @@ export const ja: Messages = {
   settingsVolume: '音量',
   settingsMute: 'ミュート',
   settingsMinSpin: '最短の回転時間（秒）',
+  settingsBoardTextSize: 'ボードの文字サイズ',
+  boardTextSize: { standard: '標準', large: '大' },
   settingsReset: '設定を初期値に戻す',
   settingsResetConfirm: 'すべての設定を初期値に戻しますか？抽選済みの番号は消去されません。',
   settingsResetConfirmYes: '初期値に戻す',

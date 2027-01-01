@@ -48,6 +48,7 @@ const CUSTOM_SETTINGS: GameSettings = {
   minSpinMs: 3500,
   volume: 0.4,
   muted: true,
+  boardTextSize: 'large',
 };
 
 describe('createSettingsStore', () => {
