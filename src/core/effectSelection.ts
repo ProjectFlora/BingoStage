@@ -2,8 +2,11 @@
  * Effect selection: decides which effect plays for the next round, and why.
  *
  * The rules, from the highest priority:
- * 1. **Reach**: when the reach effect is reserved, the round uses it. The reservation is cleared
- *    when the draw is recorded with reason `reach` (see `recordDraw`).
+ * 1. **Reach**: when the reach effect is reserved and the reach mode is `'effect'`, the round uses
+ *    it. In `'highlight'` mode the reservation does not choose the effect: the round plays the
+ *    effect the milestone or normal rule below chooses and keeps the reason `reach`, so the
+ *    reservation is used up and the history marks it all the same (#120). The reservation is
+ *    cleared when the draw is recorded with reason `reach` (see `recordDraw`).
  * 2. **Milestone**: when milestones are on, every round that is a multiple of the interval uses the
  *    milestone effect.
  * 3. **Normal**: `fixed` mode always uses the fixed effect; `random` mode picks from the enabled
@@ -56,16 +59,19 @@ function selectNormalEffect(
  */
 export function selectEffect(state: EffectSelectionState, random: RandomSource): EffectSelection {
   const { settings, history } = state;
-  if (state.reachReserved) {
+  // In highlight mode the reservation does not choose the effect: the round plays the effect a
+  // normal round would play and keeps the reason `reach` (#120).
+  const reserved = state.reachReserved;
+  if (reserved && settings.reachMode === 'effect') {
     return { effect: settings.reachEffect, reason: 'reach' };
   }
   if (isMilestoneRound(settings, history.length + 1)) {
-    return { effect: settings.milestoneEffect, reason: 'milestone' };
+    return { effect: settings.milestoneEffect, reason: reserved ? 'reach' : 'milestone' };
   }
   const previous = history.at(-1)?.effect ?? null;
   return {
     effect: selectNormalEffect(settings, previous, random),
-    reason: 'normal',
+    reason: reserved ? 'reach' : 'normal',
   };
 }
 
@@ -86,21 +92,24 @@ export interface NextEffectPreview {
 export function previewNextEffect(state: EffectSelectionState): NextEffectPreview {
   const { settings, history } = state;
   const round = history.length + 1;
-  if (state.reachReserved) {
+  // As in `selectEffect`: a reserved highlight round keeps the reason `reach` and the effect the
+  // milestone or normal rule chooses (#120).
+  const reserved = state.reachReserved;
+  if (reserved && settings.reachMode === 'effect') {
     return { round, reason: 'reach', effect: settings.reachEffect };
   }
   if (isMilestoneRound(settings, round)) {
-    return { round, reason: 'milestone', effect: settings.milestoneEffect };
+    return { round, reason: reserved ? 'reach' : 'milestone', effect: settings.milestoneEffect };
   }
   if (settings.effectMode === 'fixed') {
-    return { round, reason: 'normal', effect: settings.fixedEffect };
+    return { round, reason: reserved ? 'reach' : 'normal', effect: settings.fixedEffect };
   }
   const previous = history.at(-1)?.effect ?? null;
   const enabled = settings.enabledEffects;
   const candidates = enabled.length >= 2 ? enabled.filter((id) => id !== previous) : enabled;
   return {
     round,
-    reason: 'normal',
+    reason: reserved ? 'reach' : 'normal',
     effect: candidates.length === 1 ? (candidates[0] as EffectId) : null,
   };
 }

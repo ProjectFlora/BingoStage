@@ -207,6 +207,45 @@ describe('selectEffect: reach', () => {
   });
 });
 
+describe('selectEffect: reach highlight', () => {
+  it('plays the normal effect and keeps the reach reason', () => {
+    const state = setReachReserved(game({ reachMode: 'highlight', fixedEffect: 'slot' }), true);
+    expect(selectEffect(state, unusedRandom)).toEqual({ effect: 'slot', reason: 'reach' });
+  });
+
+  it('plays the milestone effect on a milestone round, still a reach draw', () => {
+    const state = setReachReserved(
+      withDraws(
+        game({ reachMode: 'highlight', milestoneInterval: 5, milestoneEffect: 'fireworks' }),
+        4,
+      ),
+      true,
+    );
+    expect(selectEffect(state, unusedRandom)).toEqual({ effect: 'fireworks', reason: 'reach' });
+  });
+
+  it('picks from the enabled effects in random mode', () => {
+    const state = setReachReserved(game({ reachMode: 'highlight', ...RANDOM_SETTINGS }), true);
+    expect(selectEffect(state, scripted(1))).toEqual({ effect: 'roulette', reason: 'reach' });
+  });
+
+  it('uses up the reservation like the reach effect does', () => {
+    const reserved = setReachReserved(
+      withDraws(game({ reachMode: 'highlight', reachEffect: 'kusudama' }), 2),
+      true,
+    );
+    const next = play(reserved, 1, unusedRandom);
+    expect(next.history.at(-1)).toMatchObject({ effect: 'simple', reason: 'reach', round: 3 });
+    expect(next.reachReserved).toBe(false);
+    expect(selectEffect(next, unusedRandom)).toEqual({ effect: 'simple', reason: 'normal' });
+  });
+
+  it('leaves unreserved rounds as they are', () => {
+    const state = withDraws(game({ reachMode: 'highlight', fixedEffect: 'slot' }), 1);
+    expect(selectEffect(state, unusedRandom)).toEqual({ effect: 'slot', reason: 'normal' });
+  });
+});
+
 describe('selectEffect: priority', () => {
   const settings: Partial<GameSettings> = {
     milestoneInterval: 5,
@@ -322,6 +361,24 @@ describe('previewNextEffect', () => {
       true,
     );
     expect(previewNextEffect(state)).toEqual({ round: 5, reason: 'reach', effect: 'kusudama' });
+  });
+
+  it('names the fixed effect for a reserved highlight round', () => {
+    const state = setReachReserved(game({ reachMode: 'highlight', fixedEffect: 'slot' }), true);
+    expect(previewNextEffect(state)).toEqual({ round: 1, reason: 'reach', effect: 'slot' });
+  });
+
+  it('names the milestone effect for a reserved highlight round on a milestone round', () => {
+    const state = setReachReserved(
+      withDraws(game({ reachMode: 'highlight', milestoneInterval: 5, milestoneEffect: 'fireworks' }), 4),
+      true,
+    );
+    expect(previewNextEffect(state)).toEqual({ round: 5, reason: 'reach', effect: 'fireworks' });
+  });
+
+  it('returns no effect for a reserved highlight round when random mode picks among several', () => {
+    const state = setReachReserved(game({ reachMode: 'highlight', ...RANDOM_SETTINGS }), true);
+    expect(previewNextEffect(state)).toEqual({ round: 1, reason: 'reach', effect: null });
   });
 
   it('agrees with selectEffect whenever it names an effect', () => {
