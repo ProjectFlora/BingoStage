@@ -489,6 +489,31 @@ describe('board page ownership (#64)', () => {
     expect(select.value).toBe('large');
   });
 
+  it('re-pages the board control when the text size changes during a spin (#118)', () => {
+    // 1-150: one page at the standard size (no page buttons), two at the large one.
+    const h = mountWithLink(sizeGame('standard'));
+    expect(buttonWith(h.root, en.boardPrevPage).hidden).toBe(true);
+    h.clear();
+
+    click(buttonWith(h.root, en.drawStart));
+    // The draw is spinning, and the standard board is still unpaged.
+    expect(h.sent.some((message) => message.type === 'effect-start')).toBe(true);
+
+    // Switching to the large size during the spin re-pages the control at once, instead of
+    // leaving it unpaged while the page buttons and the displays show two pages.
+    const select = boardTextSizeSelect(h.root);
+    select.value = 'large';
+    for (const listener of select.listeners.get('change') ?? []) {
+      (listener as () => void)();
+    }
+    expect(buttonWith(h.root, en.boardNextPage).hidden).toBe(false);
+    h.clear();
+
+    // The page buttons step the control: the second page goes out with the click.
+    click(buttonWith(h.root, en.boardNextPage));
+    expect(h.sent.map((message) => message.payload)).toEqual([{ page: 1 }]);
+  });
+
   it('sends the stepped page on a click, clamped at both ends', () => {
     const h = mountWithLink(bigGame());
     // The handed-over link got the page with its state sync on mount.

@@ -69,6 +69,12 @@ export function createBoardPageControl(): BoardPageControl {
       const grid = pageGridFor(nextPool, nextSize);
       count = countBoardPages(nextPool, grid, nextSize);
       latestPage = latestBoardPage(nextPool, grid, nextLatest, nextSize);
+      // A size change can shrink the page range: keep the stored pin inside the new range, so the
+      // first step after the change moves from the page the board shows. `page()` clamps on read,
+      // but `step()` steps from the pin itself.
+      if (pin !== null) {
+        pin = clamp(pin);
+      }
     },
     newGame() {
       pin = null;

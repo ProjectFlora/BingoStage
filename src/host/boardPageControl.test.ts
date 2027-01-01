@@ -123,4 +123,16 @@ describe('boardPageControl', () => {
     control.sync(bigPool, null, 'standard');
     expect(control.page()).toBe(13);
   });
+
+  it('steps from the shown page after a size change clamps the pin (#118)', () => {
+    const control = createBoardPageControl();
+    // Pin the last of the large size's 20 pages.
+    control.sync(bigPool, null, 'large');
+    expect(control.step(100)).toBe(19);
+    // The standard size's 14 pages clamp the pin to the last page, which the board shows.
+    control.sync(bigPool, null, 'standard');
+    expect(control.page()).toBe(13);
+    // The first step moves from the shown page, not from the out-of-range pin.
+    expect(control.step(-1)).toBe(12);
+  });
 });

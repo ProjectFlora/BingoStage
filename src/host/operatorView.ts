@@ -295,15 +295,13 @@ export function mountOperatorView(
   /** Tracks the settled latest of the state: lifts the pin when a draw lands, an undo, or a new game changes it. */
   const syncBoardPage = () => {
     // A running round's draw is not settled yet: its number does not count as latest until the
-    // effect lands, so the pin survives the spin.
-    if (controller.phase !== 'waiting') {
-      return;
-    }
-    boardPage.sync(
-      gameState.pool,
-      gameState.history.at(-1)?.number ?? null,
-      gameState.settings.boardTextSize,
-    );
+    // effect lands, so the pin survives the spin. While the round runs, that draw is the last
+    // history entry, so the settled latest is the one before it. The sync runs in every phase:
+    // a settings change during a spin re-pages the control at the new size at once, instead of
+    // leaving it a size behind the page buttons and the displays.
+    const settled =
+      controller.phase === 'waiting' ? gameState.history.at(-1) : gameState.history.at(-2);
+    boardPage.sync(gameState.pool, settled?.number ?? null, gameState.settings.boardTextSize);
   };
   const sendBoardPage = (target: OperatorLink) => {
     const page = boardPage.page();
