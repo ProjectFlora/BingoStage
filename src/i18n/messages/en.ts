@@ -137,6 +137,10 @@ export interface Messages {
   settingsPoolTooLarge: (limit: number) => string;
   /** Shown when a labeled pool does not split into equal columns (#38). */
   settingsPoolLabels: string;
+  /** Shown when an endpoint is above the largest supported number (#38). */
+  settingsPoolEndpointTooLarge: (limit: number) => string;
+  /** Shown with a rejection reason: the range still in effect while the draft is not applied (#38). */
+  settingsPoolEffective: (range: string) => string;
   /** The label of the effect mode choice. */
   settingsEffectMode: string;
   /** The effect modes. */
@@ -281,6 +285,9 @@ export const en: Messages = {
   settingsPoolInvalid: 'Enter whole numbers of 1 or more, with the highest above the lowest.',
   settingsPoolTooLarge: (limit) => `The pool can hold at most ${limit} numbers.`,
   settingsPoolLabels: 'With column labels on, the numbers must split into five equal columns.',
+  settingsPoolEndpointTooLarge: (limit) =>
+    `The lowest and highest numbers must be at most ${limit}.`,
+  settingsPoolEffective: (range) => `The range in effect is ${range}.`,
   settingsEffectMode: 'Effect mode',
   effectMode: { fixed: 'Fixed', random: 'Random' },
   settingsFixedEffect: 'Effect',

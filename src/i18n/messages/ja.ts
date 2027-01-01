@@ -90,6 +90,8 @@ export const ja: Messages = {
   settingsPoolInvalid: '1 以上の整数を、最大が最小より大きい値で入力してください。',
   settingsPoolTooLarge: (limit) => `プールに含められる番号は最大 ${limit} 個です。`,
   settingsPoolLabels: '列ラベルを使う場合、番号を 5 つの等しい列に分けられる必要があります。',
+  settingsPoolEndpointTooLarge: (limit) => `最小の番号と最大の番号は ${limit} 以下にしてください。`,
+  settingsPoolEffective: (range) => `適用中の範囲は ${range} です。`,
   settingsEffectMode: '演出モード',
   effectMode: { fixed: '固定', random: 'ランダム' },
   settingsFixedEffect: '演出',
