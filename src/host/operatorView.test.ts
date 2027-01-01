@@ -900,6 +900,30 @@ describe('pool settings in the operator window (#38)', () => {
     expect(labelsCheckbox(root).checked).toBe(true);
   });
 
+  it('clears a focused pool input draft on reset', () => {
+    const storage = memoryStorage();
+    const root = mountOperator({}, storageServices(storage));
+    const [min, max] = poolInputs(root);
+    // A rejected draft on the inputs; closing the reset dialog gives the focus back to the
+    // input, which `refreshSettings` then leaves alone (#125 review).
+    min.value = '0';
+    fire(min, 'change');
+    expect(byClass(root, 'operator-pool-error')?.hidden).toBe(false);
+    const doc = globalThis.document as unknown as { activeElement: FakeElement | null };
+    doc.activeElement = min;
+    click(buttonWith(root, en.settingsReset));
+    const dialog = [...root.walk()].find((node) => node.tag === 'dialog' && node.open);
+    const confirm =
+      dialog === undefined ? undefined : buttonWith(dialog, en.settingsResetConfirmYes);
+    click(confirm as FakeElement);
+    // The reset refills both pool inputs from the pool the game draws from, like the spin-time
+    // input, so the draft does not survive to reject the next draw.
+    expect(min.value).toBe('1');
+    expect(max.value).toBe('75');
+    expect(byClass(root, 'operator-pool-error')?.hidden).toBe(true);
+    expect(byClass(root, 'operator-pool-effective')?.hidden).toBe(true);
+  });
+
   it('shows the pool in effect on the locked controls after a settings reset', () => {
     const storage = memoryStorage();
     // A drawn game over an unlabeled 100-199 pool: the controls are locked by the draw.
@@ -951,6 +975,28 @@ describe('pool settings in the operator window (#38)', () => {
     });
     // The draw went on from the new range: the button now offers to stop the spin.
     expect(buttonWith(root, en.drawStop).disabled).toBe(false);
+    // The settings stayed closed: only a draw the pool edit holds reopens them (#125 review).
+    expect(byClass(root, 'operator-settings')?.hidden).toBe(true);
+  });
+
+  it('reopens the settings when a rejected draft blocks the draw', () => {
+    const storage = memoryStorage();
+    const root = mountOperator({}, storageServices(storage));
+    const [min] = poolInputs(root);
+    const settingsSection = byClass(root, 'operator-settings');
+    const settingsBtn = buttonWith(root, en.operatorSettings);
+    expect(settingsSection?.hidden).toBe(true);
+    // A rejected draft holds the draw (#38 review), and its notices live inside Settings: the
+    // draw press reopens Settings instead of holding the draw with no visible reason (#125 review).
+    min.value = '0';
+    click(buttonWith(root, en.drawStart));
+    expect(settingsSection?.hidden).toBe(false);
+    expect(settingsBtn.attributes.get('aria-expanded')).toBe('true');
+    expect(byClass(root, 'operator-pool-error')?.hidden).toBe(false);
+    // Nothing was drawn or saved: the button still offers to start.
+    expect(buttonWith(root, en.drawStart).disabled).toBe(false);
+    expect(createSettingsStore({ storage }).load()).toEqual({ status: 'empty' });
+    expect(createGameStore({ storage, now: () => 0 }).load()).toEqual({ status: 'empty' });
   });
 
   it('holds the draw while a rejected draft waits on the inputs', () => {

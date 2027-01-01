@@ -640,12 +640,23 @@ export function mountOperatorView(
     return true;
   };
 
+  /** Opens or closes the settings section, keeping the button's expanded state with it. */
+  const setSettingsOpen = (open: boolean) => {
+    settings.hidden = !open;
+    settingsButton.setAttribute('aria-expanded', String(open));
+  };
+
   // A click on Draw keeps the focus on a focused pool input, so its `change` event never runs:
   // the draw commits the inputs first, and a rejected draft holds the draw rather than drawing
   // from a range the operator is replacing (#38 review).
   const draw = () => {
     if (applyPoolEdit()) {
       controller.press();
+    } else if (settings.hidden) {
+      // The rejection notices live inside Settings, so a blocked draw would do nothing with no
+      // visible reason: reopen Settings, where the operator sees the notice and can fix the
+      // draft (#125 review).
+      setSettingsOpen(true);
     }
   };
 
@@ -844,10 +855,7 @@ export function mountOperatorView(
   openButton.addEventListener('click', () => {
     openProjectionWindow(link, blocked);
   });
-  settingsButton.addEventListener('click', () => {
-    settings.hidden = !settings.hidden;
-    settingsButton.setAttribute('aria-expanded', String(!settings.hidden));
-  });
+  settingsButton.addEventListener('click', () => setSettingsOpen(settings.hidden === true));
   drawButton.addEventListener('click', draw);
 
   const setReach = (reserved: boolean) => commit(setReachReserved(gameState, reserved), true);
@@ -923,6 +931,13 @@ export function mountOperatorView(
     changeSettings(DEFAULT_SETTINGS);
     // Closing the dialog can give the focus back to this input, which `refresh` then leaves alone.
     minSpinInput.value = String(minSpinSeconds(gameState.settings));
+    // Closing the dialog also gives the focus back to a focused pool input, which
+    // `refreshSettings` then leaves alone: refill both inputs from the pool the game draws from,
+    // so a draft such as a lowest number of 0 does not survive the reset and reject the next
+    // draw (#125 review).
+    const pool = gameState.pool;
+    poolMinInput.value = String(pool.min);
+    poolMaxInput.value = String(pool.max);
   };
   resetSettingsButton.addEventListener('click', () => resetSettingsDialog.showModal());
 
