@@ -109,6 +109,7 @@ describe('createProjectionRenderer', () => {
       recent: [],
       displayMode: '',
       effect: false,
+      reachHighlight: false,
       announcement: en.projectionWaiting,
       digits: 2,
       board: null,
@@ -714,5 +715,57 @@ describe('createProjectionRenderer', () => {
       t.renderer.dispose();
       expect(fake.clears).toBe(1);
     });
+  });
+});
+
+describe('the light reach highlight', () => {
+  const highlight = createGameState({ settings: { reachMode: 'highlight' } });
+  const reachStart = (round: number) =>
+    ({
+      type: 'effect-start',
+      payload: { round, number: 7, label: 'B', effect: 'simple', reason: 'reach' },
+    }) as const;
+
+  it('marks a running reach round in highlight mode', () => {
+    const t = setup();
+    t.renderer.render(sync(highlight));
+    t.renderer.render(reachStart(1));
+    expect(t.last().reachHighlight).toBe(true);
+  });
+
+  it('ends the mark when the round settles', () => {
+    const t = setup();
+    t.renderer.render(sync(highlight));
+    t.renderer.render(reachStart(1));
+    t.renderer.render({ type: 'effect-stop-request', payload: { round: 1 } });
+    expect(t.last().reachHighlight).toBe(false);
+  });
+
+  it('does not mark a reach round in effect mode', () => {
+    const t = setup();
+    t.renderer.render(sync(createGameState()));
+    t.renderer.render(reachStart(1));
+    expect(t.last().reachHighlight).toBe(false);
+  });
+
+  it('does not mark a normal or milestone round in highlight mode', () => {
+    const t = setup();
+    t.renderer.render(sync(highlight));
+    t.renderer.render({
+      type: 'effect-start',
+      payload: { round: 1, number: 7, label: 'B', effect: 'simple', reason: 'normal' },
+    });
+    expect(t.last().reachHighlight).toBe(false);
+    t.renderer.render({
+      type: 'effect-start',
+      payload: { round: 2, number: 42, label: 'N', effect: 'simple', reason: 'milestone' },
+    });
+    expect(t.last().reachHighlight).toBe(false);
+  });
+
+  it('does not mark a reach round before any state arrives', () => {
+    const t = setup();
+    t.renderer.render(reachStart(1));
+    expect(t.last().reachHighlight).toBe(false);
   });
 });

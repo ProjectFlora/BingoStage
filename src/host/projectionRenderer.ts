@@ -54,6 +54,12 @@ export interface ProjectionScreen {
    */
   readonly effect: boolean;
   /**
+   * Whether the light reach highlight marks the running round (#120): an `effect-start` with
+   * reason `reach` while the state's reach mode is `highlight`. True from the round's start until
+   * it settles, so it never carries over to the next draw.
+   */
+  readonly reachHighlight: boolean;
+  /**
    * What a screen reader announces: the current number with its column, that a draw is running, or
    * the message when there is neither. It is the only announcement of the screen: it stays up to
    * date while the effect stage hides the current number, and the view hides the stage itself from
@@ -217,6 +223,12 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
       current,
       message,
       effect: mounted !== null,
+      // The light reach highlight (#120): a running reach round in highlight mode. It follows the
+      // running draw, so it ends with the round and never carries over to the next one.
+      reachHighlight:
+        active !== null &&
+        active.reason === 'reach' &&
+        state?.settings.reachMode === 'highlight',
       announcement:
         current === null
           ? active !== null

@@ -41,6 +41,8 @@ body {
   --accent: #ffd23f;
   --on-accent: #111111;
   --board-width: 34vw;
+  /* The light reach highlight's background (#120), a deep crimson against the near-black --bg. */
+  --reach-bg: #2f1117;
 
   box-sizing: border-box;
   display: grid;
@@ -54,6 +56,16 @@ body {
   color: var(--text);
   color-scheme: dark;
   font-variant-numeric: tabular-nums;
+}
+
+/*
+ * The light reach highlight (#120): while a reserved reach round plays in highlight mode, the
+ * whole projection background turns to --reach-bg. A static color change with no animation, so
+ * reduced motion is respected by construction. projectionDom.ts sets the attribute while the
+ * round runs.
+ */
+.projection[data-reach-highlight='true'] {
+  background: var(--reach-bg);
 }
 
 .projection [hidden] {
