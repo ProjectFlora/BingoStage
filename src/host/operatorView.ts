@@ -950,13 +950,29 @@ export function mountOperatorView(
     // configured range (#38). Its save replaces the old game in place: clearing first would
     // lose the only copy of the settings if that save then fails (#95).
     const next = createGameState({ settings: gameState.settings });
+    // A new game replaces the pool, so a pending pool draft is dropped with it, and the
+    // refresh hides its notices with it (#38 decision).
+    poolDraftPending = false;
     controller.reset();
     // The state sync alone cannot lift the board page pin here: a new game over an undrawn one
     // keeps the latest `null`, which the control reads as unchanged (#64 review). Lift it explicitly.
     boardPage.newGame();
     commit(next, true);
+    // Closing the dialog can give the focus back to a focused pool input, which
+    // `refreshSettings` then leaves alone: refill both inputs and the labels checkbox from the
+    // new game's pool, as the settings reset does (#38 decision).
+    const pool = next.pool;
+    poolMinInput.value = String(pool.min);
+    poolMaxInput.value = String(pool.max);
+    columnLabelsCheckbox.checked = pool.labels !== null;
   };
-  newGameButton.addEventListener('click', () => newGameDialog.showModal());
+  newGameButton.addEventListener('click', () => {
+    // The click keeps the focus on a focused pool input, so its `change` event never runs: a
+    // valid typed edit is committed here, like the draw does. A rejected draft does not block
+    // the dialog: the new game drops it once confirmed, and cancelling keeps it (#38 decision).
+    applyPoolEdit();
+    newGameDialog.showModal();
+  });
 
   const undoDraw = () => {
     if (!canUndo()) {

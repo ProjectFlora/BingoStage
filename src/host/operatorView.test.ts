@@ -1099,4 +1099,79 @@ describe('pool settings in the operator window (#38)', () => {
     expect(createSettingsStore({ storage }).load()).toEqual({ status: 'empty' });
     expect(createGameStore({ storage, now: () => 0 }).load()).toEqual({ status: 'empty' });
   });
+
+  it('commits a typed pool edit when the new-game button opens the dialog', () => {
+    const storage = memoryStorage();
+    const root = mountOperator({}, storageServices(storage));
+    const [, max] = poolInputs(root);
+    // The operator types a new highest number and clicks Start new game right away: the focused
+    // input never fires `change`, so the button commits the edit before the dialog opens, and the
+    // new game draws from the committed range (#38 decision). 1-100 is 100 numbers: five equal
+    // columns of 20 with the labels on.
+    const doc = globalThis.document as unknown as { activeElement: FakeElement | null };
+    doc.activeElement = max;
+    max.value = '100';
+    click(buttonWith(root, en.newGame));
+    expect(createSettingsStore({ storage }).load()).toMatchObject({
+      status: 'loaded',
+      settings: { poolMin: 1, poolMax: 100, columnLabels: true },
+    });
+    const dialog = [...root.walk()].find((node) => node.tag === 'dialog' && node.open);
+    const confirm = dialog === undefined ? undefined : buttonWith(dialog, en.newGameConfirmYes);
+    click(confirm as FakeElement);
+    expect(createGameStore({ storage, now: () => 0 }).load()).toMatchObject({
+      status: 'loaded',
+      state: { pool: { min: 1, max: 100, labels: ['B', 'I', 'N', 'G', 'O'] } },
+    });
+  });
+
+  it('opens the new-game dialog over a rejected draft and keeps the draft on cancel', () => {
+    const storage = memoryStorage();
+    const root = mountOperator({}, storageServices(storage));
+    const [min] = poolInputs(root);
+    // A rejected draft does not block the dialog, and cancelling keeps the draft for the
+    // operator to fix or reset (#38 decision).
+    min.value = '0';
+    fire(min, 'change');
+    expect(byClass(root, 'operator-pool-error')?.hidden).toBe(false);
+    click(buttonWith(root, en.newGame));
+    const dialog = [...root.walk()].find((node) => node.tag === 'dialog' && node.open);
+    expect(dialog).toBeDefined();
+    const cancel = dialog === undefined ? undefined : buttonWith(dialog, en.cancel);
+    click(cancel as FakeElement);
+    expect(min.value).toBe('0');
+    expect(byClass(root, 'operator-pool-error')?.hidden).toBe(false);
+    expect(byClass(root, 'operator-pool-effective')?.hidden).toBe(false);
+    expect(createSettingsStore({ storage }).load()).toEqual({ status: 'empty' });
+    expect(createGameStore({ storage, now: () => 0 }).load()).toEqual({ status: 'empty' });
+  });
+
+  it('drops a rejected draft and refills the controls on a confirmed new game', () => {
+    const storage = memoryStorage();
+    const root = mountOperator({}, storageServices(storage));
+    const [min, max] = poolInputs(root);
+    // A rejected draft with the focus on the lowest-number input: closing the dialog gives the
+    // focus back to the input, which `refreshSettings` then leaves alone, so the new game must
+    // refill the controls explicitly (#38 decision).
+    min.value = '0';
+    fire(min, 'change');
+    expect(byClass(root, 'operator-pool-error')?.hidden).toBe(false);
+    const doc = globalThis.document as unknown as { activeElement: FakeElement | null };
+    doc.activeElement = min;
+    click(buttonWith(root, en.newGame));
+    const dialog = [...root.walk()].find((node) => node.tag === 'dialog' && node.open);
+    const confirm = dialog === undefined ? undefined : buttonWith(dialog, en.newGameConfirmYes);
+    click(confirm as FakeElement);
+    // The new game draws from the settings pool, and the controls show that pool again: the
+    // draft and its notices are gone even with the focus on the input.
+    expect(min.value).toBe('1');
+    expect(max.value).toBe('75');
+    expect(labelsCheckbox(root).checked).toBe(true);
+    expect(byClass(root, 'operator-pool-error')?.hidden).toBe(true);
+    expect(byClass(root, 'operator-pool-effective')?.hidden).toBe(true);
+    expect(createGameStore({ storage, now: () => 0 }).load()).toMatchObject({
+      status: 'loaded',
+      state: { pool: { min: 1, max: 75, labels: ['B', 'I', 'N', 'G', 'O'] } },
+    });
+  });
 });
