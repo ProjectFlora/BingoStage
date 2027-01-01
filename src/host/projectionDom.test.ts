@@ -472,5 +472,17 @@ describe('createProjectionDom', () => {
       dom.show(screen({ announcement: 'B 7' }));
       expect(liveRegions[0]?.textContent).toBe('B 7');
     });
+
+    it('writes each item its column label length, for the stylesheet to shrink it', () => {
+      stubFrames();
+      const { root, dom } = setupDom();
+      const { items } = recapEls(root);
+      const long = [recapItem(42, 'LONG LABEL'), recapItem(7, null)];
+      dom.show(screen({ recap: { items: long, playing: false, speed: 1, step: null } }));
+      // A long column label shrinks to its share of the row from its character count, so it never
+      // pushes the enlarged number out of the screen; a label-less item counts as one character.
+      expect(items()[0]!.styleProperties.get('--label-chars')).toBe('10');
+      expect(items()[1]!.styleProperties.get('--label-chars')).toBe('1');
+    });
   });
 });

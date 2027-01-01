@@ -264,9 +264,13 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
 
   /** Builds the recap list and restarts it at the first number. */
   const buildRecapList = (items: readonly RecapItem[]) => {
-    recapListItems = items.map((item) =>
-      element('li', 'projection-recap-item', ...numberParts(item, 'projection-recap')),
-    );
+    recapListItems = items.map((item) => {
+      const li = element('li', 'projection-recap-item', ...numberParts(item, 'projection-recap'));
+      // A long column label shrinks to its share of the row from its character count, as the
+      // projection badge does, so it never pushes the enlarged number out of the screen.
+      li.style.setProperty('--label-chars', `${item.label === null ? 1 : [...item.label].length}`);
+      return li;
+    });
     recapList.replaceChildren(...recapListItems);
     recapPosition = 0;
     recapAnnounced = -1;

@@ -432,6 +432,7 @@ body {
 /*
  * The list scrolls up through the band: its top starts at the center and --recap-position (set by
  * the view) moves it up by that many rows, so the item at floor(position) is the one in the band.
+ * It is the query container of its items: a column label sizes its font from the row width.
  */
 .projection-recap-list {
   position: absolute;
@@ -442,6 +443,7 @@ body {
   padding: 0;
   list-style: none;
   transform: translateY(calc(var(--recap-row) * var(--recap-position, 0) * -1));
+  container-type: inline-size;
 }
 
 .projection-recap-item {
@@ -462,9 +464,15 @@ body {
   font-size: calc(var(--u) * 9);
 }
 
+/*
+ * Column labels can be any length, and the active number is large: size the label from its
+ * character count (the view writes --label-chars per item) so a long one shrinks to its share of
+ * the row instead of pushing the number out of the viewport, as the projection badge does. The
+ * number keeps its size; a short label keeps the regular 0.5em.
+ */
 .projection-recap-label {
   color: var(--accent);
-  font-size: 0.5em;
+  font-size: min(0.5em, calc(40cqi / (var(--label-chars, 1) + 0.6)));
   font-weight: 600;
 }
 
