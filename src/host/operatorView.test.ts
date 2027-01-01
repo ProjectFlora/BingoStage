@@ -899,4 +899,76 @@ describe('pool settings in the operator window (#38)', () => {
     expect(max.value).toBe('75');
     expect(labelsCheckbox(root).checked).toBe(true);
   });
+
+  it('shows the pool in effect on the locked controls after a settings reset', () => {
+    const storage = memoryStorage();
+    // A drawn game over an unlabeled 100-199 pool: the controls are locked by the draw.
+    const state = recordDraw(
+      createGameState({ settings: { poolMin: 100, poolMax: 199, columnLabels: false } }),
+      { number: 150, label: null, timestamp: 0, effect: 'simple', reason: 'normal' },
+    );
+    const root = mountOperator({ state }, storageServices(storage));
+    click(buttonWith(root, en.settingsReset));
+    const dialog = [...root.walk()].find((node) => node.tag === 'dialog' && node.open);
+    const confirm =
+      dialog === undefined ? undefined : buttonWith(dialog, en.settingsResetConfirmYes);
+    click(confirm as FakeElement);
+    // The reset carries the defaults to the next game...
+    expect(createSettingsStore({ storage }).load()).toMatchObject({
+      status: 'loaded',
+      settings: { poolMin: 1, poolMax: 75, columnLabels: true },
+    });
+    // ...while this game keeps its pool, and the locked controls show that pool, not the reset
+    // settings (#38 review): drawing from it still uses 100-199 without labels.
+    expect(createGameStore({ storage, now: () => 0 }).load()).toMatchObject({
+      status: 'loaded',
+      state: { pool: { min: 100, max: 199, labels: null } },
+    });
+    const [min, max] = poolInputs(root);
+    expect(min.value).toBe('100');
+    expect(max.value).toBe('199');
+    expect(labelsCheckbox(root).checked).toBe(false);
+    expect(min.disabled).toBe(true);
+    expect(max.disabled).toBe(true);
+  });
+
+  it('applies a typed range edit before the draw starts without a change event', () => {
+    const storage = memoryStorage();
+    const root = mountOperator({}, storageServices(storage));
+    const [, max] = poolInputs(root);
+    // The operator types a new highest number and clicks Draw right away: the focused input never
+    // fires `change`, so the draw commits the draft itself (#38 review). 1-100 is 100 numbers:
+    // five equal columns of 20 with the labels on.
+    max.value = '100';
+    click(buttonWith(root, en.drawStart));
+    expect(createSettingsStore({ storage }).load()).toMatchObject({
+      status: 'loaded',
+      settings: { poolMin: 1, poolMax: 100, columnLabels: true },
+    });
+    expect(createGameStore({ storage, now: () => 0 }).load()).toMatchObject({
+      status: 'loaded',
+      state: { pool: { min: 1, max: 100, labels: ['B', 'I', 'N', 'G', 'O'] } },
+    });
+    // The draw went on from the new range: the button now offers to stop the spin.
+    expect(buttonWith(root, en.drawStop).disabled).toBe(false);
+  });
+
+  it('holds the draw while a rejected draft waits on the inputs', () => {
+    const storage = memoryStorage();
+    const root = mountOperator({}, storageServices(storage));
+    const [min] = poolInputs(root);
+    // A rejected draft stays on the inputs; a draw click commits the inputs rather than drawing
+    // from the range the operator is replacing, so it holds the draw (#38 review).
+    min.value = '0';
+    click(buttonWith(root, en.drawStart));
+    expect(byClass(root, 'operator-pool-error')?.hidden).toBe(false);
+    expect(byClass(root, 'operator-pool-error')?.textContent).toBe(en.settingsPoolInvalid);
+    expect(byClass(root, 'operator-pool-effective')?.textContent).toBe(
+      en.settingsPoolEffective('1–75'),
+    );
+    // Nothing was drawn or saved: the button still offers to start.
+    expect(buttonWith(root, en.drawStart).disabled).toBe(false);
+    expect(createSettingsStore({ storage }).load()).toEqual({ status: 'empty' });
+    expect(createGameStore({ storage, now: () => 0 }).load()).toEqual({ status: 'empty' });
+  });
 });

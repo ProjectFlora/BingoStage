@@ -587,10 +587,15 @@ export function mountOperatorView(
    */
   let poolDraftPending = false;
 
-  /** Applies a pool edit from the settings inputs, or shows why it was rejected (#38). */
-  const applyPoolEdit = () => {
+  /**
+   * Applies a pool edit from the settings inputs, or shows why it was rejected (#38). Returns
+   * whether the inputs hold a range the game may draw from: a rejected draft keeps its values and
+   * its notice, and the draw stays held until the draft becomes valid or the settings are reset
+   * (#38 review).
+   */
+  const applyPoolEdit = (): boolean => {
     if (!poolEditable()) {
-      return;
+      return true;
     }
     const result = parsePoolEdit(
       poolMinInput.value,
@@ -610,19 +615,38 @@ export function mountOperatorView(
               ? messages.settingsPoolEndpointTooLarge(MAX_POOL_ENDPOINT)
               : messages.settingsPoolInvalid;
       poolError.hidden = false;
-      const s = gameState.settings;
-      poolEffective.textContent = messages.settingsPoolEffective(`${s.poolMin}–${s.poolMax}`);
+      const pool = gameState.pool;
+      poolEffective.textContent = messages.settingsPoolEffective(`${pool.min}–${pool.max}`);
       poolEffective.hidden = false;
-      return;
+      return false;
     }
     poolDraftPending = false;
     poolError.hidden = true;
     poolEffective.hidden = true;
-    changeSettings({
-      poolMin: result.poolMin,
-      poolMax: result.poolMax,
-      columnLabels: result.columnLabels,
-    });
+    const s = gameState.settings;
+    // An edit that changes nothing leaves the saved settings and the game as they are, so the
+    // draw can commit the inputs without a save on every press (#38 review).
+    if (
+      result.poolMin !== s.poolMin ||
+      result.poolMax !== s.poolMax ||
+      result.columnLabels !== s.columnLabels
+    ) {
+      changeSettings({
+        poolMin: result.poolMin,
+        poolMax: result.poolMax,
+        columnLabels: result.columnLabels,
+      });
+    }
+    return true;
+  };
+
+  // A click on Draw keeps the focus on a focused pool input, so its `change` event never runs:
+  // the draw commits the inputs first, and a rejected draft holds the draw rather than drawing
+  // from a range the operator is replacing (#38 review).
+  const draw = () => {
+    if (applyPoolEdit()) {
+      controller.press();
+    }
   };
 
   const fillEffectSelect = (
@@ -708,13 +732,17 @@ export function mountOperatorView(
       poolDraftPending = false;
       poolError.hidden = true;
       poolEffective.hidden = true;
+      // The controls show the pool the game draws from, not the settings: a settings reset in a
+      // locked game keeps this game's pool and carries the defaults to the next game, and the
+      // locked controls must not misreport the active range (#38 review).
+      const pool = gameState.pool;
       if (document.activeElement !== poolMinInput) {
-        poolMinInput.value = String(s.poolMin);
+        poolMinInput.value = String(pool.min);
       }
       if (document.activeElement !== poolMaxInput) {
-        poolMaxInput.value = String(s.poolMax);
+        poolMaxInput.value = String(pool.max);
       }
-      columnLabelsCheckbox.checked = s.columnLabels;
+      columnLabelsCheckbox.checked = pool.labels !== null;
     }
     poolMinInput.disabled = !editable;
     poolMaxInput.disabled = !editable;
@@ -820,7 +848,7 @@ export function mountOperatorView(
     settings.hidden = !settings.hidden;
     settingsButton.setAttribute('aria-expanded', String(!settings.hidden));
   });
-  drawButton.addEventListener('click', () => controller.press());
+  drawButton.addEventListener('click', draw);
 
   const setReach = (reserved: boolean) => commit(setReachReserved(gameState, reserved), true);
   // The row's own wiring, including which activations hand focus to the reserve button (reachRow.ts).
@@ -934,7 +962,7 @@ export function mountOperatorView(
   // One handler set serves the keys of this window and the shortcut keys the projection window
   // forwards: the operator window stays the single source of truth and applies both the same way.
   const handleShortcut = createShortcutHandlers({
-    draw: () => controller.press(),
+    draw,
     reach: () => setReach(!gameState.reachReserved),
     display: () => toggleDisplayMode(),
     mute: () => changeSettings({ muted: !gameState.settings.muted }),
