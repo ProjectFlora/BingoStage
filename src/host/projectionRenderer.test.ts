@@ -888,5 +888,17 @@ describe('createProjectionRenderer', () => {
       t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
       expect(t.last().recap?.items).not.toBe(before);
     });
+
+    it('ends the recap on reconnect, so a restored window follows the operator', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      expect(t.last().recap).not.toBeNull();
+      t.renderer.reconnect();
+      // The state sync that answers the hello carries no recap state: the recap stays ended until
+      // the operator re-sends a running one.
+      t.renderer.render(sync(drawn()));
+      expect(t.last().recap).toBeNull();
+    });
   });
 });

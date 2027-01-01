@@ -435,6 +435,10 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
     reconnect() {
       active = null;
       clearStage();
+      // The operator may have ended the recap while this window was away: the hello answer's state
+      // sync carries no recap state, so drop the stale one. A recap still running is re-sent by
+      // the operator (#117 review).
+      endRecap();
     },
     dispose() {
       clearStage();
