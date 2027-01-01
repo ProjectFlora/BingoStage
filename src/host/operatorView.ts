@@ -906,6 +906,12 @@ export function mountOperatorView(
       return;
     }
     const next = undoLastDraw(gameState);
+    // The recap has nothing left to show once the undo empties the history: the displays end it on
+    // the empty state sync, so end the operator's recap with them and keep the controls in step
+    // (#117 review). With draws still in the history the recap simply rebuilds its list.
+    if (recapActive && next.history.length === 0) {
+      endRecap();
+    }
     // The draw engine still counts the number as drawn: the next draw creates one from the
     // shortened history. The state sync alone takes the number off the projection (#33).
     controller.reset();

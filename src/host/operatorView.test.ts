@@ -696,6 +696,31 @@ describe('the scrolling recap (#117)', () => {
     expect(buttonWith(h.root, en.recapStart).textContent).toBe(en.recapStart);
     expect(buttonWith(h.root, en.recapStart).disabled).toBe(true);
   });
+
+  it('ends the recap when an undo empties the history', () => {
+    const h = mountWithLink(game([7]));
+    h.clear();
+    click(buttonWith(h.root, en.recapStart));
+    h.clear();
+    click(buttonWith(h.root, en.undo));
+    click(dialogConfirm(h.root, en.undoConfirm(1, '7'), en.undoConfirmYes));
+    expect(recapCommands(h)).toEqual([{ action: 'stop' }]);
+    expect(buttonWith(h.root, en.recapStart).textContent).toBe(en.recapStart);
+    expect(playback(h.root).hidden).toBe(true);
+    expect(controlByLabel(h.root, en.recapOrder).disabled).toBe(false);
+  });
+
+  it('keeps the recap running when an undo leaves draws in the history', () => {
+    const h = mountWithLink(game([7, 42]));
+    h.clear();
+    click(buttonWith(h.root, en.recapStart));
+    h.clear();
+    click(buttonWith(h.root, en.undo));
+    click(dialogConfirm(h.root, en.undoConfirm(2, '42'), en.undoConfirmYes));
+    expect(recapCommands(h)).toEqual([]);
+    expect(buttonWith(h.root, en.recapStop).textContent).toBe(en.recapStop);
+    expect(playback(h.root).hidden).toBe(false);
+  });
 });
 
 describe('bindProjectionHidden', () => {
