@@ -4,7 +4,8 @@
  *
  * - First press: effect selection picks the effect, the draw engine draws the number, and the draw
  *   is recorded in the state at once (so a close during the spin keeps it). The projection side
- *   gets `effect-start`, and the effect's `loop` cue starts
+ *   gets `effect-start`, and the effect's `loop` cue starts. A reserved reach round in highlight
+ *   mode also plays the bundled `reach` call at the start (#120)
  * - Second press: once the minimum spin time has elapsed since the start, the projection side gets
  *   `effect-stop-request`, the loop stops, and a single `stop` sound plays at once
  * - `effect-stopping` for the round (the projection side has asked its effect to land, at a time it
@@ -49,6 +50,9 @@ export type DrawPhase = 'waiting' | 'spinning' | 'revealing';
  * (Split-flap, as designed), so this never fires on a legitimate landing.
  */
 export const SETTLE_TIMEOUT_MS = 10_000;
+
+/** The id of the bundled sound the light reach highlight plays when its round starts (#120). */
+const REACH_HIGHLIGHT_SOUND = 'reach';
 
 export interface DrawControllerDeps {
   /** The current game state. */
@@ -248,6 +252,11 @@ export function createDrawController(deps: DrawControllerDeps): DrawController {
     stopSoundsStarted = false;
     if (sounds.loop !== undefined) {
       stopLoop = deps.sounds.loop(sounds.loop);
+    }
+    // The light reach highlight marks its round with a distinct call at the start (#120). Mute and
+    // volume apply through the sound manager, like every sound.
+    if (record.reason === 'reach' && next.settings.reachMode === 'highlight') {
+      deps.sounds.play(REACH_HIGHLIGHT_SOUND);
     }
     // The effect starts first, so a state sync that the new state triggers keeps the number hidden
     // on the projection side until the stop.
