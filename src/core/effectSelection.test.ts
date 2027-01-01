@@ -370,7 +370,10 @@ describe('previewNextEffect', () => {
 
   it('names the milestone effect for a reserved highlight round on a milestone round', () => {
     const state = setReachReserved(
-      withDraws(game({ reachMode: 'highlight', milestoneInterval: 5, milestoneEffect: 'fireworks' }), 4),
+      withDraws(
+        game({ reachMode: 'highlight', milestoneInterval: 5, milestoneEffect: 'fireworks' }),
+        4,
+      ),
       true,
     );
     expect(previewNextEffect(state)).toEqual({ round: 5, reason: 'reach', effect: 'fireworks' });

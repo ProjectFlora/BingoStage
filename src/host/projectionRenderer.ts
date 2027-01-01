@@ -226,9 +226,7 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
       // The light reach highlight (#120): a running reach round in highlight mode. It follows the
       // running draw, so it ends with the round and never carries over to the next one.
       reachHighlight:
-        active !== null &&
-        active.reason === 'reach' &&
-        state?.settings.reachMode === 'highlight',
+        active !== null && active.reason === 'reach' && state?.settings.reachMode === 'highlight',
       announcement:
         current === null
           ? active !== null

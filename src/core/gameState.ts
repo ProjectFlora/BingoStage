@@ -179,9 +179,7 @@ function checkSettings(value: unknown): GameSettings {
   // stored object stays valid. A present value must be a reach mode.
   const reachMode = value.reachMode === undefined ? 'effect' : value.reachMode;
   if (!oneOf(REACH_MODES, reachMode)) {
-    throw new RangeError(
-      `reachMode must be 'effect' or 'highlight', got ${String(reachMode)}`,
-    );
+    throw new RangeError(`reachMode must be 'effect' or 'highlight', got ${String(reachMode)}`);
   }
   return {
     effectMode,
