@@ -10,7 +10,12 @@
  * only records them.
  */
 
-import { BINGO_COLUMN_LABELS, BINGO_MAX_NUMBER, BINGO_MIN_NUMBER } from './constants';
+import {
+  BINGO_COLUMN_LABELS,
+  BINGO_MAX_NUMBER,
+  BINGO_MIN_NUMBER,
+  MAX_POOL_ENDPOINT,
+} from './constants';
 import { labelForNumber, MAX_POOL_SIZE, type PoolConfig, validatePoolConfig } from './drawEngine';
 
 /** The id of a draw effect, such as `'simple'`. */
@@ -198,8 +203,21 @@ function checkSettings(value: unknown): GameSettings {
   if (typeof columnLabels !== 'boolean') {
     throw new RangeError(`columnLabels must be a boolean, got ${String(columnLabels)}`);
   }
-  if (poolMin > poolMax) {
-    throw new RangeError(`poolMin must not exceed poolMax, got ${poolMin} > ${poolMax}`);
+  // The settings endpoints follow the rules of the operator inputs (#38 review): from 1 up to
+  // MAX_POOL_ENDPOINT, the lowest below the highest. The explicit PoolConfig API keeps its wider
+  // domain; this is the settings' own rule.
+  if (poolMin < BINGO_MIN_NUMBER || poolMax < BINGO_MIN_NUMBER) {
+    throw new RangeError(
+      `poolMin and poolMax must be at least ${BINGO_MIN_NUMBER}, got ${poolMin} and ${poolMax}`,
+    );
+  }
+  if (poolMin > MAX_POOL_ENDPOINT || poolMax > MAX_POOL_ENDPOINT) {
+    throw new RangeError(
+      `poolMin and poolMax must be at most ${MAX_POOL_ENDPOINT}, got ${poolMin} and ${poolMax}`,
+    );
+  }
+  if (poolMin >= poolMax) {
+    throw new RangeError(`poolMin must be below poolMax, got ${poolMin} >= ${poolMax}`);
   }
   const poolSize = poolMax - poolMin + 1;
   if (poolSize > MAX_POOL_SIZE) {

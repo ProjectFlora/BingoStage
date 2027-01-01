@@ -17,6 +17,7 @@ import {
   undoLastDraw,
   updateSettings,
 } from './gameState';
+import { MAX_POOL_ENDPOINT } from './constants';
 
 function deepFreeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null) {
@@ -394,6 +395,8 @@ describe('updateSettings', () => {
     ['volume', Number.NaN],
     ['muted', 'yes'],
     ['poolMin', 76],
+    ['poolMin', 75],
+    ['poolMin', 0],
     ['poolMin', 1.5],
     ['poolMax', 1.5],
     ['columnLabels', 'yes'],
@@ -458,6 +461,47 @@ describe('pool settings (#38)', () => {
     expect(
       parseGameSettings({ ...DEFAULT_SETTINGS, poolMax: 77, columnLabels: false }).poolMax,
     ).toBe(77);
+  });
+
+  it('rejects stored endpoints the operator inputs reject', () => {
+    // Below 1, and equal endpoints (#38 review): the settings apply the same endpoint rules as
+    // the inputs, while the explicit PoolConfig API keeps its wider domain.
+    expect(() =>
+      parseGameSettings({ ...DEFAULT_SETTINGS, poolMin: 0, poolMax: 5, columnLabels: false }),
+    ).toThrow(RangeError);
+    expect(() =>
+      parseGameSettings({ ...DEFAULT_SETTINGS, poolMin: 5, poolMax: 5, columnLabels: false }),
+    ).toThrow(RangeError);
+  });
+
+  it('rejects stored endpoints beyond the largest supported number', () => {
+    // Nine digits is the board paging's limit; both endpoints stay within it (#38 review).
+    expect(() =>
+      parseGameSettings({
+        ...DEFAULT_SETTINGS,
+        poolMin: 999_999_995,
+        poolMax: 1_000_000_000,
+        columnLabels: false,
+      }),
+    ).toThrow(RangeError);
+    // A small pool far above the cap fails on the endpoint, not on the size.
+    expect(() =>
+      parseGameSettings({
+        ...DEFAULT_SETTINGS,
+        poolMin: 1_000_000_000_000_000,
+        poolMax: 1_000_000_000_000_074,
+        columnLabels: false,
+      }),
+    ).toThrow(RangeError);
+    // The cap itself is within the rules.
+    expect(
+      parseGameSettings({
+        ...DEFAULT_SETTINGS,
+        poolMin: 999_999_990,
+        poolMax: MAX_POOL_ENDPOINT,
+        columnLabels: false,
+      }).poolMax,
+    ).toBe(MAX_POOL_ENDPOINT);
   });
 });
 
