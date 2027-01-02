@@ -431,6 +431,28 @@ describe('createProjectionDom', () => {
       expect(activeIndex()).toBe(2);
     });
 
+    it('advances at most one number after a long visible frame gap', () => {
+      const frames = stubFrames();
+      const { root, dom, liveRegions } = setupDom();
+      const { activeIndex } = recapEls(root);
+      const ten = Array.from({ length: 10 }, (_, index) => recapItem(index + 1));
+      dom.show(screen({ recap: { items: ten, playing: true, speed: 3, step: null } }));
+      frames.tick(16); // The first frame sets the clock.
+
+      // The main thread stalled for 2 s while the window stayed visible: the next callback's
+      // interval covers the stall, which at speed 3 is 3 rows, and would carry three numbers
+      // past the band without marking or announcing them. The bound lets one callback advance
+      // at most one row, so playback continues from where it stopped.
+      frames.tick(2000);
+      expect(activeIndex()).toBe(1);
+      expect(liveRegions[0]?.textContent).toBe('2');
+
+      // The numbers after the gap scroll through one at a time as playback continues.
+      frames.tick(2000);
+      expect(activeIndex()).toBe(2);
+      expect(liveRegions[0]?.textContent).toBe('3');
+    });
+
     it('removes the visibility listener on dispose', () => {
       stubFrames();
       const { dom, listenerCount } = setupDom();

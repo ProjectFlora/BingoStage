@@ -57,6 +57,15 @@ const MAX_FIT_STEPS = 6;
  */
 const RECAP_ROWS_PER_SECOND = 0.5;
 
+/**
+ * The most rows one recap frame may advance (#117 review). A main-thread stall delays the
+ * `requestAnimationFrame` callback, and the next callback's interval then covers the whole stall:
+ * without a bound, one callback would carry several numbers past the read band without marking or
+ * announcing them. One row crosses at most one boundary, and no ordinary frame at any allowed speed
+ * comes near it (at speed 8 a frame would have to take a quarter of a second).
+ */
+const RECAP_MAX_ROWS_PER_FRAME = 1;
+
 /** Writes the number board: one group per column, each with its label and its numbers. */
 function renderBoard(board: NumberBoard, messages: Messages): Node[] {
   return board.columns.map((column) => {
@@ -250,7 +259,11 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
     recapLastTime = timestamp;
     const count = recapItems?.length ?? 0;
     if (recapPlaying && count > 0) {
-      recapPosition += recapSpeed * RECAP_ROWS_PER_SECOND * dt;
+      // Bound the catch-up: after a stall the interval covers the stalled time, and an unbounded
+      // callback would carry several numbers past the band at once, skipping them. The bound keeps
+      // playback continuing from where it stopped instead (#117 review).
+      const advance = Math.min(recapSpeed * RECAP_ROWS_PER_SECOND * dt, RECAP_MAX_ROWS_PER_FRAME);
+      recapPosition += advance;
       // A pass ends once the last number has scrolled through the band; the next pass starts over.
       if (recapPosition >= count) {
         recapPosition %= count;
