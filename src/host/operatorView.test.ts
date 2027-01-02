@@ -13,6 +13,7 @@ import { createBoardPageControl, type BoardPageControl } from './boardPageContro
 import { createOperatorLink, type OperatorLink, type ProjectionWindowHandle } from './operatorLink';
 import {
   bindProjectionHidden,
+  createProjectionWindowLink,
   mountOperatorView,
   openProjectionWindow,
   type OperatorViewOptions,
@@ -1259,5 +1260,97 @@ describe('pool settings in the operator window (#38)', () => {
       status: 'loaded',
       state: { pool: { min: 1, max: 75, labels: ['B', 'I', 'N', 'G', 'O'] } },
     });
+  });
+});
+
+describe('projection window placement (#121)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** The parts of `window` the projection link uses, plus whatever a test adds for placement. */
+  function stubWindow(open: () => unknown, extra: Record<string, unknown> = {}): void {
+    vi.stubGlobal('window', {
+      location: { origin: 'https://example.test', href: 'https://example.test/index.html' },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      open,
+      setInterval: () => 0,
+      clearInterval: () => {},
+      ...extra,
+    });
+  }
+
+  function fakeProjectionWindow(): {
+    closed: boolean;
+    moveTo: ReturnType<typeof vi.fn>;
+    resizeTo: ReturnType<typeof vi.fn>;
+    focus: ReturnType<typeof vi.fn>;
+    postMessage: ReturnType<typeof vi.fn>;
+  } {
+    return {
+      closed: false,
+      moveTo: vi.fn(),
+      resizeTo: vi.fn(),
+      focus: vi.fn(),
+      postMessage: vi.fn(),
+    };
+  }
+
+  it('places the opened window on the external display when the browser supports it', async () => {
+    const opened = fakeProjectionWindow();
+    const laptop = {
+      isInternal: true,
+      availLeft: 0,
+      availTop: 0,
+      availWidth: 1440,
+      availHeight: 900,
+    };
+    const projector = {
+      isInternal: false,
+      availLeft: 1440,
+      availTop: 0,
+      availWidth: 1280,
+      availHeight: 720,
+    };
+    const getScreenDetails = vi.fn(() =>
+      Promise.resolve({ screens: [laptop, projector], currentScreen: laptop }),
+    );
+    stubWindow(() => opened, { getScreenDetails, screen: { isExtended: true } });
+
+    const link = createProjectionWindowLink(() => createGameState());
+    expect(link.open()).toBe('opened');
+    // Called synchronously from the open, so the permission prompt can use the click's activation.
+    expect(getScreenDetails).toHaveBeenCalledOnce();
+    await vi.waitFor(() => {
+      expect(opened.moveTo).toHaveBeenCalledWith(1440, 0);
+      expect(opened.resizeTo).toHaveBeenCalledWith(1280, 720);
+    });
+    link.dispose();
+  });
+
+  it('leaves the window alone when the browser lacks the API', () => {
+    const opened = fakeProjectionWindow();
+    // No `getScreenDetails` and no `screen` at all: the gate must not throw.
+    stubWindow(() => opened);
+
+    const link = createProjectionWindowLink(() => createGameState());
+    expect(link.open()).toBe('opened');
+    expect(opened.moveTo).not.toHaveBeenCalled();
+    expect(opened.resizeTo).not.toHaveBeenCalled();
+    link.dispose();
+  });
+
+  it('leaves the window alone on a single or mirrored display', () => {
+    const opened = fakeProjectionWindow();
+    const getScreenDetails = vi.fn(() => Promise.resolve({ screens: [], currentScreen: {} }));
+    stubWindow(() => opened, { getScreenDetails, screen: { isExtended: false } });
+
+    const link = createProjectionWindowLink(() => createGameState());
+    expect(link.open()).toBe('opened');
+    expect(getScreenDetails).not.toHaveBeenCalled();
+    expect(opened.moveTo).not.toHaveBeenCalled();
+    expect(opened.resizeTo).not.toHaveBeenCalled();
+    link.dispose();
   });
 });

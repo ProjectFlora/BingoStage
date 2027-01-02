@@ -58,6 +58,7 @@ import {
 import { countBoardPages, pageGridFor } from './numberBoard';
 import type { ProjectionWindowHandle } from './operatorLink';
 import { bindReachRow } from './reachRow';
+import { placeProjectionWindowOnExternalScreen, type ScreenDetailsLike } from './screenPlacement';
 import {
   applySoundSettings,
   createSessionDrawController,
@@ -116,6 +117,11 @@ function fromOwnFrame(event: MessageEvent): boolean {
   );
 }
 
+/** The Window Management API as TypeScript sees it: not in the DOM library yet (#121). */
+interface WindowWithScreenDetails extends Window {
+  getScreenDetails?: () => Promise<ScreenDetailsLike>;
+}
+
 /**
  * Creates the link to the projection window, which `open()` opens as a popup. Messages from the
  * frames of this page (the preview) are left to their own link.
@@ -123,7 +129,23 @@ function fromOwnFrame(event: MessageEvent): boolean {
 export function createProjectionWindowLink(getState: () => GameState): OperatorLink {
   return linkTo(
     PROJECTION_VIEW,
-    (url, name) => window.open(url, name),
+    (url, name) => {
+      const opened = window.open(url, name);
+      if (opened !== null) {
+        // #121: best effort, and inside the click that opens the window, so calling
+        // getScreenDetails synchronously here is what lets the browser ask for the
+        // window-management permission on the first use. Every failure, and a browser without the
+        // API or with a single or mirrored display, keeps today's behavior: the operator moves the
+        // window onto the projector by hand.
+        placeProjectionWindowOnExternalScreen(opened, {
+          getScreenDetails: (window as WindowWithScreenDetails).getScreenDetails?.bind(window),
+          isExtended: (window.screen as (Screen & { isExtended?: boolean }) | undefined)
+            ?.isExtended,
+          logger: console,
+        });
+      }
+      return opened;
+    },
     getState,
     (event) => !fromOwnFrame(event),
   );
