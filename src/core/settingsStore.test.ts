@@ -49,6 +49,11 @@ const CUSTOM_SETTINGS: GameSettings = {
   minSpinMs: 3500,
   volume: 0.4,
   muted: true,
+  // A raffle pool (#38): 10–59 without column labels.
+  poolMin: 10,
+  poolMax: 59,
+  columnLabels: false,
+  boardTextSize: 'large',
 };
 
 describe('createSettingsStore', () => {
@@ -183,6 +188,26 @@ describe('corrupt and unsupported data', () => {
     });
     const store = createSettingsStore({ storage });
     expect(store.load()).toEqual({ status: 'loaded', settings: DEFAULT_SETTINGS });
+  });
+
+  it('loads settings saved before the pool fields with the pool defaults (#38)', () => {
+    // The settings of an older version: every field but the pool ones (#38) added later.
+    const legacy: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    delete legacy.poolMin;
+    delete legacy.poolMax;
+    delete legacy.columnLabels;
+    const storage = memoryStorage({
+      [SETTINGS_STORAGE_KEY]: envelope({
+        schemaVersion: SETTINGS_SCHEMA_VERSION,
+        settings: legacy,
+      }),
+    });
+    const store = createSettingsStore({ storage });
+    // The load fills in the pool defaults: the standard bingo pool (#38).
+    expect(store.load()).toEqual({
+      status: 'loaded',
+      settings: { ...DEFAULT_SETTINGS, poolMin: 1, poolMax: 75, columnLabels: true },
+    });
   });
 });
 

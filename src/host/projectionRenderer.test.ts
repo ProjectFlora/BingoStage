@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createGameState, type GameState, recordDraw, setDisplayMode } from '../core';
+import {
+  createGameState,
+  type GameState,
+  recordDraw,
+  setDisplayMode,
+  updateSettings,
+} from '../core';
 import { en } from '../i18n/messages/en';
 import { ja } from '../i18n/messages/ja';
 import type { Messages } from '../i18n';
@@ -469,6 +475,57 @@ describe('createProjectionRenderer', () => {
       expect(t.last().boardPage).toBeNull();
       expect(t.last().boardGrid).toEqual({ columns: 10, rows: 15 });
       expect(pageNumbers(t.last())).toHaveLength(150);
+    });
+  });
+
+  describe('board text size (#118)', () => {
+    const bigPool = createGameState({ pool: { min: 1, max: 2_000 } });
+    const boardMode = setDisplayMode(bigPool, 'board');
+    const largeMode = updateSettings(boardMode, { boardTextSize: 'large' });
+    const pageNumbers = (screen: ProjectionScreen) =>
+      screen.board?.columns.flatMap((column) => column.cells.map((cell) => cell.number)) ?? [];
+
+    it('pages the board at the size the state carries', () => {
+      const t = setup();
+      t.renderer.render(sync(gameWith([[160, null]], boardMode)));
+      expect(t.last().boardPage).toEqual({ index: 1, count: 14 });
+      expect(t.last().boardGrid).toEqual({ columns: 10, rows: 15 });
+      t.renderer.render(sync(gameWith([[160, null]], largeMode)));
+      // The large size holds 100 numbers per page: 160 lands on page 1 of 20.
+      expect(t.last().boardPage).toEqual({ index: 1, count: 20 });
+      expect(t.last().boardGrid).toEqual({ columns: 10, rows: 10 });
+      expect(pageNumbers(t.last())).toContain(160);
+      expect(pageNumbers(t.last())).not.toContain(100);
+    });
+
+    it('pages the standard 75-ball board only at the large size', () => {
+      const t = setup();
+      const board75 = setDisplayMode(createGameState(), 'board');
+      t.renderer.render(sync(board75));
+      expect(t.last().boardPage).toBeNull();
+      expect(t.last().boardGrid).toEqual({ columns: 16, rows: 5 });
+      const large75 = updateSettings(board75, { boardTextSize: 'large' });
+      t.renderer.render(sync(large75));
+      expect(t.last().boardPage).toEqual({ index: 0, count: 3 });
+      expect(t.last().boardGrid).toEqual({ columns: 7, rows: 5 });
+      expect(pageNumbers(t.last())).toHaveLength(30);
+    });
+
+    it('keeps the operator page across a size change, clamped to the new range', () => {
+      const t = setup();
+      t.renderer.render({ type: 'board-page', payload: { page: 12 } });
+      t.renderer.render(sync(boardMode));
+      expect(t.last().boardPage).toEqual({ index: 12, count: 14 });
+      // The large size has more pages, so the index stays valid and the operator keeps its page.
+      t.renderer.render(sync(largeMode));
+      expect(t.last().boardPage).toEqual({ index: 12, count: 20 });
+      // Back to the standard size: 12 of 14 pages is still in range.
+      t.renderer.render(sync(boardMode));
+      expect(t.last().boardPage).toEqual({ index: 12, count: 14 });
+      // An index past the standard size's last page clamps to it.
+      t.renderer.render({ type: 'board-page', payload: { page: 19 } });
+      t.renderer.render(sync(boardMode));
+      expect(t.last().boardPage).toEqual({ index: 13, count: 14 });
     });
   });
 

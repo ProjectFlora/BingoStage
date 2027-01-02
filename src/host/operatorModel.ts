@@ -4,11 +4,14 @@
  * tested without a browser.
  */
 import {
+  BINGO_COLUMN_LABELS,
   type DrawReason,
   type DrawRecord,
   type EffectId,
   type GameSettings,
   type GameState,
+  MAX_POOL_ENDPOINT,
+  MAX_POOL_SIZE,
   previewNextEffect,
 } from '../core';
 import type { Messages } from '../i18n';
@@ -99,4 +102,67 @@ export function parseMinSpinSeconds(value: string): number | null {
     return null;
   }
   return Math.round(seconds * 1000);
+}
+
+/**
+ * The pool edit of the settings (#38): the new pool fields, or the reason the edit was rejected.
+ * The reasons pick the message the screen shows: `invalid` for inputs that are not whole numbers
+ * of 1 or more with the highest above the lowest, `endpointTooLarge` for an endpoint above
+ * `MAX_POOL_ENDPOINT`, `tooLarge` for a pool above the engine's limit, and `labels` for a labeled
+ * pool that does not split into equal columns.
+ */
+export type PoolEditResult =
+  | {
+      readonly ok: true;
+      readonly poolMin: number;
+      readonly poolMax: number;
+      readonly columnLabels: boolean;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: 'invalid' | 'endpointTooLarge' | 'tooLarge' | 'labels';
+    };
+
+/** Reads a pool input as a whole number of 1 or more, or `null` when it is not one. */
+function parseWholeNumber(value: string): number | null {
+  const trimmed = value.trim();
+  if (trimmed === '') {
+    return null;
+  }
+  const number = Number(trimmed);
+  if (!Number.isSafeInteger(number) || number < 1) {
+    return null;
+  }
+  return number;
+}
+
+/**
+ * Reads the lowest/highest number inputs and the labels checkbox as a pool edit (#38). The edit
+ * must describe a valid {@link PoolConfig} the engine accepts: whole numbers from 1, endpoints at
+ * most `MAX_POOL_ENDPOINT` so the board stays legible, the highest above the lowest, at most
+ * `MAX_POOL_SIZE` numbers, and — with the labels on — a size that splits into equal columns.
+ */
+export function parsePoolEdit(
+  minText: string,
+  maxText: string,
+  columnLabels: boolean,
+): PoolEditResult {
+  const min = parseWholeNumber(minText);
+  const max = parseWholeNumber(maxText);
+  if (min === null || max === null || max <= min) {
+    return { ok: false, reason: 'invalid' };
+  }
+  // The endpoint cap comes before the size: an endpoint beyond the board paging's legibility
+  // limit is the fault to name, even when the size would fault first (#38 review).
+  if (min > MAX_POOL_ENDPOINT || max > MAX_POOL_ENDPOINT) {
+    return { ok: false, reason: 'endpointTooLarge' };
+  }
+  const size = max - min + 1;
+  if (size > MAX_POOL_SIZE) {
+    return { ok: false, reason: 'tooLarge' };
+  }
+  if (columnLabels && size % BINGO_COLUMN_LABELS.length !== 0) {
+    return { ok: false, reason: 'labels' };
+  }
+  return { ok: true, poolMin: min, poolMax: max, columnLabels };
 }
