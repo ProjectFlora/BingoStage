@@ -61,7 +61,7 @@ export const ja: Messages = {
   startupStart: '開始',
   startupStartSingle: 'シングル画面で開始',
   startupProjectionHint:
-    '次にプロジェクション画面を開きます。プロジェクター上の画面へ動かし、Fキーで全画面表示にしてください。',
+    '次にプロジェクション画面を開きます。ブラウザが許可すれば、プロジェクター側の画面に開きます。開かない場合は動かし、Fキーで全画面表示にしてください。',
   startupResetNotice: '保存されたゲームを読み取れませんでした。新しいゲームを開始できます。',
   startupResetBackedUp: 'データのコピーは残してあります。',
   startupClearFailed: '保存されたゲームを削除できませんでした。もう一度お試しください。',

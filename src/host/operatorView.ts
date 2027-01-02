@@ -58,6 +58,7 @@ import {
 import { countBoardPages, pageGridFor } from './numberBoard';
 import type { ProjectionWindowHandle } from './operatorLink';
 import { bindReachRow } from './reachRow';
+import { startProjectionPlacement, type ScreenDetailsLike } from './screenPlacement';
 import {
   applySoundSettings,
   createSessionDrawController,
@@ -116,6 +117,11 @@ function fromOwnFrame(event: MessageEvent): boolean {
   );
 }
 
+/** The Window Management API as TypeScript sees it: not in the DOM library yet (#121). */
+interface WindowWithScreenDetails extends Window {
+  getScreenDetails?: () => Promise<ScreenDetailsLike>;
+}
+
 /**
  * Creates the link to the projection window, which `open()` opens as a popup. Messages from the
  * frames of this page (the preview) are left to their own link.
@@ -123,7 +129,25 @@ function fromOwnFrame(event: MessageEvent): boolean {
 export function createProjectionWindowLink(getState: () => GameState): OperatorLink {
   return linkTo(
     PROJECTION_VIEW,
-    (url, name) => window.open(url, name),
+    (url, name) => {
+      // #121: best effort. The screen-details request starts before window.open: the open
+      // consumes the transient activation Chromium needs to ask for the window-management
+      // permission, while getScreenDetails keeps that activation for the pop-up, so calling it
+      // here, synchronously in the click, is what lets the browser ask for the permission on
+      // the first use. Every failure, and a browser without the API or with a single or mirrored
+      // display, keeps today's behavior: the operator moves the window onto the projector by
+      // hand. A blocked pop-up leaves the started request unplaced; it is never awaited.
+      const placement = startProjectionPlacement({
+        getScreenDetails: (window as WindowWithScreenDetails).getScreenDetails?.bind(window),
+        isExtended: (window.screen as (Screen & { isExtended?: boolean }) | undefined)?.isExtended,
+        logger: console,
+      });
+      const opened = window.open(url, name);
+      if (opened !== null && placement !== null) {
+        void placement.place(opened);
+      }
+      return opened;
+    },
     getState,
     (event) => !fromOwnFrame(event),
   );

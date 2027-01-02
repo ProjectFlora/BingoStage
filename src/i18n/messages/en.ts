@@ -261,7 +261,7 @@ export const en: Messages = {
   startupStart: 'Start',
   startupStartSingle: 'Start in single-screen mode',
   startupProjectionHint:
-    'The projection window opens next. Move it to the projector and press F to make it fullscreen.',
+    'The projection window opens next. When the browser allows it, it opens on the projector. Otherwise, move it there and press F to make it fullscreen.',
   startupResetNotice: 'The saved game could not be read. You can start a new game.',
   startupResetBackedUp: 'A copy of the data was kept.',
   startupClearFailed: 'The saved game could not be removed. Please try again.',
