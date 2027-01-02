@@ -825,4 +825,25 @@ describe('the light reach highlight', () => {
     t.renderer.render(reachStart(1));
     expect(t.last().reachHighlight).toBe(false);
   });
+
+  it('keeps the tint of the mode the round started with when the setting changes mid-round', () => {
+    const t = setup();
+    t.renderer.render(sync(highlight));
+    t.renderer.render(reachStart(1));
+    expect(t.last().reachHighlight).toBe(true);
+    // The operator switches to the reach effect while the round runs: the tint stays until the
+    // round ends, like the sound already played (#120 review).
+    t.renderer.render(sync(createGameState()));
+    expect(t.last().reachHighlight).toBe(true);
+  });
+
+  it('applies a mode change made mid-round to the next round', () => {
+    const t = setup();
+    t.renderer.render(sync(createGameState()));
+    t.renderer.render(reachStart(1));
+    expect(t.last().reachHighlight).toBe(false);
+    t.renderer.render(sync(highlight));
+    t.renderer.render(reachStart(2));
+    expect(t.last().reachHighlight).toBe(true);
+  });
 });
