@@ -43,17 +43,24 @@ fully offline once it has been opened online once.
    rejected — this check catches that before the event, not at the venue.
 5. **Allow pop-ups for the site.** The projection window opens as a pop-up;
    if the browser blocks it, the app tells you to allow pop-ups and try again.
-6. **Connect the projector** to the laptop as an extended display.
+6. **Connect the projector** to the laptop as an extended display, not as
+   a mirrored one: a mirrored display is not a second screen the browser
+   can place the projection window on.
 7. **Start the game** with the **Start** button or, when a saved game
    exists, with **Resume** or **Start new**. Pressing any of them also
    unlocks sound and opens the projection window, because browsers require
    one deliberate click first. If the browser blocks the window, allow
    pop-ups and press **Open projection window**.
-8. **Move the projection window** onto the projector, and press **F** in it
-   to make it fullscreen. If Chrome opened it as a tab, drag the tab out
-   into its own window first: a tab cannot be moved onto the projector or
-   made fullscreen on its own.
-9. With only one screen available, use **single-screen mode** instead
+8. **Allow the window permission when the browser asks for it.** On the
+   first open, Chrome and Edge ask whether the site may manage windows on
+   your screens. Allow it, and the projection window opens on the
+   projector's screen and fills it. Without the permission, or in a browser
+   without this support (Firefox and Safari do not have it), the window
+   opens where it does today: move it onto the projector yourself.
+9. **Press F** in the projection window to make it fullscreen. If Chrome
+   opened it as a tab, drag the tab out into its own window first: a tab
+   cannot be moved onto the projector or made fullscreen on its own.
+10. With only one screen available, use **single-screen mode** instead
    (the **Single-screen mode** button, or **Start in single-screen mode** on
    the startup screen).
 
@@ -171,6 +178,12 @@ lets you reserve a special effect for the round right after:
   site, then try again: in the operator window, press **Open projection
   window** again; in single-screen mode, press **Back to two screens** again
   (the game stays in single-screen mode until the window opens).
+- **The projection window did not open on the projector.** It opens there
+  by itself only in Chrome and Edge, with the projector as an extended (not
+  mirrored) display, and with the window permission allowed. If you denied
+  the permission, allow it again for the site in the browser's site
+  settings, next to the pop-up setting, and open the window again. Until
+  then, move the window onto the projector yourself and press **F** in it
 - **The projection window was closed, or the operator window says "Not
   connected".** Open it again from the operator window. It restores the
   current display on its own; the game state is never in the projection
@@ -181,7 +194,8 @@ lets you reserve a special effect for the round right after:
   projection window."
   1. Open the app again and press **Resume**. A new projection window opens
   2. Close the old projection window, the one that shows the message
-  3. Move the new projection window onto the projector, and press **F** in it
+  3. The new projection window opens on the projector when the browser
+     allows it; move it there if it does not, and press **F** in it
 - **The projection window says "Open this window from the operator
   window."** It was opened directly (for example from a bookmark) instead of
   from the operator window. Close it and use the button.

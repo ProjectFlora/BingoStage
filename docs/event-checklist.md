@@ -30,18 +30,24 @@ this checklist verifies.
 ## 2. Venue setup: projector
 
 - [ ] Connect the laptop to the projector and choose extended display, not
-  mirroring
+  mirroring: a mirrored display is not a second screen the browser can
+  place the projection window on
 - [ ] Set the extended display to the projector's resolution, and check
   that text is sharp on the projected screen
 - [ ] Open BingoStage and press **Start** or, when a saved game exists,
   **Resume** or **Start new**: each also enables sound and opens the
   projection window. If the browser blocks the pop-up, allow it and press
   **Open projection window**
+- [ ] On the first open, allow the browser's request to manage windows on
+  your screens (Chrome and Edge): the projection window then opens on the
+  projector screen and fills it. If the window permission is denied or the
+  browser does not support this, the window opens as before and must be
+  moved by hand
 - [ ] If Chrome opened the projection window as a tab, drag the tab out
-  into its own window before moving it to the projector: a tab cannot be
-  moved onto the projector or made fullscreen on its own
-- [ ] Move the projection window onto the projector screen, and press **F**
-  in it to make it fullscreen
+  into its own window: a tab cannot be moved onto the projector or made
+  fullscreen on its own
+- [ ] Check that the projection window is on the projector screen; if it is
+  not, move it there, and press **F** in it to make it fullscreen
 - [ ] Keep the projection window visible during the game: while it is
   covered or in a background tab, its throttled timers make the effects
   take much longer to stop, and the operator window shows "Projection
@@ -78,9 +84,9 @@ this checklist verifies.
 - [ ] Accidental close: close the operator window in the middle of a game,
   reopen the app, and check that it resumes at the last draw. The game is
   saved after every draw. The old projection window stays open and says "Not
-  connected", and **Resume** opens a new one: close the old window, move the
-  new one onto the projector, press **F**, and check that the next draw
-  shows there
+  connected", and **Resume** opens a new one: close the old window; the new
+  one opens on the projector when the browser allows it — move it there if
+  it does not, press **F**, and check that the next draw shows there
 - [ ] Projection window reload: reload it during a draw and check that it
   reconnects and shows the current display again on its own
 - [ ] Projection window close: close it during a draw and check that the
