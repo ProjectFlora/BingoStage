@@ -186,6 +186,12 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
   let recapLastTime: number | null = null;
   /** The item whose number the live region last announced, so a number is announced once (#117). */
   let recapAnnounced = -1;
+  /**
+   * The item that currently holds the active mark, so a frame rewrites only the two items the band
+   * moves between and never walks the whole list: the list can hold every number of the largest
+   * pools (#117 review). `-1` while no item is marked.
+   */
+  let recapActiveItem = -1;
 
   /**
    * Writes the announcement of the item at `index`: its number with its column, in the format of
@@ -210,16 +216,23 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
       return;
     }
     const active = Math.min(Math.max(Math.floor(recapPosition), 0), count - 1);
-    recapListItems.forEach((li, index) => {
-      if (index === active) {
-        li.dataset.active = 'true';
-        // The item the number is read from, for a screen reader navigating the list.
-        li.setAttribute('aria-current', 'true');
-      } else {
-        delete li.dataset.active;
-        li.removeAttribute('aria-current');
+    // Only the item that just entered the band is marked, and only the one that just left is
+    // cleared: walking the whole list every frame would touch every item, which is wasteful when
+    // the list holds every number of the largest pools (#117 review).
+    if (active !== recapActiveItem) {
+      const previous = recapActiveItem >= 0 ? recapListItems[recapActiveItem] : undefined;
+      if (previous !== undefined) {
+        delete previous.dataset.active;
+        previous.removeAttribute('aria-current');
       }
-    });
+      const next = recapListItems[active];
+      if (next !== undefined) {
+        next.dataset.active = 'true';
+        // The item the number is read from, for a screen reader navigating the list.
+        next.setAttribute('aria-current', 'true');
+      }
+      recapActiveItem = active;
+    }
     recapList.style.setProperty('--recap-position', `${recapPosition}`);
     // Announce the number as it changes, and only then: a state sync for another reason, or a
     // frame of the scroll loop, must not repeat the number that stays in the band.
@@ -284,6 +297,7 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
     recapList.replaceChildren(...recapListItems);
     recapPosition = 0;
     recapAnnounced = -1;
+    recapActiveItem = -1;
   };
 
   // Long column labels can make the content larger than the column. Scale it down until it fits
@@ -385,6 +399,7 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
         recapPlaying = false;
         recapStepSeq = 0;
         recapAnnounced = -1;
+        recapActiveItem = -1;
       } else {
         root.dataset.recap = 'true';
         recapSection.hidden = false;

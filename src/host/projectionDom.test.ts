@@ -33,7 +33,12 @@ class FakeNode {
   id = '';
   hidden = false;
   textContent = '';
-  readonly dataset: Record<string, string> = {};
+  /**
+   * Every dataset write and attribute mutation this node took, in order. The tests count them to
+   * check how much DOM work the scrolling recap does per frame (#117).
+   */
+  readonly writes: string[] = [];
+  readonly dataset: Record<string, string>;
   readonly attributes = new Map<string, string>();
   /** The custom properties written with `style.setProperty`, for the tests. */
   readonly styleProperties = new Map<string, string>();
@@ -47,14 +52,30 @@ class FakeNode {
   readonly scrollWidth = 0;
   readonly scrollHeight = 0;
 
-  constructor(readonly tag: string) {}
+  constructor(readonly tag: string) {
+    const dataset: Record<string, string> = {};
+    this.dataset = new Proxy(dataset, {
+      set: (target, key, value) => {
+        target[key as string] = value as string;
+        this.writes.push(`dataset:${String(key)}=${String(value)}`);
+        return true;
+      },
+      deleteProperty: (target, key) => {
+        delete target[key as string];
+        this.writes.push(`dataset:${String(key)}=removed`);
+        return true;
+      },
+    });
+  }
 
   setAttribute(name: string, value: string) {
     this.attributes.set(name, value);
+    this.writes.push(`attribute:${name}=${value}`);
   }
 
   removeAttribute(name: string) {
     this.attributes.delete(name);
+    this.writes.push(`attribute:${name}=removed`);
   }
 
   append(...nodes: FakeNode[]) {
@@ -560,6 +581,36 @@ describe('createProjectionDom', () => {
       // pushes the enlarged number out of the screen; a label-less item counts as one character.
       expect(items()[0]!.styleProperties.get('--label-chars')).toBe('10');
       expect(items()[1]!.styleProperties.get('--label-chars')).toBe('1');
+    });
+
+    it('rewrites only the items around the band while it plays, however large the list', () => {
+      const frames = stubFrames();
+      const { root, dom } = setupDom();
+      const { activeIndex, items, list } = recapEls(root);
+      const many = Array.from({ length: 500 }, (_, index) => recapItem(index + 1));
+      dom.show(screen({ recap: { items: many, playing: true, speed: 1, step: null } }));
+      frames.tick(16); // the first frame sets the clock; the band holds the first number
+      const written = () => items().reduce((sum, item) => sum + item.writes.length, 0);
+      for (const item of items()) {
+        item.writes.length = 0;
+      }
+
+      // A frame that stays inside the same row touches no item at all, while the scroll offset
+      // still advances: walking the whole list every frame would rewrite all 500 items here.
+      frames.tick(1000); // 1 s at speed 1 = half a row
+      expect(activeIndex()).toBe(0);
+      expect(written()).toBe(0);
+      expect(list.styleProperties.get('--recap-position')).toBe('0.5');
+
+      // Moving to the next number rewrites only the two items the band moves between.
+      frames.tick(1000); // the second row starts
+      expect(activeIndex()).toBe(1);
+      expect(items()[0]!.writes).toEqual([
+        'dataset:active=removed',
+        'attribute:aria-current=removed',
+      ]);
+      expect(items()[1]!.writes).toEqual(['dataset:active=true', 'attribute:aria-current=true']);
+      expect(written()).toBe(4);
     });
   });
 });
