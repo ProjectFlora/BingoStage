@@ -846,4 +846,25 @@ describe('the light reach highlight', () => {
     t.renderer.render(reachStart(2));
     expect(t.last().reachHighlight).toBe(true);
   });
+
+  it('shows the tint of a resumed round once the state arrives', () => {
+    const t = setup();
+    // A window that connects mid-round receives the resumed effect-start before its first
+    // state-sync: with no state yet the mode is unknown, and the sync resolves it once.
+    t.renderer.render(reachStart(1));
+    expect(t.last().reachHighlight).toBe(false);
+    t.renderer.render(sync(highlight));
+    expect(t.last().reachHighlight).toBe(true);
+  });
+
+  it('does not let a mid-round change toggle a resumed round after its state arrived', () => {
+    const t = setup();
+    t.renderer.render(reachStart(1));
+    t.renderer.render(sync(highlight));
+    expect(t.last().reachHighlight).toBe(true);
+    // The operator switches to the reach effect after the sync resolved the mode: the tint of
+    // the running round stays (#120 review).
+    t.renderer.render(sync(createGameState()));
+    expect(t.last().reachHighlight).toBe(true);
+  });
 });
