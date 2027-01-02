@@ -1320,12 +1320,46 @@ describe('projection window placement (#121)', () => {
 
     const link = createProjectionWindowLink(() => createGameState());
     expect(link.open()).toBe('opened');
-    // Called synchronously from the open, so the permission prompt can use the click's activation.
+    // Started synchronously from the open, before window.open: the open consumes the transient
+    // activation the permission prompt needs, and getScreenDetails keeps it for the pop-up.
     expect(getScreenDetails).toHaveBeenCalledOnce();
     await vi.waitFor(() => {
       expect(opened.moveTo).toHaveBeenCalledWith(1440, 0);
       expect(opened.resizeTo).toHaveBeenCalledWith(1280, 720);
     });
+    link.dispose();
+  });
+
+  it('starts the screen-details request before window.open, which consumes the activation', () => {
+    const opened = fakeProjectionWindow();
+    const calls: string[] = [];
+    const getScreenDetails = vi.fn(() => {
+      calls.push('getScreenDetails');
+      return new Promise(() => {});
+    });
+    stubWindow(
+      () => {
+        calls.push('window.open');
+        return opened;
+      },
+      { getScreenDetails, screen: { isExtended: true } },
+    );
+
+    const link = createProjectionWindowLink(() => createGameState());
+    expect(link.open()).toBe('opened');
+    expect(calls).toEqual(['getScreenDetails', 'window.open']);
+    link.dispose();
+  });
+
+  it('does not place a window when the pop-up is blocked', () => {
+    const getScreenDetails = vi.fn(() => new Promise(() => {}));
+    stubWindow(() => null, { getScreenDetails, screen: { isExtended: true } });
+
+    const link = createProjectionWindowLink(() => createGameState());
+    expect(link.open()).toBe('blocked');
+    // The request was already started — it must precede the open — and there is no window to
+    // place; the started request is never awaited and cannot surface as an unhandled rejection.
+    expect(getScreenDetails).toHaveBeenCalledOnce();
     link.dispose();
   });
 

@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   findProjectionScreen,
-  placeOnProjectionScreen,
-  placeProjectionWindowOnExternalScreen,
+  startProjectionPlacement,
   type ScreenDetailedLike,
   type ScreenDetailsLike,
   type ScreenPlacementEnvironment,
@@ -25,11 +24,6 @@ function placeable() {
 
 function env(overrides: Partial<ScreenPlacementEnvironment> = {}): ScreenPlacementEnvironment {
   return { logger: { warn: vi.fn() }, ...overrides };
-}
-
-/** Lets the fire-and-forget placement run to completion. */
-async function settled(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 describe('findProjectionScreen', () => {
@@ -71,10 +65,38 @@ describe('findProjectionScreen', () => {
   });
 });
 
-describe('placeOnProjectionScreen', () => {
-  it('moves and resizes the window to fill the available area of the projection screen', async () => {
+describe('startProjectionPlacement', () => {
+  it('calls getScreenDetails synchronously, so the permission prompt can use the click', () => {
+    const getScreenDetails = vi.fn(() => new Promise<ScreenDetailsLike>(() => {}));
+    const placement = startProjectionPlacement(env({ getScreenDetails, isExtended: true }));
+    expect(getScreenDetails).toHaveBeenCalledOnce();
+    expect(placement).not.toBeNull();
+  });
+
+  it('does not start a request when the browser lacks getScreenDetails', () => {
+    expect(startProjectionPlacement(env({ isExtended: true }))).toBeNull();
+  });
+
+  it('does not start a request when the display is single or mirrored (isExtended false)', () => {
+    const getScreenDetails = vi.fn(() => new Promise<ScreenDetailsLike>(() => {}));
+    expect(startProjectionPlacement(env({ getScreenDetails, isExtended: false }))).toBeNull();
+    expect(getScreenDetails).not.toHaveBeenCalled();
+  });
+
+  it('logs and returns null when getScreenDetails throws, instead of breaking the click', () => {
+    const logger = { warn: vi.fn() };
+    const getScreenDetails = vi.fn(() => {
+      throw new Error('boom');
+    });
+    expect(
+      startProjectionPlacement(env({ getScreenDetails, isExtended: true, logger })),
+    ).toBeNull();
+    expect(logger.warn).toHaveBeenCalledOnce();
+  });
+
+  it('places the window on the projection screen once the details arrive', async () => {
     const win = placeable();
-    const laptop = screen({ isInternal: true, availLeft: 0, availWidth: 1440, availHeight: 900 });
+    const current = screen({ isInternal: true });
     const projector = screen({
       isInternal: false,
       availLeft: 1440,
@@ -83,39 +105,21 @@ describe('placeOnProjectionScreen', () => {
       availHeight: 1080,
     });
     const getScreenDetails = vi.fn(() =>
-      Promise.resolve<ScreenDetailsLike>({ screens: [laptop, projector], currentScreen: laptop }),
+      Promise.resolve<ScreenDetailsLike>({ screens: [current, projector], currentScreen: current }),
     );
-    const placed = await placeOnProjectionScreen(win, env({ getScreenDetails }));
+    const placement = startProjectionPlacement(env({ getScreenDetails, isExtended: true }));
+    const placed = await placement?.place(win);
     expect(placed).toBe(true);
-    expect(getScreenDetails).toHaveBeenCalledOnce();
     expect(win.moveTo).toHaveBeenCalledWith(1440, 20);
     expect(win.resizeTo).toHaveBeenCalledWith(1920, 1080);
-  });
-
-  it('does nothing when the browser lacks getScreenDetails', async () => {
-    const win = placeable();
-    const placed = await placeOnProjectionScreen(win, env());
-    expect(placed).toBe(false);
-    expect(win.moveTo).not.toHaveBeenCalled();
-    expect(win.resizeTo).not.toHaveBeenCalled();
-  });
-
-  it('does nothing when the display is single or mirrored (isExtended false)', async () => {
-    const win = placeable();
-    const getScreenDetails = vi.fn(() => Promise.resolve({ screens: [], currentScreen: screen() }));
-    const placed = await placeOnProjectionScreen(win, env({ getScreenDetails, isExtended: false }));
-    expect(placed).toBe(false);
-    expect(getScreenDetails).not.toHaveBeenCalled();
   });
 
   it('leaves the window alone and logs when the request fails, as a denied permission does', async () => {
     const win = placeable();
     const logger = { warn: vi.fn() };
     const getScreenDetails = vi.fn(() => Promise.reject(new Error('denied')));
-    const placed = await placeOnProjectionScreen(
-      win,
-      env({ getScreenDetails, logger, isExtended: true }),
-    );
+    const placement = startProjectionPlacement(env({ getScreenDetails, isExtended: true, logger }));
+    const placed = await placement?.place(win);
     expect(placed).toBe(false);
     expect(win.moveTo).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledOnce();
@@ -127,7 +131,8 @@ describe('placeOnProjectionScreen', () => {
     const getScreenDetails = vi.fn(() =>
       Promise.resolve({ screens: [screen()], currentScreen: screen() }),
     );
-    const placed = await placeOnProjectionScreen(win, env({ getScreenDetails, isExtended: true }));
+    const placement = startProjectionPlacement(env({ getScreenDetails, isExtended: true }));
+    const placed = await placement?.place(win);
     expect(placed).toBe(false);
     expect(win.moveTo).not.toHaveBeenCalled();
   });
@@ -138,51 +143,10 @@ describe('placeOnProjectionScreen', () => {
     const getScreenDetails = vi.fn(() =>
       Promise.resolve<ScreenDetailsLike>({ screens: [only], currentScreen: only }),
     );
-    const placed = await placeOnProjectionScreen(win, env({ getScreenDetails, isExtended: true }));
+    const placement = startProjectionPlacement(env({ getScreenDetails, isExtended: true }));
+    const placed = await placement?.place(win);
     expect(placed).toBe(false);
     expect(win.moveTo).not.toHaveBeenCalled();
     expect(win.resizeTo).not.toHaveBeenCalled();
-  });
-});
-
-describe('placeProjectionWindowOnExternalScreen', () => {
-  it('calls getScreenDetails synchronously, so the permission prompt can use the click', () => {
-    const win = placeable();
-    const getScreenDetails = vi.fn(() => new Promise<ScreenDetailsLike>(() => {}));
-    placeProjectionWindowOnExternalScreen(win, env({ getScreenDetails, isExtended: true }));
-    expect(getScreenDetails).toHaveBeenCalledOnce();
-    expect(win.moveTo).not.toHaveBeenCalled();
-  });
-
-  it('places the window once the screen details arrive', async () => {
-    const win = placeable();
-    const current = screen({ isInternal: true });
-    const projector = screen({
-      isInternal: false,
-      availLeft: 1440,
-      availWidth: 1280,
-      availHeight: 720,
-    });
-    const getScreenDetails = vi.fn(() =>
-      Promise.resolve<ScreenDetailsLike>({ screens: [current, projector], currentScreen: current }),
-    );
-    placeProjectionWindowOnExternalScreen(win, env({ getScreenDetails, isExtended: true }));
-    await settled();
-    expect(win.moveTo).toHaveBeenCalledWith(1440, 0);
-    expect(win.resizeTo).toHaveBeenCalledWith(1280, 720);
-  });
-
-  it('does not call getScreenDetails when the browser lacks it', () => {
-    const win = placeable();
-    placeProjectionWindowOnExternalScreen(win, env({ isExtended: true }));
-    expect(win.moveTo).not.toHaveBeenCalled();
-  });
-
-  it('does not call getScreenDetails when the display is single or mirrored', () => {
-    const win = placeable();
-    const getScreenDetails = vi.fn(() => new Promise<ScreenDetailsLike>(() => {}));
-    placeProjectionWindowOnExternalScreen(win, env({ getScreenDetails, isExtended: false }));
-    expect(getScreenDetails).not.toHaveBeenCalled();
-    expect(win.moveTo).not.toHaveBeenCalled();
   });
 });

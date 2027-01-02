@@ -58,7 +58,7 @@ import {
 import { countBoardPages, pageGridFor } from './numberBoard';
 import type { ProjectionWindowHandle } from './operatorLink';
 import { bindReachRow } from './reachRow';
-import { placeProjectionWindowOnExternalScreen, type ScreenDetailsLike } from './screenPlacement';
+import { startProjectionPlacement, type ScreenDetailsLike } from './screenPlacement';
 import {
   applySoundSettings,
   createSessionDrawController,
@@ -130,19 +130,21 @@ export function createProjectionWindowLink(getState: () => GameState): OperatorL
   return linkTo(
     PROJECTION_VIEW,
     (url, name) => {
+      // #121: best effort. The screen-details request starts before window.open: the open
+      // consumes the transient activation Chromium needs to ask for the window-management
+      // permission, while getScreenDetails keeps that activation for the pop-up, so calling it
+      // here, synchronously in the click, is what lets the browser ask for the permission on
+      // the first use. Every failure, and a browser without the API or with a single or mirrored
+      // display, keeps today's behavior: the operator moves the window onto the projector by
+      // hand. A blocked pop-up leaves the started request unplaced; it is never awaited.
+      const placement = startProjectionPlacement({
+        getScreenDetails: (window as WindowWithScreenDetails).getScreenDetails?.bind(window),
+        isExtended: (window.screen as (Screen & { isExtended?: boolean }) | undefined)?.isExtended,
+        logger: console,
+      });
       const opened = window.open(url, name);
-      if (opened !== null) {
-        // #121: best effort, and inside the click that opens the window, so calling
-        // getScreenDetails synchronously here is what lets the browser ask for the
-        // window-management permission on the first use. Every failure, and a browser without the
-        // API or with a single or mirrored display, keeps today's behavior: the operator moves the
-        // window onto the projector by hand.
-        placeProjectionWindowOnExternalScreen(opened, {
-          getScreenDetails: (window as WindowWithScreenDetails).getScreenDetails?.bind(window),
-          isExtended: (window.screen as (Screen & { isExtended?: boolean }) | undefined)
-            ?.isExtended,
-          logger: console,
-        });
+      if (opened !== null && placement !== null) {
+        void placement.place(opened);
       }
       return opened;
     },
