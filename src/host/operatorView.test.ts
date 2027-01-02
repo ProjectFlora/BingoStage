@@ -293,6 +293,97 @@ function mountOperator(
   return root;
 }
 
+/** The button with the given text. */
+const buttonWith = (root: FakeElement, text: string): FakeElement => {
+  const found = [...root.walk()].find((node) => node.tag === 'button' && node.textContent === text);
+  if (found === undefined) {
+    throw new Error(`no "${text}" button`);
+  }
+  return found;
+};
+
+/** Runs the click listeners of an element. */
+const click = (el: FakeElement): void => {
+  for (const listener of el.listeners.get('click') ?? []) {
+    (listener as () => void)();
+  }
+};
+
+/**
+ * The confirm button of the dialog holding the `text` paragraph. The new-game toolbar button and
+ * its dialog's confirm share the "Start new game" label, so the confirm is reached through the
+ * dialog instead of by button text alone.
+ */
+const dialogConfirm = (root: FakeElement, text: string, confirm: string): FakeElement => {
+  for (const dialog of [...root.walk()].filter((node) => node.tag === 'dialog')) {
+    if (![...dialog.walk()].some((node) => node.textContent === text)) {
+      continue;
+    }
+    const found = [...dialog.walk()].find(
+      (node) => node.tag === 'button' && node.textContent === confirm,
+    );
+    if (found !== undefined) {
+      return found;
+    }
+  }
+  throw new Error(`no "${confirm}" button in a dialog with "${text}"`);
+};
+
+interface Sent {
+  readonly type: string;
+  readonly payload?: Record<string, unknown>;
+}
+
+/**
+ * The view over a projection link whose window records what it is sent, as the tests in
+ * `operatorLink.test.ts` drive a link, so the test can read the messages the view sends.
+ */
+function mountWithLink(
+  state: GameState,
+  options: OperatorViewOptions = {},
+): {
+  root: FakeElement;
+  sent: Sent[];
+  receive: (data: unknown) => void;
+  clear: () => void;
+} {
+  const sent: Sent[] = [];
+  class RecordingWindow implements ProjectionWindowHandle {
+    closed = false;
+    focus(): void {}
+    postMessage(message: unknown): void {
+      sent.push(message as Sent);
+    }
+  }
+  const projection = new RecordingWindow();
+  let listener: ((event: MessageEventLike) => void) | null = null;
+  const link = createOperatorLink({
+    origin: 'https://example.test',
+    projectionUrl: '?view=projection',
+    openWindow: () => projection,
+    addMessageListener: (l) => {
+      listener = l;
+      return () => {
+        listener = null;
+      };
+    },
+    getState: () => state,
+    logger: { warn: vi.fn() },
+    setInterval: () => 1,
+    clearInterval: () => {},
+  });
+  link.open();
+  const root = mountOperator({ state, existingLink: link, ...options });
+  return {
+    root,
+    sent,
+    receive: (data) => listener?.({ data, origin: 'https://example.test', source: projection }),
+    clear: () => {
+      sent.length = 0;
+    },
+  };
+}
+
 describe('mountOperatorView save notice (#97)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -320,16 +411,6 @@ describe('board page ownership (#64)', () => {
     vi.unstubAllGlobals();
   });
 
-  /** The button with the given text, and a click that runs its listeners. */
-  const buttonWith = (root: FakeElement, text: string): FakeElement => {
-    const found = [...root.walk()].find(
-      (node) => node.tag === 'button' && node.textContent === text,
-    );
-    if (found === undefined) {
-      throw new Error(`no "${text}" button`);
-    }
-    return found;
-  };
   /** The select inside the settings label with the given text (#118). */
   const boardTextSizeSelect = (root: FakeElement): FakeElement => {
     for (const label of [...root.walk()].filter((node) => node.tag === 'label')) {
@@ -347,31 +428,6 @@ describe('board page ownership (#64)', () => {
     }
     throw new Error(`no "${en.settingsBoardTextSize}" setting`);
   };
-  const click = (el: FakeElement): void => {
-    for (const listener of el.listeners.get('click') ?? []) {
-      (listener as () => void)();
-    }
-  };
-  /**
-   * The confirm button of the dialog holding the `text` paragraph. The new-game toolbar button and
-   * its dialog's confirm share the "Start new game" label, so the confirm is reached through the
-   * dialog instead of by button text alone.
-   */
-  const dialogConfirm = (root: FakeElement, text: string, confirm: string): FakeElement => {
-    for (const dialog of [...root.walk()].filter((node) => node.tag === 'dialog')) {
-      if (![...dialog.walk()].some((node) => node.textContent === text)) {
-        continue;
-      }
-      const found = [...dialog.walk()].find(
-        (node) => node.tag === 'button' && node.textContent === confirm,
-      );
-      if (found !== undefined) {
-        return found;
-      }
-    }
-    throw new Error(`no "${confirm}" button in a dialog with "${text}"`);
-  };
-
   /** A 1-2,000 game (14 pages of 150) without a minimum spin, with `drawn` recorded. */
   const bigGame = (drawn: readonly number[] = [], mode: 'board' | 'effect' = 'board'): GameState =>
     setDisplayMode(
@@ -393,61 +449,6 @@ describe('board page ownership (#64)', () => {
       ),
       mode,
     );
-
-  interface Sent {
-    readonly type: string;
-    readonly payload?: Record<string, unknown>;
-  }
-
-  /**
-   * The view over a projection link whose window records what it is sent, as the tests in
-   * `operatorLink.test.ts` drive a link, so the test can read the page messages.
-   */
-  function mountWithLink(
-    state: GameState,
-    options: OperatorViewOptions = {},
-  ): {
-    root: FakeElement;
-    sent: Sent[];
-    receive: (data: unknown) => void;
-    clear: () => void;
-  } {
-    const sent: Sent[] = [];
-    class RecordingWindow implements ProjectionWindowHandle {
-      closed = false;
-      focus(): void {}
-      postMessage(message: unknown): void {
-        sent.push(message as Sent);
-      }
-    }
-    const projection = new RecordingWindow();
-    let listener: ((event: MessageEventLike) => void) | null = null;
-    const link = createOperatorLink({
-      origin: 'https://example.test',
-      projectionUrl: '?view=projection',
-      openWindow: () => projection,
-      addMessageListener: (l) => {
-        listener = l;
-        return () => {
-          listener = null;
-        };
-      },
-      getState: () => state,
-      logger: { warn: vi.fn() },
-      setInterval: () => 1,
-      clearInterval: () => {},
-    });
-    link.open();
-    const root = mountOperator({ state, existingLink: link, ...options });
-    return {
-      root,
-      sent,
-      receive: (data) => listener?.({ data, origin: 'https://example.test', source: projection }),
-      clear: () => {
-        sent.length = 0;
-      },
-    };
-  }
 
   it('shows the page buttons only for a paged pool in the board mode', () => {
     const paged = mountOperator({ state: bigGame() });
@@ -625,6 +626,217 @@ describe('board page ownership (#64)', () => {
     const options = mountSingleView.mock.calls[0]?.[4] as
       { boardPage?: BoardPageControl } | undefined;
     expect(options?.boardPage?.page()).toBe(1);
+  });
+});
+
+describe('the scrolling recap (#117)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** A 90-ball game (no labels) with the given numbers drawn, in order. */
+  const game = (drawn: readonly number[]): GameState =>
+    drawn.reduce(
+      (state, number) =>
+        recordDraw(state, {
+          number,
+          label: null,
+          timestamp: 1,
+          effect: 'simple',
+          reason: 'normal',
+        }),
+      createGameState({ pool: { min: 1, max: 90 }, settings: { minSpinMs: 0 } }),
+    );
+
+  /** The control inside the labeled field whose label text is `labelText`. */
+  const controlByLabel = (root: FakeElement, labelText: string): FakeElement => {
+    for (const label of [...root.walk()].filter((node) => node.tag === 'label')) {
+      const span = label.children.find((child) => child.tag === 'span');
+      if (span?.textContent !== labelText) {
+        continue;
+      }
+      const control = label.children.find((child) => child.tag !== 'span');
+      if (control !== undefined) {
+        return control;
+      }
+    }
+    throw new Error(`no control for the label "${labelText}"`);
+  };
+
+  /** Sets a control's value and runs the listeners of `type`. */
+  const setValueAndFire = (el: FakeElement, type: string, value: string): void => {
+    (el as unknown as { value: string }).value = value;
+    for (const listener of el.listeners.get(type) ?? []) {
+      (listener as () => void)();
+    }
+  };
+
+  /** The playback controls, shown only while the recap runs. */
+  const playback = (root: FakeElement): FakeElement => {
+    const found = [...root.walk()].find((node) => node.className === 'operator-recap-playback');
+    if (found === undefined) {
+      throw new Error('no recap playback controls');
+    }
+    return found;
+  };
+
+  const recapCommands = (h: { sent: Sent[] }) =>
+    h.sent.filter((message) => message.type === 'recap').map((message) => message.payload);
+
+  it('disables Start before the first draw and enables it after', () => {
+    expect(buttonWith(mountOperator({ state: game([]) }), en.recapStart).disabled).toBe(true);
+    expect(buttonWith(mountOperator({ state: game([7]) }), en.recapStart).disabled).toBe(false);
+  });
+
+  it('starts on click, offering End, and ends on the next click', () => {
+    const h = mountWithLink(game([7, 42]));
+    h.clear();
+    click(buttonWith(h.root, en.recapStart));
+    expect(h.sent).toEqual([
+      {
+        app: 'bingostage',
+        version: 1,
+        type: 'recap',
+        payload: { action: 'start', order: 'draw', speed: 1 },
+      },
+    ]);
+    expect(buttonWith(h.root, en.recapStop).textContent).toBe(en.recapStop);
+    expect(playback(h.root).hidden).toBe(false);
+
+    h.clear();
+    click(buttonWith(h.root, en.recapStop));
+    expect(recapCommands(h)).toEqual([{ action: 'stop' }]);
+    expect(buttonWith(h.root, en.recapStart).textContent).toBe(en.recapStart);
+    expect(playback(h.root).hidden).toBe(true);
+  });
+
+  it('pauses, resumes, and steps only while paused', () => {
+    const h = mountWithLink(game([7, 42, 13]));
+    h.clear();
+    click(buttonWith(h.root, en.recapStart));
+    h.clear();
+    // While playing, stepping is disabled.
+    expect(buttonWith(h.root, en.recapStepBack).disabled).toBe(true);
+    expect(buttonWith(h.root, en.recapStepForward).disabled).toBe(true);
+
+    click(buttonWith(h.root, en.recapPause));
+    expect(recapCommands(h)).toEqual([{ action: 'pause' }]);
+    expect(buttonWith(h.root, en.recapResume).textContent).toBe(en.recapResume);
+    expect(buttonWith(h.root, en.recapStepBack).disabled).toBe(false);
+
+    h.clear();
+    click(buttonWith(h.root, en.recapStepBack));
+    click(buttonWith(h.root, en.recapStepForward));
+    click(buttonWith(h.root, en.recapResume));
+    expect(recapCommands(h)).toEqual([
+      { action: 'step', delta: -1 },
+      { action: 'step', delta: 1 },
+      { action: 'resume' },
+    ]);
+  });
+
+  it('sends the speed when the slider moves', () => {
+    const h = mountWithLink(game([7, 42]));
+    h.clear();
+    click(buttonWith(h.root, en.recapStart));
+    h.clear();
+    setValueAndFire(controlByLabel(h.root, en.recapSpeed), 'input', '2');
+    expect(recapCommands(h)).toEqual([{ action: 'speed', speed: 2 }]);
+  });
+
+  it('lists in the chosen order and disables the choice while the recap runs', () => {
+    const h = mountWithLink(game([7, 42]));
+    const order = controlByLabel(h.root, en.recapOrder);
+    expect(order.disabled).toBe(false);
+    setValueAndFire(order, 'change', 'ascending');
+    h.clear();
+
+    click(buttonWith(h.root, en.recapStart));
+    expect(recapCommands(h)).toEqual([{ action: 'start', order: 'ascending', speed: 1 }]);
+    expect(controlByLabel(h.root, en.recapOrder).disabled).toBe(true);
+  });
+
+  it('re-sends the running recap to a display that loads', () => {
+    const h = mountWithLink(game([7, 42]));
+    h.clear();
+    click(buttonWith(h.root, en.recapStart));
+    h.clear();
+    h.receive(createMessage({ type: 'hello', payload: {} }));
+    // The state sync goes first: a display that just loaded has no history yet, and the recap
+    // start needs it to build its list. The second sync is the link's own answer to the hello.
+    expect(h.sent.map((message) => message.type)).toEqual(['state-sync', 'recap', 'state-sync']);
+    expect(recapCommands(h)).toEqual([{ action: 'start', order: 'draw', speed: 1 }]);
+  });
+
+  it('re-sends a paused recap as paused', () => {
+    const h = mountWithLink(game([7, 42]));
+    h.clear();
+    click(buttonWith(h.root, en.recapStart));
+    click(buttonWith(h.root, en.recapPause));
+    h.clear();
+    h.receive(createMessage({ type: 'hello', payload: {} }));
+    expect(recapCommands(h)).toEqual([
+      { action: 'start', order: 'draw', speed: 1 },
+      { action: 'pause' },
+    ]);
+  });
+
+  it('ends the recap when a draw starts', () => {
+    const h = mountWithLink(game([7, 42]));
+    h.clear();
+    click(buttonWith(h.root, en.recapStart));
+    h.clear();
+    click(buttonWith(h.root, en.drawStart));
+    expect(recapCommands(h)).toEqual([{ action: 'stop' }]);
+    expect(buttonWith(h.root, en.recapStart).textContent).toBe(en.recapStart);
+  });
+
+  it('ends the running recap when switching to the single-screen mode', () => {
+    const h = mountWithLink(game([7, 42]));
+    h.clear();
+    click(buttonWith(h.root, en.recapStart));
+    h.clear();
+    click(buttonWith(h.root, en.operatorSingleScreen));
+    // The projection window survives the switch: it must not keep scrolling a recap that the
+    // single-screen toolbar does not run, so the handoff ends it before the links go.
+    expect(recapCommands(h)).toEqual([{ action: 'stop' }]);
+  });
+
+  it('ends the recap and disables Start on a new game', () => {
+    const h = mountWithLink(game([7, 42]));
+    h.clear();
+    click(buttonWith(h.root, en.recapStart));
+    h.clear();
+    click(buttonWith(h.root, en.newGame));
+    click(dialogConfirm(h.root, en.newGameConfirm, en.newGameConfirmYes));
+    expect(recapCommands(h)).toEqual([{ action: 'stop' }]);
+    expect(buttonWith(h.root, en.recapStart).textContent).toBe(en.recapStart);
+    expect(buttonWith(h.root, en.recapStart).disabled).toBe(true);
+  });
+
+  it('ends the recap when an undo empties the history', () => {
+    const h = mountWithLink(game([7]));
+    h.clear();
+    click(buttonWith(h.root, en.recapStart));
+    h.clear();
+    click(buttonWith(h.root, en.undo));
+    click(dialogConfirm(h.root, en.undoConfirm(1, '7'), en.undoConfirmYes));
+    expect(recapCommands(h)).toEqual([{ action: 'stop' }]);
+    expect(buttonWith(h.root, en.recapStart).textContent).toBe(en.recapStart);
+    expect(playback(h.root).hidden).toBe(true);
+    expect(controlByLabel(h.root, en.recapOrder).disabled).toBe(false);
+  });
+
+  it('keeps the recap running when an undo leaves draws in the history', () => {
+    const h = mountWithLink(game([7, 42]));
+    h.clear();
+    click(buttonWith(h.root, en.recapStart));
+    h.clear();
+    click(buttonWith(h.root, en.undo));
+    click(dialogConfirm(h.root, en.undoConfirm(2, '42'), en.undoConfirmYes));
+    expect(recapCommands(h)).toEqual([]);
+    expect(buttonWith(h.root, en.recapStop).textContent).toBe(en.recapStop);
+    expect(playback(h.root).hidden).toBe(false);
   });
 });
 

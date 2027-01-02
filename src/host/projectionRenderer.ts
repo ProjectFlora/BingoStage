@@ -10,7 +10,7 @@
  * is removed so that the number shows in its place. The landed effect stays on the screen until the
  * next draw, a new game, or a restore of the page.
  */
-import { type DisplayMode, type GameState, remainingCount } from '../core';
+import { type DisplayMode, type DrawRecord, type GameState, remainingCount } from '../core';
 import type { Messages } from '../i18n';
 import type { EffectStage } from './effectStage';
 import {
@@ -21,7 +21,7 @@ import {
   type GridSize,
   type NumberBoard,
 } from './numberBoard';
-import type { EffectStartPayload, ToProjectionMessage } from './protocol';
+import type { EffectStartPayload, RecapOrder, ToProjectionMessage } from './protocol';
 
 /** How many of the last drawn numbers the projection screen lists. */
 export const RECENT_COUNT = 5;
@@ -37,6 +37,43 @@ export interface ProjectionNumber {
 export interface RecentNumber extends ProjectionNumber {
   /** Whether this is the newest number (shown highlighted). */
   readonly latest: boolean;
+}
+
+/** One number of the scrolling recap list (#117). */
+export interface RecapItem {
+  readonly number: number;
+  /** The column label, or `null` for a pool without labels. */
+  readonly label: string | null;
+}
+
+/**
+ * Builds the recap list from the draw history (#117): every drawn number exactly once, in the draw
+ * order or sorted ascending by number, each with its stored column label.
+ */
+export function buildRecapItems(
+  history: readonly DrawRecord[],
+  order: RecapOrder,
+): readonly RecapItem[] {
+  const items = history.map((draw) => ({ number: draw.number, label: draw.label }));
+  if (order === 'ascending') {
+    items.sort((a, b) => a.number - b.number);
+  }
+  return items;
+}
+
+/** The scrolling recap shown over the projection screen (#117), or `null` when it is not running. */
+export interface RecapScreen {
+  /** The drawn numbers to scroll, in the chosen order. */
+  readonly items: readonly RecapItem[];
+  /** Whether the list is scrolling. */
+  readonly playing: boolean;
+  /** The scroll speed multiplier. */
+  readonly speed: number;
+  /**
+   * The latest step command, applied by the view when its `seq` advances (#117). A step moves the
+   * centered number one place while the recap is paused; `null` when no step is pending.
+   */
+  readonly step: { readonly delta: number; readonly seq: number } | null;
 }
 
 /** Everything the projection screen shows. */
@@ -88,6 +125,11 @@ export interface ProjectionScreen {
    * `null` with the board.
    */
   readonly boardGrid: GridSize | null;
+  /**
+   * The scrolling recap of the drawn numbers, or `null` when it is not running (#117). While it is
+   * shown, the view hides the rest of the screen and scrolls the list; a draw start ends it.
+   */
+  readonly recap: RecapScreen | null;
 }
 
 export interface ProjectionRendererDeps {
@@ -138,6 +180,62 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
   // operator owns the page, so this window shows exactly it, clamped to the page range; without
   // one, the page of the latest drawn number shows.
   let boardPageIndex: number | null = null;
+  // The running recap (#117): the order and speed the operator window started it with, and whether
+  // it is scrolling. The view owns the scroll position. A draw start or an empty history ends it.
+  let recap: { order: RecapOrder; playing: boolean; speed: number } | null = null;
+  // A recap start that arrived while the stage still held an effect (#117 review): the operator
+  // window ends a round by itself when the settle is late (#105), so it can offer the recap while
+  // this window still holds the timed-out effect. The request waits for the effect to clear, and
+  // keeps the playback changes (pause, resume, speed) that arrive while it waits (#117 review), and
+  // a queue of the steps that arrive while it is paused (#117 review): every step is kept, not
+  // only the last, and they apply in order as the recap starts.
+  let pendingRecap: {
+    order: RecapOrder;
+    playing: boolean;
+    speed: number;
+    steps: { readonly delta: number; readonly seq: number }[];
+  } | null = null;
+  // The latest step command and a counter that tells the view each one apart (#117).
+  let recapStep: { readonly delta: number; readonly seq: number } | null = null;
+  let recapStepSeq = 0;
+  // The recap list, kept by reference while its numbers and order are unchanged, so an unrelated
+  // state sync does not reset the view's scroll position (#117).
+  let recapItemsKey: string | null = null;
+  let recapItems: readonly RecapItem[] = [];
+
+  const endRecap = () => {
+    recap = null;
+    pendingRecap = null;
+    recapStep = null;
+    recapItemsKey = null;
+    recapItems = [];
+  };
+
+  /**
+   * Starts the held recap request once the stage no longer holds an effect (#117 review): the
+   * operator window ended its round by itself while this window's effect was still landing, and
+   * the operator asked for the recap in that window. Playback changes that arrived while the
+   * request waited (pause, resume, speed) apply to it as it starts, and every step that arrived
+   * while it was paused applies in order, one screen at a time, so the view moves the centered
+   * number for each one with its own clamping (#117 review).
+   */
+  const applyPendingRecap = () => {
+    if (pendingRecap === null) {
+      return;
+    }
+    const { order, playing, speed, steps } = pendingRecap;
+    pendingRecap = null;
+    if (active === null && (state?.history.length ?? 0) > 0) {
+      recap = { order, playing, speed };
+      recapStep = null;
+      // Restart from the first number, even when the list is the same as before.
+      recapItemsKey = null;
+      for (const step of steps) {
+        recapStep = step;
+        update();
+      }
+    }
+  };
 
   const clearStage = () => {
     mounted = null;
@@ -217,6 +315,24 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
       }
     }
 
+    // The scrolling recap (#117): the drawn numbers in the chosen order, shown over the rest of the
+    // screen while it runs. The list is kept by reference while its numbers and order are unchanged,
+    // so a state sync for another reason does not reset the view's scroll position.
+    let recapScreen: RecapScreen | null = null;
+    if (recap !== null && state !== null && state.history.length > 0) {
+      const key = `${recap.order}:${state.history.map((draw) => draw.number).join(',')}`;
+      if (key !== recapItemsKey) {
+        recapItemsKey = key;
+        recapItems = buildRecapItems(state.history, recap.order);
+      }
+      recapScreen = {
+        items: recapItems,
+        playing: recap.playing,
+        speed: recap.speed,
+        step: recapStep,
+      };
+    }
+
     return {
       current,
       message,
@@ -239,6 +355,7 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
       board,
       boardPage,
       boardGrid,
+      recap: recapScreen,
     };
   };
 
@@ -261,12 +378,30 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
             if (mounted !== null && !inHistory(mounted.round)) {
               clearStage();
             }
+            if (state.history.length === 0) {
+              // A new game empties the history: the recap has nothing left to show (#117), and a
+              // held request was made for the draws it no longer has.
+              pendingRecap = null;
+              if (recap !== null) {
+                endRecap();
+              }
+            } else if (pendingRecap !== null) {
+              // An undo shrank the history, but draws remain: the held request survives it, and
+              // starts now that the undone draw's effect has been cleared (#117 review).
+              applyPendingRecap();
+            }
           }
           break;
         }
         case 'effect-start':
           active = message.payload;
           stopping = null;
+          // A draw start ends the recap and returns to the previous display (#117); a held recap
+          // request goes with it.
+          pendingRecap = null;
+          if (recap !== null) {
+            endRecap();
+          }
           // Playing replaces the previous effect; without an effect, the screen says a draw is
           // running until the stop request.
           mounted = deps.stage?.play(message.payload) === true ? message.payload : null;
@@ -280,6 +415,7 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
             active = null;
             deps.stopping?.(round);
             deps.settle(round);
+            applyPendingRecap();
             break;
           }
           if (stopping === round || deps.stage === undefined) {
@@ -301,6 +437,7 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
             active = null;
             stopping = null;
             deps.settle(round);
+            applyPendingRecap();
             update();
           });
           return;
@@ -313,6 +450,54 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
           // showing it across state syncs until it sends another.
           boardPageIndex = message.payload.page;
           break;
+        case 'recap': {
+          // The operator window owns whether the recap runs (#117); this window owns the scroll
+          // position. `start` waits while the stage still holds an effect (#117 review), is
+          // ignored before the first number is drawn, and a step only moves the paused list.
+          const { action } = message.payload;
+          if (action === 'start') {
+            if ((state?.history.length ?? 0) > 0) {
+              const order = message.payload.order ?? 'draw';
+              const speed = message.payload.speed ?? 1;
+              if (active === null) {
+                recap = { order, playing: true, speed };
+                recapStep = null;
+                // Restart from the first number, even when the list is the same as before.
+                recapItemsKey = null;
+              } else {
+                // The stage still holds an effect whose settle is late (#105): keep the request
+                // and start the recap once the effect clears.
+                pendingRecap = { order, playing: true, speed, steps: [] };
+              }
+            }
+          } else if (action === 'stop') {
+            endRecap();
+          } else if (recap !== null) {
+            if (action === 'pause') {
+              recap.playing = false;
+            } else if (action === 'resume') {
+              recap.playing = true;
+            } else if (action === 'speed') {
+              recap.speed = message.payload.speed ?? recap.speed;
+            } else if (action === 'step' && !recap.playing) {
+              recapStep = { delta: message.payload.delta ?? 0, seq: ++recapStepSeq };
+            }
+          } else if (pendingRecap !== null) {
+            // Playback changes that arrive while the start waits for the stage to clear are kept
+            // on the request and apply when it starts (#117 review). Every step while it is paused
+            // joins the queue and keeps its own sequence number, so none is lost (#117 review).
+            if (action === 'pause') {
+              pendingRecap.playing = false;
+            } else if (action === 'resume') {
+              pendingRecap.playing = true;
+            } else if (action === 'speed') {
+              pendingRecap.speed = message.payload.speed ?? pendingRecap.speed;
+            } else if (action === 'step' && !pendingRecap.playing) {
+              pendingRecap.steps.push({ delta: message.payload.delta ?? 0, seq: ++recapStepSeq });
+            }
+          }
+          break;
+        }
       }
       update();
     },
@@ -322,6 +507,10 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
     reconnect() {
       active = null;
       clearStage();
+      // The operator may have ended the recap while this window was away: the hello answer's state
+      // sync carries no recap state, so drop the stale one. A recap still running is re-sent by
+      // the operator (#117 review).
+      endRecap();
     },
     dispose() {
       clearStage();

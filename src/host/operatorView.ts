@@ -57,6 +57,7 @@ import {
 } from './operatorModel';
 import { countBoardPages, pageGridFor } from './numberBoard';
 import type { ProjectionWindowHandle } from './operatorLink';
+import type { RecapOrder, RecapPayload } from './protocol';
 import { bindReachRow } from './reachRow';
 import {
   applySoundSettings,
@@ -328,6 +329,42 @@ export function mountOperatorView(
     link.syncState();
   };
 
+  // The running recap (#117): this window owns whether it runs, its order, speed, and paused state,
+  // and sends the commands to the displays. The displays own the scroll position.
+  let recapActive = false;
+  let recapPaused = false;
+  let recapOrder: RecapOrder = 'draw';
+  let recapSpeed = 1;
+  const recapStartPayload = () =>
+    ({ action: 'start', order: recapOrder, speed: recapSpeed }) as const;
+  /** Sends a recap command to the projection window and the preview. */
+  const sendRecap = (payload: RecapPayload) => {
+    send({ type: 'recap', payload });
+  };
+  const startRecap = () => {
+    recapActive = true;
+    recapPaused = false;
+    sendRecap(recapStartPayload());
+  };
+  const endRecap = () => {
+    recapActive = false;
+    sendRecap({ action: 'stop' });
+  };
+  /** Re-sends the running recap to a display that just loaded, so it shows the recap again. */
+  const resendRecap = (target: OperatorLink) => {
+    if (!recapActive) {
+      return;
+    }
+    // A display that just loaded has no state yet, and a recap start needs the drawn history to
+    // build its list. Sync first, so the start lands on a window that has the state: the link's
+    // own `state-sync` after `hello` reaches the display only after the listeners run, too late.
+    target.syncState();
+    target.send({ type: 'recap', payload: recapStartPayload() });
+    if (recapPaused) {
+      target.send({ type: 'recap', payload: { action: 'pause' } });
+    }
+  };
+
   // ---- Header ----
   const heading = element('h1', 'operator-title', messages.appName);
   const status = element('p', 'connection-status');
@@ -389,8 +426,33 @@ export function mountOperatorView(
   const gameActions = element('div', 'operator-game-actions');
   gameActions.append(displayButton, prevPageButton, nextPageButton, newGameButton, undoButton);
 
+  // The scrolling recap (#117): this window owns whether it runs and sends the commands; the
+  // displays own the scroll. Start/End and the order are the entry point; the playback controls
+  // (pause, step, speed) show only while the recap runs.
+  const recapToggleButton = button(messages.recapStart);
+  const recapOrderSelect = select([
+    { value: 'draw', text: messages.recapOrderDraw },
+    { value: 'ascending', text: messages.recapOrderAscending },
+  ]);
+  const recapOrderField = labeled(messages.recapOrder, recapOrderSelect);
+  const recapPauseButton = button(messages.recapPause);
+  const recapPrevButton = button(messages.recapStepBack);
+  const recapNextButton = button(messages.recapStepForward);
+  const recapSpeedInput = element('input');
+  recapSpeedInput.type = 'range';
+  recapSpeedInput.min = '0.5';
+  recapSpeedInput.max = '3';
+  recapSpeedInput.step = '0.25';
+  recapSpeedInput.value = '1';
+  const recapSpeedField = labeled(messages.recapSpeed, recapSpeedInput);
+  const recapPlayback = element('div', 'operator-recap-playback');
+  recapPlayback.append(recapPauseButton, recapPrevButton, recapNextButton, recapSpeedField);
+  recapPlayback.hidden = true;
+  const recapRow = element('div', 'operator-recap-row');
+  recapRow.append(recapToggleButton, recapOrderField, recapPlayback);
+
   const control = element('section', 'operator-control');
-  control.append(drawButton, drawStatus, nextEffect, reachRow, gameActions);
+  control.append(drawButton, drawStatus, nextEffect, reachRow, gameActions, recapRow);
 
   // ---- Settings ----
   const settingsHeading = element('h2', '', messages.settingsHeading);
@@ -827,6 +889,16 @@ export function mountOperatorView(
     undoButton.disabled = !canUndo();
     singleButton.disabled = phase !== 'waiting';
 
+    // The recap controls (#117): Start/End toggles, the order is a start-time choice, and the
+    // playback controls show only while the recap runs, stepping only while it is paused.
+    recapToggleButton.textContent = recapActive ? messages.recapStop : messages.recapStart;
+    recapToggleButton.disabled = phase !== 'waiting' || gameState.history.length === 0;
+    recapOrderSelect.disabled = recapActive;
+    recapPlayback.hidden = !recapActive;
+    recapPauseButton.textContent = recapPaused ? messages.recapResume : messages.recapPause;
+    recapPrevButton.disabled = !recapPaused;
+    recapNextButton.disabled = !recapPaused;
+
     refreshSettings();
     refreshHistory();
   }
@@ -850,17 +922,24 @@ export function mountOperatorView(
   link.onMessage((message) => {
     if (message.type === 'hello') {
       sendBoardPage(link);
+      resendRecap(link);
     }
   });
   previewLink.onMessage((message) => {
     if (message.type === 'hello') {
       sendBoardPage(previewLink);
+      resendRecap(previewLink);
     }
   });
   // A round that just settled may have changed the latest settled number (a draw landed or was
   // interrupted): sync the page control and send its page before the screen refreshes (#64).
   let lastPhase = controller.phase;
   controller.onChange(() => {
+    // A draw start ends the recap and returns to the previous display (#117). The displays also end
+    // it on the effect they begin; this keeps the operator's controls in step.
+    if (controller.phase !== 'waiting' && recapActive) {
+      endRecap();
+    }
     if (controller.phase === 'waiting' && lastPhase !== 'waiting') {
       syncBoardPage();
       sendBoardPageEverywhere();
@@ -899,6 +978,31 @@ export function mountOperatorView(
   };
   prevPageButton.addEventListener('click', () => stepBoardPage(-1));
   nextPageButton.addEventListener('click', () => stepBoardPage(1));
+
+  // The recap controls (#117): the toggle starts or ends it, pause and resume hold the scroll, the
+  // step buttons move one number while paused, and the speed and order shape the next start.
+  recapToggleButton.addEventListener('click', () => {
+    if (recapActive) {
+      endRecap();
+    } else {
+      startRecap();
+    }
+    refresh();
+  });
+  recapPauseButton.addEventListener('click', () => {
+    recapPaused = !recapPaused;
+    sendRecap({ action: recapPaused ? 'pause' : 'resume' });
+    refresh();
+  });
+  recapPrevButton.addEventListener('click', () => sendRecap({ action: 'step', delta: -1 }));
+  recapNextButton.addEventListener('click', () => sendRecap({ action: 'step', delta: 1 }));
+  recapSpeedInput.addEventListener('input', () => {
+    recapSpeed = Number(recapSpeedInput.value);
+    sendRecap({ action: 'speed', speed: recapSpeed });
+  });
+  recapOrderSelect.addEventListener('change', () => {
+    recapOrder = recapOrderSelect.value as RecapOrder;
+  });
 
   effectModeSelect.addEventListener('change', () => {
     changeSettings({ effectMode: effectModeSelect.value as GameSettings['effectMode'] });
@@ -970,6 +1074,10 @@ export function mountOperatorView(
     // refresh hides its notices with it (#38 decision).
     poolDraftPending = false;
     controller.reset();
+    // The recap has nothing left to show in a new game (#117).
+    if (recapActive) {
+      endRecap();
+    }
     // The state sync alone cannot lift the board page pin here: a new game over an undrawn one
     // keeps the latest `null`, which the control reads as unchanged (#64 review). Lift it explicitly.
     boardPage.newGame();
@@ -995,6 +1103,12 @@ export function mountOperatorView(
       return;
     }
     const next = undoLastDraw(gameState);
+    // The recap has nothing left to show once the undo empties the history: the displays end it on
+    // the empty state sync, so end the operator's recap with them and keep the controls in step
+    // (#117 review). With draws still in the history the recap simply rebuilds its list.
+    if (recapActive && next.history.length === 0) {
+      endRecap();
+    }
     // The draw engine still counts the number as drawn: the next draw creates one from the
     // shortened history. The state sync alone takes the number off the projection (#33).
     controller.reset();
@@ -1071,6 +1185,12 @@ export function mountOperatorView(
         setSettingsOpen(true);
       }
       return;
+    }
+    // The projection window survives the switch and keeps showing what it was sent: end a running
+    // recap before the links go, so it does not scroll on behind the single-screen toolbar, whose
+    // Start recap button would then show a recap that is not running here.
+    if (recapActive) {
+      endRecap();
     }
     controller.dispose();
     link.dispose();

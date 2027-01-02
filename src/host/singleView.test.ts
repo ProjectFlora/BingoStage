@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createGameState, type GameSettings, type GameState, setDisplayMode } from '../core';
+import {
+  createGameState,
+  type GameSettings,
+  type GameState,
+  recordDraw,
+  setDisplayMode,
+} from '../core';
 import { en } from '../i18n/messages/en';
 import { boardColorProperties } from './boardColors';
 import { createBoardPageControl, type BoardPageControl } from './boardPageControl';
@@ -71,6 +77,10 @@ class FakeElement {
 
   setAttribute(name: string, value: string): void {
     this.attributes.set(name, value);
+  }
+
+  removeAttribute(name: string): void {
+    this.attributes.delete(name);
   }
 
   append(...nodes: FakeElement[]): void {
@@ -178,6 +188,9 @@ function setup(
       disconnect(): void {}
     },
   );
+  // The recap's scroll loop schedules frames; the tests never tick one, so the frame never runs.
+  vi.stubGlobal('requestAnimationFrame', () => 1);
+  vi.stubGlobal('cancelAnimationFrame', () => {});
 
   const saved: GameState[] = [];
   // Whether the saves that follow fail; the tests flip it to exercise the save-failure badge (#97).
@@ -525,5 +538,90 @@ describe('mountSingleView settings (#95)', () => {
     pressKey('KeyM');
     pressKey('KeyM');
     expect(savedSettings.map((settings) => settings.muted)).toEqual([true, false]);
+  });
+});
+
+describe('mountSingleView scrolling recap (#117)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** A 90-ball game (no labels) with the given numbers drawn, in order. */
+  const game = (drawn: readonly number[]): GameState =>
+    drawn.reduce(
+      (state, number) =>
+        recordDraw(state, {
+          number,
+          label: null,
+          timestamp: 1,
+          effect: 'simple',
+          reason: 'normal',
+        }),
+      createGameState({ pool: { min: 1, max: 90 }, settings: { minSpinMs: 0 } }),
+    );
+
+  const buttonWith = (root: FakeElement, text: string): FakeElement | undefined =>
+    [...root.walk()].find((node) => node.tag === 'button' && node.textContent === text);
+  const click = (el: FakeElement | undefined): void => el?.dispatch('click', {});
+  const byClass = (root: FakeElement, className: string): FakeElement | undefined =>
+    [...root.walk()].find((node) => node.className === className);
+
+  it('disables the recap toggle before the first draw', () => {
+    const { root } = setup(game([]));
+    expect(buttonWith(root, en.recapStart)?.disabled).toBe(true);
+  });
+
+  it('starts the recap: the toggle offers End, the playback shows, and the list appears', () => {
+    const { root } = setup(game([7, 42, 13]));
+    expect(buttonWith(root, en.recapStart)?.disabled).toBe(false);
+    click(buttonWith(root, en.recapStart));
+    expect(buttonWith(root, en.recapStop)?.textContent).toBe(en.recapStop);
+    expect(byClass(root, 'single-recap-playback')?.hidden).toBe(false);
+    // The renderer shows the recap list over the screen, with one row per drawn number.
+    expect(byClass(root, 'projection-recap')?.hidden).toBe(false);
+    expect(byClass(root, 'projection-recap-list')?.children).toHaveLength(3);
+  });
+
+  it('enables stepping only while paused', () => {
+    const { root } = setup(game([7, 42, 13]));
+    click(buttonWith(root, en.recapStart));
+    expect(buttonWith(root, en.recapStepBack)?.disabled).toBe(true);
+    click(buttonWith(root, en.recapPause));
+    expect(buttonWith(root, en.recapResume)?.textContent).toBe(en.recapResume);
+    expect(buttonWith(root, en.recapStepBack)?.disabled).toBe(false);
+  });
+
+  it('ends the recap: the toggle offers Start and the playback hides', () => {
+    const { root } = setup(game([7, 42, 13]));
+    click(buttonWith(root, en.recapStart));
+    click(buttonWith(root, en.recapStop));
+    expect(buttonWith(root, en.recapStart)?.textContent).toBe(en.recapStart);
+    expect(byClass(root, 'single-recap-playback')?.hidden).toBe(true);
+    expect(byClass(root, 'projection-recap')?.hidden).toBe(true);
+  });
+
+  it('disables the order choice while the recap runs', () => {
+    const { root } = setup(game([7, 42]));
+    expect(byClass(root, 'single-toolbar-select')?.disabled).toBe(false);
+    click(buttonWith(root, en.recapStart));
+    expect(byClass(root, 'single-toolbar-select')?.disabled).toBe(true);
+  });
+
+  it('gives the order and speed controls an accessible name', () => {
+    const { root } = setup(game([7, 42]));
+    // The toolbar shows no visible field labels, so the select and the slider carry their name.
+    expect(byClass(root, 'single-toolbar-select')?.attributes.get('aria-label')).toBe(
+      en.recapOrder,
+    );
+    expect(byClass(root, 'single-toolbar-speed')?.attributes.get('aria-label')).toBe(en.recapSpeed);
+  });
+
+  it('ends the recap when a draw starts', () => {
+    const { root } = setup(game([7, 42]));
+    click(buttonWith(root, en.recapStart));
+    expect(byClass(root, 'projection-recap')?.hidden).toBe(false);
+    click(buttonWith(root, en.singleDraw));
+    expect(byClass(root, 'projection-recap')?.hidden).toBe(true);
+    expect(buttonWith(root, en.recapStart)?.textContent).toBe(en.recapStart);
   });
 });

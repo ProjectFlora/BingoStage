@@ -12,7 +12,7 @@ import type { Messages } from '../i18n';
 import type { StopOutcome } from './effectRunner';
 import type { EffectStage } from './effectStage';
 import { createProjectionRenderer, type ProjectionScreen } from './projectionRenderer';
-import type { EffectStartPayload } from './protocol';
+import type { EffectStartPayload, RecapPayload } from './protocol';
 
 /** A stage that records what it plays and lands when the test says so. */
 function createFakeStage({ playable = true }: { playable?: boolean } = {}) {
@@ -120,6 +120,7 @@ describe('createProjectionRenderer', () => {
       board: null,
       boardPage: null,
       boardGrid: null,
+      recap: null,
     });
   });
 
@@ -770,6 +771,416 @@ describe('createProjectionRenderer', () => {
       t.renderer.render(effectStart(1, 7, 'B'));
       t.renderer.dispose();
       expect(fake.clears).toBe(1);
+    });
+  });
+
+  describe('the scrolling recap (#117)', () => {
+    /** A 75-ball game with three draws, out of ascending order, with labels. */
+    const drawn = () =>
+      gameWith([
+        [42, 'N'],
+        [7, 'B'],
+        [63, 'O'],
+      ]);
+    const recapCmd = (payload: RecapPayload) => ({ type: 'recap', payload }) as const;
+
+    it('shows no recap before it starts', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      expect(t.last().recap).toBeNull();
+    });
+
+    it('starts a recap in draw order, playing, at the given speed', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1.5 }));
+      const recap = t.last().recap;
+      expect(recap?.items).toEqual([
+        { number: 42, label: 'N' },
+        { number: 7, label: 'B' },
+        { number: 63, label: 'O' },
+      ]);
+      expect(recap?.playing).toBe(true);
+      expect(recap?.speed).toBe(1.5);
+      expect(recap?.step).toBeNull();
+    });
+
+    it('sorts the list ascending when started in ascending order', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'ascending', speed: 1 }));
+      expect(t.last().recap?.items).toEqual([
+        { number: 7, label: 'B' },
+        { number: 42, label: 'N' },
+        { number: 63, label: 'O' },
+      ]);
+    });
+
+    it('lists numbers of a pool without labels', () => {
+      const t = setup();
+      const plain = createGameState({ pool: { min: 1, max: 90 } });
+      t.renderer.render(
+        sync(
+          gameWith(
+            [
+              [5, null],
+              [3, null],
+            ],
+            plain,
+          ),
+        ),
+      );
+      t.renderer.render(recapCmd({ action: 'start', order: 'ascending', speed: 1 }));
+      expect(t.last().recap?.items).toEqual([
+        { number: 3, label: null },
+        { number: 5, label: null },
+      ]);
+    });
+
+    it('does not start during a draw', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      expect(t.last().recap).toBeNull();
+    });
+
+    it('does not start before the first number is drawn', () => {
+      const t = setup();
+      t.renderer.render(sync(createGameState()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      expect(t.last().recap).toBeNull();
+    });
+
+    it('pauses and resumes', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      t.renderer.render(recapCmd({ action: 'pause' }));
+      expect(t.last().recap?.playing).toBe(false);
+      t.renderer.render(recapCmd({ action: 'resume' }));
+      expect(t.last().recap?.playing).toBe(true);
+    });
+
+    it('changes the speed while running', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      t.renderer.render(recapCmd({ action: 'speed', speed: 3 }));
+      expect(t.last().recap?.speed).toBe(3);
+    });
+
+    it('steps only while paused, with an advancing sequence number', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      t.renderer.render(recapCmd({ action: 'step', delta: 1 }));
+      expect(t.last().recap?.step).toBeNull();
+      t.renderer.render(recapCmd({ action: 'pause' }));
+      t.renderer.render(recapCmd({ action: 'step', delta: -1 }));
+      const first = t.last().recap?.step;
+      expect(first).toEqual({ delta: -1, seq: 1 });
+      t.renderer.render(recapCmd({ action: 'step', delta: 1 }));
+      const second = t.last().recap?.step;
+      expect(second).toEqual({ delta: 1, seq: 2 });
+    });
+
+    it('stops the recap', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      t.renderer.render(recapCmd({ action: 'stop' }));
+      expect(t.last().recap).toBeNull();
+    });
+
+    it('ends the recap when a draw starts', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      expect(t.last().recap).not.toBeNull();
+      t.renderer.render(effectStart(4, 10, 'B'));
+      expect(t.last().recap).toBeNull();
+    });
+
+    it('ends the recap on a new game', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      t.renderer.render(sync(createGameState()));
+      expect(t.last().recap).toBeNull();
+    });
+
+    it('keeps the list by reference across a state sync that leaves the draws unchanged', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      const before = t.last().recap?.items;
+      t.renderer.render(sync(drawn()));
+      expect(t.last().recap?.items).toBe(before);
+    });
+
+    it('rebuilds the list when an undo shrinks the history', () => {
+      const t = setup();
+      t.renderer.render(
+        sync(
+          gameWith([
+            [42, 'N'],
+            [7, 'B'],
+          ]),
+        ),
+      );
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      const before = t.last().recap?.items;
+      t.renderer.render(sync(gameWith([[42, 'N']])));
+      const after = t.last().recap?.items;
+      expect(after).not.toBe(before);
+      expect(after).toEqual([{ number: 42, label: 'N' }]);
+    });
+
+    it('restarts from the first number when started again', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      const before = t.last().recap?.items;
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      expect(t.last().recap?.items).not.toBe(before);
+    });
+
+    it('ends the recap on reconnect, so a restored window follows the operator', () => {
+      const t = setup();
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      expect(t.last().recap).not.toBeNull();
+      t.renderer.reconnect();
+      // The state sync that answers the hello carries no recap state: the recap stays ended until
+      // the operator re-sends a running one.
+      t.renderer.render(sync(drawn()));
+      expect(t.last().recap).toBeNull();
+    });
+
+    it('starts a held recap once the late effect has landed', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      // A draw whose settle is late: the operator window ended its round by itself (#105) and
+      // offered the recap while this window still holds the effect.
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'ascending', speed: 2 }));
+      expect(t.last().recap).toBeNull();
+
+      fake.land();
+      await flush();
+      const recap = t.last().recap;
+      expect(recap?.items).toEqual([
+        { number: 7, label: 'B' },
+        { number: 42, label: 'N' },
+        { number: 63, label: 'O' },
+      ]);
+      expect(recap?.playing).toBe(true);
+      expect(recap?.speed).toBe(2);
+      expect(recap?.step).toBeNull();
+    });
+
+    it('drops a held recap start when a new draw starts', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      // A new draw takes precedence over the held request, and its play disposes the first
+      // draw's landing: nothing starts the recap.
+      t.renderer.render(effectStart(5, 11, 'I'));
+      await flush();
+      expect(t.last().recap).toBeNull();
+    });
+
+    it('drops a held recap start when the operator stops the recap', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      t.renderer.render(recapCmd({ action: 'stop' }));
+      fake.land();
+      await flush();
+      expect(t.last().recap).toBeNull();
+    });
+
+    it('drops a held recap start on reconnect', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      // The operator re-sends a recap that is still running when the window comes back.
+      t.renderer.reconnect();
+      fake.land();
+      await flush();
+      expect(t.last().recap).toBeNull();
+    });
+
+    it('applies pause and speed changes to a held recap when it starts', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      // The operator pauses and slows the recap while the effect is still landing (#117 review).
+      t.renderer.render(recapCmd({ action: 'pause' }));
+      t.renderer.render(recapCmd({ action: 'speed', speed: 3 }));
+      expect(t.last().recap).toBeNull();
+
+      fake.land();
+      await flush();
+      const recap = t.last().recap;
+      expect(recap?.playing).toBe(false);
+      expect(recap?.speed).toBe(3);
+    });
+
+    it('starts a held recap playing again after a pause and resume', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      t.renderer.render(recapCmd({ action: 'pause' }));
+      t.renderer.render(recapCmd({ action: 'resume' }));
+
+      fake.land();
+      await flush();
+      expect(t.last().recap?.playing).toBe(true);
+    });
+
+    it('applies a step made while the held recap is paused, and starts paused', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      // A step while the held recap plays is ignored, as with a running recap; while paused it
+      // waits on the request (#117 review).
+      t.renderer.render(recapCmd({ action: 'step', delta: 1 }));
+      t.renderer.render(recapCmd({ action: 'pause' }));
+      t.renderer.render(recapCmd({ action: 'step', delta: -1 }));
+      expect(t.last().recap).toBeNull();
+
+      fake.land();
+      await flush();
+      const recap = t.last().recap;
+      expect(recap?.playing).toBe(false);
+      expect(recap?.step).toEqual({ delta: -1, seq: 1 });
+    });
+
+    it('keeps every step made while the held recap waits and applies them in order', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      t.renderer.render(recapCmd({ action: 'pause' }));
+      // The operator steps forward twice while the effect is still landing: both steps are kept,
+      // not only the last one (#117 review).
+      t.renderer.render(recapCmd({ action: 'step', delta: 1 }));
+      t.renderer.render(recapCmd({ action: 'step', delta: 1 }));
+      expect(t.last().recap).toBeNull();
+
+      fake.land();
+      await flush();
+      expect(t.last().recap?.playing).toBe(false);
+      // Each step reaches the view as its own screen with its own sequence number, in the order
+      // they arrived, so the view moves the centered number once per step with its own clamping
+      // (#117 review). The final screen repeats the last step, which the view applies only once.
+      expect(
+        t.screens.filter((screen) => screen.recap !== null).map((screen) => screen.recap?.step),
+      ).toEqual([
+        { delta: 1, seq: 1 },
+        { delta: 1, seq: 2 },
+        { delta: 1, seq: 2 },
+      ]);
+      expect(t.last().recap?.step).toEqual({ delta: 1, seq: 2 });
+    });
+
+    it('keeps the steps of a held recap in their arrival order, whatever their deltas', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      t.renderer.render(recapCmd({ action: 'pause' }));
+      // Forward, back, forward while the recap waits: none is collapsed into the last delta
+      // (#117 review).
+      t.renderer.render(recapCmd({ action: 'step', delta: 1 }));
+      t.renderer.render(recapCmd({ action: 'step', delta: -1 }));
+      t.renderer.render(recapCmd({ action: 'step', delta: 1 }));
+
+      fake.land();
+      await flush();
+      expect(
+        t.screens.filter((screen) => screen.recap !== null).map((screen) => screen.recap?.step),
+      ).toEqual([
+        { delta: 1, seq: 1 },
+        { delta: -1, seq: 2 },
+        { delta: 1, seq: 3 },
+        { delta: 1, seq: 3 },
+      ]);
+    });
+
+    it('keeps a held recap across an undo that leaves draws, and starts it', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(drawn()));
+      t.renderer.render(effectStart(4, 10, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 4 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      expect(t.last().recap).toBeNull();
+
+      // Undoing the timed-out draw shrinks the history while the effect is still landing (#117
+      // review): the held request survives it and starts on the shortened list.
+      t.renderer.render(
+        sync(
+          gameWith([
+            [42, 'N'],
+            [7, 'B'],
+          ]),
+        ),
+      );
+      const recap = t.last().recap;
+      expect(recap?.items).toEqual([
+        { number: 42, label: 'N' },
+        { number: 7, label: 'B' },
+      ]);
+      expect(recap?.playing).toBe(true);
+      expect(recap?.speed).toBe(1);
+
+      fake.land();
+      await flush();
+      expect(t.last().recap?.items).toEqual(recap?.items);
+    });
+
+    it('drops a held recap when an undo empties the history', async () => {
+      const fake = createFakeStage();
+      const t = setup(en, fake.stage);
+      t.renderer.render(sync(gameWith([[42, 'N']])));
+      t.renderer.render(effectStart(2, 7, 'B'));
+      t.renderer.render({ type: 'effect-stop-request', payload: { round: 2 } });
+      t.renderer.render(recapCmd({ action: 'start', order: 'draw', speed: 1 }));
+      expect(t.last().recap).toBeNull();
+
+      // The undo empties the history: the recap has nothing left to show.
+      t.renderer.render(sync(createGameState()));
+      expect(t.last().recap).toBeNull();
+      fake.land();
+      await flush();
+      expect(t.last().recap).toBeNull();
     });
   });
 });

@@ -390,6 +390,97 @@ body {
 }
 
 /*
+ * The scrolling recap (#117): a full-screen list of the drawn numbers, scrolled through a read band
+ * at the center while it runs. Like the board mode, the main column and the board give way; a draw
+ * start ends the recap. The view scrolls the list with --recap-position (in item rows) and marks the
+ * item in the band with data-active, so the number at the center is the one to read.
+ */
+.projection[data-recap='true'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.projection[data-recap='true'] .projection-main,
+.projection[data-recap='true'] .projection-board {
+  display: none;
+}
+
+.projection-recap {
+  --u: var(--frame-u);
+  /* One item row: tall enough that the centered number is clearly larger than the board's text. */
+  --recap-row: calc(var(--u) * 12);
+
+  box-sizing: border-box;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The read band: a faint strip one row tall at the center, where the number to read passes. */
+.projection-recap-band {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--u) * 2);
+  right: calc(var(--u) * 2);
+  height: var(--recap-row);
+  transform: translateY(-50%);
+  border-radius: calc(var(--u) * 1);
+  background: rgb(255 255 255 / 0.05);
+  pointer-events: none;
+}
+
+/*
+ * The list scrolls up through the band: its top starts at the center and --recap-position (set by
+ * the view) moves it up by that many rows, so the item at floor(position) is the one in the band.
+ * It is the query container of its items: a column label sizes its font from the row width.
+ */
+.projection-recap-list {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transform: translateY(calc(var(--recap-row) * var(--recap-position, 0) * -1));
+  container-type: inline-size;
+}
+
+.projection-recap-item {
+  display: flex;
+  height: var(--recap-row);
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 1.5);
+  color: var(--muted);
+  font-size: calc(var(--u) * 4);
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* The number in the read band, enlarged to be read from the back of the room. */
+.projection-recap-item[data-active='true'] {
+  color: var(--text);
+  font-size: calc(var(--u) * 9);
+}
+
+/*
+ * Column labels can be any length, and the active number is large: size the label from its
+ * character count (the view writes --label-chars per item) so a long one shrinks to its share of
+ * the row instead of pushing the number out of the viewport, as the projection badge does. The
+ * number keeps its size; a short label keeps the regular 0.5em.
+ */
+.projection-recap-label {
+  color: var(--accent);
+  font-size: min(0.5em, calc(40cqi / (var(--label-chars, 1) + 0.6)));
+  font-weight: 600;
+}
+
+.projection-recap-value {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
  * Single-screen mode (#9): the projection layout fills the window, and the operator toolbar
  * overlays it at the bottom center. The toolbar appears on mouse movement and hides after a
  * period without input (see toolbarAutoHide.ts); while hidden it keeps no space in the layout.
@@ -415,7 +506,11 @@ body {
   transform: translateX(-50%);
   z-index: 10;
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
   gap: calc(var(--u) * 1);
+  max-width: calc(100vw - var(--u) * 4);
   padding: calc(var(--u) * 1.25) calc(var(--u) * 2);
   border-radius: calc(var(--u) * 1.5);
   background: var(--panel);
@@ -449,6 +544,38 @@ body {
   color: var(--muted);
   cursor: default;
   opacity: 0.6;
+}
+
+/*
+ * The recap's order select and speed slider in the toolbar (#117), and the playback group they
+ * share, shown only while the recap runs.
+ */
+.single-toolbar-select {
+  font: inherit;
+  font-size: calc(var(--u) * 1.8);
+  font-weight: 600;
+  padding: calc(var(--u) * 0.75) calc(var(--u) * 1);
+  border: calc(var(--u) * 0.2) solid var(--muted);
+  border-radius: calc(var(--u) * 0.75);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.single-toolbar-select:disabled {
+  color: var(--muted);
+  opacity: 0.6;
+}
+
+.single-toolbar-speed {
+  width: calc(var(--u) * 10);
+  accent-color: var(--accent);
+}
+
+.single-recap-playback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--u) * 1);
 }
 
 /*
@@ -644,6 +771,19 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+}
+
+/* The scrolling recap's controls (#117): the start/order row, and the playback row it reveals. */
+.operator-recap-row,
+.operator-recap-playback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.operator-recap-playback input[type='range'] {
+  width: 8rem;
 }
 
 .operator-reach[aria-pressed='true'] {

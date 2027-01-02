@@ -41,7 +41,31 @@ export type ToProjectionMessage =
    * and the projection window shows exactly it, clamped to the page range. Additive: an older peer
    * rejects the unknown type and renders as before, without paging.
    */
-  | { readonly type: 'board-page'; readonly payload: { readonly page: number } };
+  | { readonly type: 'board-page'; readonly payload: { readonly page: number } }
+  /**
+   * A recap playback command (#117). The operator window owns whether the recap runs and sends
+   * these commands; the projection window owns the scroll animation and the position it has
+   * scrolled to. Additive: an older peer rejects the unknown type and renders as before, without
+   * the recap.
+   */
+  | { readonly type: 'recap'; readonly payload: RecapPayload };
+
+/** The order the recap lists the drawn numbers in (#117). */
+export type RecapOrder = 'draw' | 'ascending';
+
+/** The commands the operator window sends to drive the recap (#117). */
+export type RecapAction = 'start' | 'stop' | 'pause' | 'resume' | 'step' | 'speed';
+
+/** A recap command and the fields its action needs (#117). */
+export interface RecapPayload {
+  readonly action: RecapAction;
+  /** The list order, required on `start`. */
+  readonly order?: RecapOrder;
+  /** The scroll speed multiplier, on `start` and `speed`. */
+  readonly speed?: number;
+  /** The step direction, on `step`: -1 (back) or 1 (forward). */
+  readonly delta?: number;
+}
 
 /**
  * The shortcut actions the projection window forwards to the operator window (#10). F is not among
@@ -129,6 +153,15 @@ export function createMessage<M extends ToProjectionMessage | ToOperatorMessage>
 
 const DISPLAY_MODES: readonly unknown[] = ['effect', 'board'] satisfies DisplayMode[];
 const DRAW_REASONS: readonly unknown[] = ['normal', 'milestone', 'reach'] satisfies DrawReason[];
+const RECAP_ACTIONS: readonly unknown[] = [
+  'start',
+  'stop',
+  'pause',
+  'resume',
+  'step',
+  'speed',
+] satisfies RecapAction[];
+const RECAP_ORDERS: readonly unknown[] = ['draw', 'ascending'] satisfies RecapOrder[];
 const SHORTCUT_ACTIONS: readonly unknown[] = [
   'draw',
   'reach',
@@ -187,6 +220,48 @@ function parseReportPayload(
   }
   const attempt = parseAttempt(type, payload);
   return attempt.ok ? { ok: true, message: { ...round.message, ...attempt.message } } : attempt;
+}
+
+function isRecapSpeed(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 8;
+}
+
+/**
+ * Reads a recap command (#117). `start` needs an order and a speed, `speed` needs a speed, and
+ * `step` needs a direction of -1 or 1; the other actions carry no extra fields.
+ */
+function parseRecapPayload(payload: Record<string, unknown>): ParseResult<RecapPayload> {
+  const { order, speed, delta } = payload;
+  const action = payload.action;
+  if (!RECAP_ACTIONS.includes(action)) {
+    return reject('recap: unknown action');
+  }
+  const known = action as RecapAction;
+  switch (known) {
+    case 'start': {
+      if (!RECAP_ORDERS.includes(order)) {
+        return reject('recap: start needs order "draw" or "ascending"');
+      }
+      if (!isRecapSpeed(speed)) {
+        return reject('recap: start speed must be a finite number in (0, 8]');
+      }
+      return { ok: true, message: { action: known, order: order as RecapOrder, speed } };
+    }
+    case 'speed': {
+      if (!isRecapSpeed(speed)) {
+        return reject('recap: speed must be a finite number in (0, 8]');
+      }
+      return { ok: true, message: { action: known, speed } };
+    }
+    case 'step': {
+      if (delta !== 1 && delta !== -1) {
+        return reject('recap: step delta must be 1 or -1');
+      }
+      return { ok: true, message: { action: known, delta } };
+    }
+    default:
+      return { ok: true, message: { action: known } };
+  }
 }
 
 function parseToProjection(
@@ -260,6 +335,10 @@ function parseToProjection(
         return reject('board-page: page must be a non-negative integer');
       }
       return { ok: true, message: { type, payload: { page: payload.page } } };
+    }
+    case 'recap': {
+      const result = parseRecapPayload(payload);
+      return result.ok ? { ok: true, message: { type, payload: result.message } } : result;
     }
     default:
       return reject(`unknown message type for the projection window: ${String(type)}`);

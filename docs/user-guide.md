@@ -93,6 +93,22 @@ fully offline once it has been opened online once.
   time of every draw, including whether it was normal, a milestone, or a
   reserved reach.
 
+### The scrolling recap
+
+- **Start recap** scrolls the drawn numbers on the projection like end credits,
+  so the host can read them aloud and people at the back can check their cards.
+  The number at the center of the read band is the one to read, shown larger
+  than the number board's. It does not replace the number board and does not
+  change the game or the draw history.
+- **Order** chooses draw order or ascending, and is fixed when the recap starts.
+- While it runs: **Pause recap** / **Resume recap**, a **Speed** slider, and
+  **Step back** / **Step forward** — step one number at a time only while
+  paused. The recap shows every drawn number once per pass, then repeats until
+  it ends.
+- Starting a draw or **Start new game** ends the recap and returns to the
+  previous display. The recap cannot start during a draw or before the first
+  number is drawn. Single-screen mode carries the same controls in its toolbar.
+
 ### Other controls
 
 - **Start new game** asks for confirmation, then clears the drawn numbers and
@@ -239,6 +255,11 @@ or a dropdown; **Space** instead activates a focused button or checkbox.
 | **Reserve reach effect** / **Cancel reach effect** | Operator | The same action as R |
 | **B** | Keyboard | Shows the number board, then the effect again |
 | **Show number board** / **Show draw effect** | Operator, single-screen | The same action as B |
+| **Start recap** / **End recap** | Operator, single-screen | Scrolls the drawn numbers on the projection, then ends the recap |
+| **Order** (Draw order / Ascending) | Operator, single-screen | The recap's listing order, fixed when it starts |
+| **Pause recap** / **Resume recap** | Operator, single-screen | Holds or continues the recap scroll while it runs |
+| **Step back** / **Step forward** | Operator, single-screen | Moves the centered number one place, only while paused |
+| **Speed** | Operator, single-screen | The recap scroll speed slider |
 | **M** | Keyboard | Toggles mute |
 | **Mute** | Settings | The same switch as M |
 | **Volume** | Settings | Sound level slider |
@@ -267,7 +288,7 @@ or a dropdown; **Space** instead activates a focused button or checkbox.
 | **Draw** | Single-screen toolbar | Starts or stops the draw |
 | **Back to two screens** | Single-screen toolbar | Returns to the two-window layout |
 | Toolbar marks | Single-screen | A dot while a reach is reserved; a **Muted** badge while muted |
-| Display only | Projection window | Effect, number board, round and remaining count, recent numbers |
+| Display only | Projection window | Effect, number board, scrolling recap, round and remaining count, recent numbers |
 
 **Space**, **R**, **B**, and **M** also work while the projection window has
 focus: it forwards them to the operator window, which applies them, so you can

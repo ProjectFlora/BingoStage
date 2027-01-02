@@ -111,6 +111,7 @@ export function mountProjectionView(
       board: null,
       boardPage: null,
       boardGrid: null,
+      recap: null,
     });
   }
 }
