@@ -106,6 +106,7 @@ export function mountProjectionView(
       recent: [],
       displayMode: '',
       effect: false,
+      reachHighlight: false,
       announcement: messages.projectionNoOperator,
       digits: 2,
       board: null,

@@ -67,13 +67,20 @@ describe('createGameState', () => {
   });
 
   it('defaults the milestone effect to Kusudama and the other effect defaults to the reference effect', () => {
-    const { milestoneEffect, fixedEffect, reachEffect, enabledEffects, milestoneInterval } =
-      createGameState().settings;
+    const {
+      milestoneEffect,
+      fixedEffect,
+      reachEffect,
+      enabledEffects,
+      milestoneInterval,
+      reachMode,
+    } = createGameState().settings;
     expect(milestoneEffect).toBe('kusudama');
     expect(fixedEffect).toBe('simple');
     expect(reachEffect).toBe('simple');
     expect(enabledEffects).toEqual(['simple']);
     expect(milestoneInterval).toBeNull();
+    expect(reachMode).toBe('effect');
   });
 
   it('merges the given settings over the defaults', () => {
@@ -387,6 +394,7 @@ describe('updateSettings', () => {
     ['milestoneInterval', 7],
     ['milestoneInterval', 0],
     ['milestoneEffect', ''],
+    ['reachMode', 'glow'],
     ['reachEffect', 42],
     ['minSpinMs', -1],
     ['minSpinMs', 1.5],
@@ -422,6 +430,12 @@ describe('updateSettings', () => {
     expect(
       updateSettings(next, { milestoneInterval: null, volume: 1 }).settings.milestoneInterval,
     ).toBeNull();
+  });
+
+  it('changes the reach mode and keeps the reach effect', () => {
+    const next = updateSettings(createGameState(), { reachMode: 'highlight' });
+    expect(next.settings.reachMode).toBe('highlight');
+    expect(next.settings.reachEffect).toBe(DEFAULT_SETTINGS.reachEffect);
   });
 });
 
@@ -572,6 +586,7 @@ describe('parseGameSettings', () => {
     ['enabledEffects', ['slot', 'slot']],
     ['milestoneInterval', 7],
     ['milestoneEffect', ''],
+    ['reachMode', 'glow'],
     ['reachEffect', 42],
     ['minSpinMs', -1],
     ['volume', -0.1],
@@ -586,6 +601,12 @@ describe('parseGameSettings', () => {
     expect(() => parseGameSettings({ ...DEFAULT_SETTINGS, [key]: value } as never)).toThrow(
       RangeError,
     );
+  });
+
+  it('reads settings saved before reachMode existed as the default', () => {
+    const legacy: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    delete legacy.reachMode;
+    expect(parseGameSettings(legacy)).toEqual(DEFAULT_SETTINGS);
   });
 
   it('defaults a saved record without boardTextSize to the standard size (#118)', () => {

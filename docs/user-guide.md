@@ -127,8 +127,9 @@ also after you close and reopen the app.
   checked it never plays the same effect in two rounds in a row. These rules
   describe normal rounds: a milestone round always plays the **Milestone
   effect** — it can be the same effect as the round before — and a round
-  with a reserved reach always plays the **Reach effect**, even on a
-  milestone round (see [Reach reservation](#reach-reservation)).
+  with a reserved reach plays the **Reach effect**, even on a milestone
+  round, unless **Reach round** is set to **Light highlight** (see
+  [Reach reservation](#reach-reservation)).
 - **Effect** (fixed mode): choose the effect. Some effects show a short
   description — for example, Countdown reveals the result about 3 seconds
   after you stop.
@@ -137,8 +138,12 @@ also after you close and reopen the app.
 - **Use a milestone effect**: turn this on to play a special effect every
   **Milestone interval** rounds (every 5, 10, or 25 rounds), chosen with
   **Milestone effect**.
+- **Reach round**: how a round with a reserved reach plays: **Reach effect**
+  plays the effect you pick below; **Light highlight** plays the effect the
+  round would play normally, while the projection shows a highlighted
+  background and a reach sound marks the round (see below).
 - **Reach effect**: the effect played on a round where you reserved a reach
-  (see below).
+  and **Reach round** is set to **Reach effect** (see below).
 - **Volume** and **Mute**: set the sound level, or silence the app.
 - **Minimum spin time (seconds)**: how long an effect must spin before a stop
   takes effect. It paces the draws; a stop requested earlier waits.
@@ -154,11 +159,18 @@ shuffle, Split-flap display, Kusudama, Countdown, Fireworks.
 ## Reach reservation
 
 In bingo, a player who is one number away from a win calls "reach". BingoStage
-lets you reserve a special effect for the round right after:
+lets you reserve the round right after, and **Reach round** in the effect
+settings chooses how it plays:
 
 - Press **R** or click **Reserve reach effect** to reserve it for the next
-  round. The operator window shows that the reach effect is reserved, and the
-  next draw plays your chosen **Reach effect**.
+  round. The operator window shows that the reach is reserved, and the next
+  draw plays it:
+  - **Reach effect** (the default): the draw plays your chosen **Reach
+    effect**.
+  - **Light highlight**: the draw plays the effect it would play normally —
+    the milestone effect on a milestone round — while the projection window
+    turns to a highlighted background and a reach sound marks the round. The
+    highlight ends with the round.
 - Press **R** again or click **Cancel reach effect** to give the reservation
   up.
 - The history marks the draw with the reason **Reach**, and in
@@ -257,7 +269,8 @@ or a dropdown; **Space** instead activates a focused button or checkbox.
 | **Use a milestone effect** | Settings | Turns milestone rounds on |
 | **Milestone interval** | Settings | Every 5, 10, or 25 rounds |
 | **Milestone effect** | Settings | The effect milestone rounds play |
-| **Reach effect** | Settings | The effect a reserved reach round plays |
+| **Reach round** (Reach effect / Light highlight) | Settings | How a reserved reach round plays: the reach effect, or a highlighted background and a reach sound |
+| **Reach effect** | Settings | The effect a reserved reach round plays in **Reach effect** mode |
 | **Minimum spin time (seconds)** | Settings | How long an effect must spin before a stop takes effect |
 | **Board text size** | Settings | Standard, or fewer numbers per page at a larger text |
 | **Start new game** | Operator | Opens the confirmation dialog; its **Start new game** button clears the numbers and starts over |

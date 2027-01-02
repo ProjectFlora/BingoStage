@@ -179,6 +179,13 @@ export function createProjectionDom(root: HTMLElement, messages: Messages): Proj
       effect.hidden = !screen.effect;
       current.hidden = screen.effect;
       root.style.setProperty('--digits', `${screen.digits}`);
+      // The light reach highlight (#120): the stylesheet tints the whole projection background
+      // while the round runs, and back to normal when it ends.
+      if (screen.reachHighlight) {
+        root.dataset.reachHighlight = 'true';
+      } else {
+        delete root.dataset.reachHighlight;
+      }
       const label = screen.current?.label ?? null;
       badge.textContent = label ?? '';
       badge.hidden = label === null;

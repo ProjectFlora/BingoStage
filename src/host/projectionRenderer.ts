@@ -54,6 +54,12 @@ export interface ProjectionScreen {
    */
   readonly effect: boolean;
   /**
+   * Whether the light reach highlight marks the running round (#120): an `effect-start` with
+   * reason `reach` while the state's reach mode is `highlight`. True from the round's start until
+   * it settles, so it never carries over to the next draw.
+   */
+  readonly reachHighlight: boolean;
+  /**
    * What a screen reader announces: the current number with its column, that a draw is running, or
    * the message when there is neither. It is the only announcement of the screen: it stays up to
    * date while the effect stage hides the current number, and the view hides the stage itself from
@@ -130,6 +136,12 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
   // The last state from the operator window, and the draw that is running until it settles.
   let state: GameState | null = null;
   let active: EffectStartPayload | null = null;
+  // Whether the running reach round started in highlight mode (#120). It is captured at the
+  // effect start, the same moment the reach sound is decided, so a settings change mid-round
+  // applies to the next round only and cannot toggle the tint halfway through a round. `null`
+  // means the mode was not known at the effect start: a window that connects mid-round receives
+  // the resumed `effect-start` before its first state-sync, and the state-sync resolves it once.
+  let activeReachHighlight: boolean | null = false;
   let displayMode: DisplayMode | null = null;
   // The draw whose effect is on the stage, running or landed, and the round asked to land.
   let mounted: EffectStartPayload | null = null;
@@ -221,6 +233,10 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
       current,
       message,
       effect: mounted !== null,
+      // The light reach highlight (#120): a running reach round that started in highlight mode.
+      // The mode is captured at the effect start, so the mark ends with the round, never carries
+      // over to the next one, and follows the sound of the round rather than a mid-round change.
+      reachHighlight: active !== null && activeReachHighlight === true,
       announcement:
         current === null
           ? active !== null
@@ -262,10 +278,24 @@ export function createProjectionRenderer(deps: ProjectionRendererDeps): Projecti
               clearStage();
             }
           }
+          // A round whose effect-start arrived before any state — a window that connected
+          // mid-round — takes the mode this sync carries, once (#120 review).
+          if (activeReachHighlight === null && active !== null && active.reason === 'reach') {
+            activeReachHighlight = state.settings.reachMode === 'highlight';
+          }
           break;
         }
         case 'effect-start':
           active = message.payload;
+          // Capture the reach mode now, at the start of the round, so the tint matches the sound
+          // and a later settings change cannot toggle it mid-round (#120). Without a state yet,
+          // the mode is unknown and the state-sync below resolves it once.
+          activeReachHighlight =
+            message.payload.reason !== 'reach'
+              ? false
+              : state === null
+                ? null
+                : state.settings.reachMode === 'highlight';
           stopping = null;
           // Playing replaces the previous effect; without an effect, the screen says a draw is
           // running until the stop request.

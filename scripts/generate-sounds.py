@@ -793,6 +793,40 @@ def generate_boom() -> list[float]:
     return samples
 
 
+def generate_reach() -> list[float]:
+    """A bright two-tone reach call for the light highlight mode (#120).
+
+    Two ascending struck tones (E5 then B5, a perfect fourth apart), the second
+    entering as the first decays, each with a fast attack and partials like the
+    chime. Both tones decay through the end of the file, so it starts and ends
+    with signal (the edge-silence criterion) without a noise bed.
+    """
+    seconds = 0.85
+    count = duration_samples(seconds)
+    attack_count = duration_samples(0.002)
+    # (start seconds, fundamental Hz, decay time constant)
+    notes = [
+        (0.0, 659.25, 0.30),  # E5
+        (0.16, 987.77, 0.40),  # B5, ringing to the end of the file
+    ]
+    # (multiple of the fundamental, amplitude), like the chime's struck tone.
+    partials = [(1.0, 1.0), (2.0, 0.4), (3.0, 0.2)]
+    samples = [0.0] * count
+    for start, fundamental_hz, tau in notes:
+        start_index = duration_samples(start)
+        phases = [0.0] * len(partials)
+        for i in range(count - start_index):
+            t = i / SAMPLE_RATE
+            value = 0.0
+            for p, (multiple, amplitude) in enumerate(partials):
+                phases[p] += 2.0 * math.pi * fundamental_hz * multiple / SAMPLE_RATE
+                value += amplitude * math.sin(phases[p]) * math.exp(-t / tau)
+            if i < attack_count:
+                value *= i / attack_count
+            samples[start_index + i] += value
+    return samples
+
+
 def loop_boundary_ok(samples: list[float]) -> bool:
     """The wrap-around step must not exceed the largest interior step."""
     boundary_step = abs(samples[0] - samples[-1])
@@ -848,6 +882,7 @@ def main() -> int:
         ("distant-pops.wav", generate_distant_pops(), True),
         ("whistle.wav", generate_whistle(), False),
         ("boom.wav", generate_boom(), False),
+        ("reach.wav", generate_reach(), False),
     ]
     all_ok = True
     print(f"{'file':<16} {'seconds':>8} {'peak dBFS':>10} {'RMS dBFS':>9}  status")

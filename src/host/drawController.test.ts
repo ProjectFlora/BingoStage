@@ -426,6 +426,46 @@ describe('createDrawController', () => {
     expect(h.state().reachReserved).toBe(false);
   });
 
+  it('plays the reach call when a highlight reach round starts', () => {
+    const state = setReachReserved(
+      createGameState({
+        pool: { min: 1, max: 3 },
+        settings: { minSpinMs: 0, reachMode: 'highlight', reachEffect: 'kusudama' },
+      }),
+      true,
+    );
+    const h = harness({ state });
+    h.controller.press();
+
+    // The round plays the normal effect and keeps the reach reason (#120).
+    expect(h.state().history[0]).toMatchObject({ effect: 'simple', reason: 'reach' });
+    expect(h.cues).toContain('play:reach');
+    expect(h.cues).toContain('loop:roll');
+  });
+
+  it('plays no reach call for a reserved round in effect mode', () => {
+    const state = setReachReserved(
+      createGameState({
+        pool: { min: 1, max: 3 },
+        settings: { minSpinMs: 0, reachEffect: 'kusudama' },
+      }),
+      true,
+    );
+    const h = harness({ state });
+    h.controller.press();
+
+    expect(h.state().history[0]).toMatchObject({ effect: 'kusudama', reason: 'reach' });
+    expect(h.cues).not.toContain('play:reach');
+  });
+
+  it('plays no reach call for a normal round in highlight mode', () => {
+    const h = harness({ settings: { minSpinMs: 0, reachMode: 'highlight' } });
+    h.controller.press();
+
+    expect(h.state().history[0]?.reason).toBe('normal');
+    expect(h.cues).not.toContain('play:reach');
+  });
+
   it('reads the settings at each press', () => {
     const h = harness({ settings: { minSpinMs: 0 } });
     h.controller.press();

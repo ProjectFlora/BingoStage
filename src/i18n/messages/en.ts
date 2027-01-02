@@ -1,4 +1,11 @@
-import type { BoardTextSize, DisplayMode, DrawReason, EffectId, EffectMode } from '../../core';
+import type {
+  BoardTextSize,
+  DisplayMode,
+  DrawReason,
+  EffectId,
+  EffectMode,
+  ReachMode,
+} from '../../core';
 
 /**
  * Every user-facing string in the UI. English is the reference dictionary: other locales are typed
@@ -121,6 +128,8 @@ export interface Messages {
   reachReserve: string;
   /** Shown while the reach effect is reserved. */
   reachReserved: string;
+  /** Shown while a light reach highlight is reserved for the next round (#120). */
+  reachReservedHighlight: string;
   /** The button that cancels the reach reservation. */
   reachCancel: string;
   /** The heading of the settings. */
@@ -161,6 +170,10 @@ export interface Messages {
   settingsMilestoneEffect: string;
   /** The label of the reach effect choice. */
   settingsReachEffect: string;
+  /** The label of the choice for how a reserved reach round plays (#120). */
+  settingsReachMode: string;
+  /** How a reserved reach round plays: with the reach effect, or with a light highlight (#120). */
+  reachMode: Record<ReachMode, string>;
   /** The label of the volume slider. */
   settingsVolume: string;
   /** The mute checkbox. */
@@ -282,6 +295,7 @@ export const en: Messages = {
   drawReason: { normal: 'Normal', milestone: 'Milestone', reach: 'Reach' },
   reachReserve: 'Reserve reach effect',
   reachReserved: 'Reach effect reserved for the next round',
+  reachReservedHighlight: 'Reach highlight reserved for the next round',
   reachCancel: 'Cancel reach effect',
   settingsHeading: 'Settings',
   settingsPoolMin: 'Lowest number',
@@ -304,6 +318,8 @@ export const en: Messages = {
   milestoneEvery: (rounds) => `Every ${rounds} rounds`,
   settingsMilestoneEffect: 'Milestone effect',
   settingsReachEffect: 'Reach effect',
+  settingsReachMode: 'Reach round',
+  reachMode: { effect: 'Reach effect', highlight: 'Light highlight' },
   settingsVolume: 'Volume',
   settingsMute: 'Mute',
   settingsMinSpin: 'Minimum spin time (seconds)',

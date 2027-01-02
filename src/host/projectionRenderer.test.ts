@@ -115,6 +115,7 @@ describe('createProjectionRenderer', () => {
       recent: [],
       displayMode: '',
       effect: false,
+      reachHighlight: false,
       announcement: en.projectionWaiting,
       digits: 2,
       board: null,
@@ -771,5 +772,99 @@ describe('createProjectionRenderer', () => {
       t.renderer.dispose();
       expect(fake.clears).toBe(1);
     });
+  });
+});
+
+describe('the light reach highlight', () => {
+  const highlight = createGameState({ settings: { reachMode: 'highlight' } });
+  const reachStart = (round: number) =>
+    ({
+      type: 'effect-start',
+      payload: { round, number: 7, label: 'B', effect: 'simple', reason: 'reach' },
+    }) as const;
+
+  it('marks a running reach round in highlight mode', () => {
+    const t = setup();
+    t.renderer.render(sync(highlight));
+    t.renderer.render(reachStart(1));
+    expect(t.last().reachHighlight).toBe(true);
+  });
+
+  it('ends the mark when the round settles', () => {
+    const t = setup();
+    t.renderer.render(sync(highlight));
+    t.renderer.render(reachStart(1));
+    t.renderer.render({ type: 'effect-stop-request', payload: { round: 1 } });
+    expect(t.last().reachHighlight).toBe(false);
+  });
+
+  it('does not mark a reach round in effect mode', () => {
+    const t = setup();
+    t.renderer.render(sync(createGameState()));
+    t.renderer.render(reachStart(1));
+    expect(t.last().reachHighlight).toBe(false);
+  });
+
+  it('does not mark a normal or milestone round in highlight mode', () => {
+    const t = setup();
+    t.renderer.render(sync(highlight));
+    t.renderer.render({
+      type: 'effect-start',
+      payload: { round: 1, number: 7, label: 'B', effect: 'simple', reason: 'normal' },
+    });
+    expect(t.last().reachHighlight).toBe(false);
+    t.renderer.render({
+      type: 'effect-start',
+      payload: { round: 2, number: 42, label: 'N', effect: 'simple', reason: 'milestone' },
+    });
+    expect(t.last().reachHighlight).toBe(false);
+  });
+
+  it('does not mark a reach round before any state arrives', () => {
+    const t = setup();
+    t.renderer.render(reachStart(1));
+    expect(t.last().reachHighlight).toBe(false);
+  });
+
+  it('keeps the tint of the mode the round started with when the setting changes mid-round', () => {
+    const t = setup();
+    t.renderer.render(sync(highlight));
+    t.renderer.render(reachStart(1));
+    expect(t.last().reachHighlight).toBe(true);
+    // The operator switches to the reach effect while the round runs: the tint stays until the
+    // round ends, like the sound already played (#120 review).
+    t.renderer.render(sync(createGameState()));
+    expect(t.last().reachHighlight).toBe(true);
+  });
+
+  it('applies a mode change made mid-round to the next round', () => {
+    const t = setup();
+    t.renderer.render(sync(createGameState()));
+    t.renderer.render(reachStart(1));
+    expect(t.last().reachHighlight).toBe(false);
+    t.renderer.render(sync(highlight));
+    t.renderer.render(reachStart(2));
+    expect(t.last().reachHighlight).toBe(true);
+  });
+
+  it('shows the tint of a resumed round once the state arrives', () => {
+    const t = setup();
+    // A window that connects mid-round receives the resumed effect-start before its first
+    // state-sync: with no state yet the mode is unknown, and the sync resolves it once.
+    t.renderer.render(reachStart(1));
+    expect(t.last().reachHighlight).toBe(false);
+    t.renderer.render(sync(highlight));
+    expect(t.last().reachHighlight).toBe(true);
+  });
+
+  it('does not let a mid-round change toggle a resumed round after its state arrived', () => {
+    const t = setup();
+    t.renderer.render(reachStart(1));
+    t.renderer.render(sync(highlight));
+    expect(t.last().reachHighlight).toBe(true);
+    // The operator switches to the reach effect after the sync resolved the mode: the tint of
+    // the running round stays (#120 review).
+    t.renderer.render(sync(createGameState()));
+    expect(t.last().reachHighlight).toBe(true);
   });
 });

@@ -104,6 +104,7 @@ function screen(overrides: Partial<ProjectionScreen> = {}): ProjectionScreen {
     current: { label: 'B', number: 7 },
     message: '',
     effect: false,
+    reachHighlight: false,
     announcement: 'B 7',
     status: '',
     recent: [],
@@ -208,5 +209,15 @@ describe('createProjectionDom', () => {
       expect(section.styleProperties.get('--board-compact-cols')).toBe('30');
       expect(section.styleProperties.get('--board-compact-rows')).toBe('67');
     });
+  });
+});
+
+describe('the reach highlight mark', () => {
+  it('marks the root while the screen has a highlight, and clears it after', () => {
+    const { root, dom } = setupDom();
+    dom.show(screen({ reachHighlight: true }));
+    expect(root.dataset.reachHighlight).toBe('true');
+    dom.show(screen());
+    expect(root.dataset.reachHighlight).toBeUndefined();
   });
 });

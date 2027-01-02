@@ -44,6 +44,7 @@ const CUSTOM_SETTINGS: GameSettings = {
   enabledEffects: ['slot', 'roulette'],
   milestoneInterval: 10,
   milestoneEffect: 'kusudama',
+  reachMode: 'highlight',
   reachEffect: 'fireworks',
   minSpinMs: 3500,
   volume: 0.4,
@@ -170,6 +171,19 @@ describe('corrupt and unsupported data', () => {
       [SETTINGS_STORAGE_KEY]: envelope({
         schemaVersion: SETTINGS_SCHEMA_VERSION,
         settings: { ...DEFAULT_SETTINGS, extra: 1 },
+      }),
+    });
+    const store = createSettingsStore({ storage });
+    expect(store.load()).toEqual({ status: 'loaded', settings: DEFAULT_SETTINGS });
+  });
+
+  it('loads settings saved before reachMode existed, with the default mode', () => {
+    const legacy: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    delete legacy.reachMode;
+    const storage = memoryStorage({
+      [SETTINGS_STORAGE_KEY]: envelope({
+        schemaVersion: SETTINGS_SCHEMA_VERSION,
+        settings: legacy,
       }),
     });
     const store = createSettingsStore({ storage });

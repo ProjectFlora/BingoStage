@@ -50,6 +50,7 @@ export {
   parseGameSettings,
   parseGameState,
   poolFromSettings,
+  type ReachMode,
   recordDraw,
   remainingCount,
   remainingNumbers,
