@@ -1261,7 +1261,6 @@ describe('pool settings in the operator window (#38)', () => {
     });
   });
 });
-});
 
 describe('the reach mode setting (#120)', () => {
   afterEach(() => {
